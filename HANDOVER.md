@@ -1,7 +1,7 @@
 # Galgame 库 · 落实与交接
 
 - 文档日期：2026-11-26
-- 当前状态：**v2.51.10**（主库 1968 条，其中 205 条非 gal 默认隐藏；`npm run verify` **275/275**，`check-data` **0 问题**）
+- 当前状态：**v2.51.11**（主库 1968 条，其中 205 条非 gal 默认隐藏；`npm run verify` **275/275**，`check-data` **0 问题**）
 - 模板项目：`../番剧`（Bangumi Anime Library v1.6.8）
 - 模板线上：<https://xyykmkefke.github.io/bangumi-anime-library/>
 - 目标版本：v1.0.0（已达成，v1.1.0 增补数据源与交互改进）
@@ -41,6 +41,7 @@
 | v2.51.8 | `build-alias-groups` / `snapshot-enrich` 空跑不写盘；快照追上 4 条 tg | 见第 94 章 |
 | v2.51.9 | `fetch-bgm-related` / `fetch-ymgal` 空跑不写盘；元信息种子数修正为 1968 | 见第 95 章 |
 | v2.51.10 | 验收浏览器启动等待 15s→60s，退出/报错可诊断 | 见第 96 章 |
+| v2.51.11 | 新增「补全快照一致性」守卫，字段级漂移直接 FAIL | 见第 97 章 |
 
 **当前验收基线：`check-version` 22/22、`check-data` 0 问题、`verify` 275/275。** 改动前先跑这三项确认基线。
 
@@ -1043,13 +1044,13 @@ VNDB 匹配规则：把中文名、原名及其副标题前段做归一（NFKC�
 
 | 文件 | 位置 | 当前值 |
 |---|---|---|
-| `package.json` | `version` | 2.51.10 |
-| `package-lock.json` | 顶层 `version` 与 `packages[""].version` **两处** | 2.51.10 |
-| `index.html` | `<meta name="version">` 与页脚 `vN` | 2.51.10 |
-| `README.md` | 「状态：**vN**」 | v2.51.10 |
-| `manifest.webmanifest` | `version` | 2.51.10 |
+| `package.json` | `version` | 2.51.11 |
+| `package-lock.json` | 顶层 `version` 与 `packages[""].version` **两处** | 2.51.11 |
+| `index.html` | `<meta name="version">` 与页脚 `vN` | 2.51.11 |
+| `README.md` | 「状态：**vN**」 | v2.51.11 |
+| `manifest.webmanifest` | `version` | 2.51.11 |
 | `sw.js` | `CACHE = 'yuc-gl-shell-vN'` | v75 |
-| `HANDOVER.md` | 文档头「当前状态」与末节「当前状态」 | v2.51.10 |
+| `HANDOVER.md` | 文档头「当前状态」与末节「当前状态」 | v2.51.11 |
 
 - v2.23.1 之前曾漏更新 `manifest.webmanifest`（停在 2.0.0）与 `package-lock.json`（停在 1.1.0），本次已补齐；两者不影响运行，但会造成 PWA 元数据与依赖锁文件的版本不一致。
 - `manifest.webmanifest` 的 `description` 含作品数（当前 9061），数据规模大幅变化时应同步修改。
@@ -3929,3 +3930,19 @@ CI 曾两次红在 `无法连接到浏览器调试端口`（2026-11-28 两次 pu
 ### 96.3 验收
 
 `check-version` 22/22、`check-data` 0 问题、`verify` **275/275**；版本 **2.51.10**。`verify.mjs` 不进入页面缓存，SW 保持 `yuc-gl-shell-v75`。
+
+## 97. 补全快照一致性守卫（v2.51.11，2026-11-29）
+
+### 97.1 背景
+
+`data/enrich-main.json` 是 `fetch-games.mjs` 重建时回灌补全字段的唯一来源。v2.51.7 补了 4 条题材，快照到 v2.51.8 才手动刷新——中间 `check-data` 一直绿，因为原有的「补全快照新鲜」只看快照日期（`updatedAt` 在 7 天内即可），抓不到「主库字段已变、快照还是旧值」这种字段级漂移。
+
+### 97.2 新增检查
+
+- 对 `enrich-main.json` 的 1927 条 × 6 个字段（al/dev/sc/ar/mu/tg）逐条与主库当前值比对，任何一条与主库不同即 FAIL，并提示跑 `npm run snapshot-enrich -- --apply`。
+- 空值归一：`null` / `""` / `[]` 视为同一状态，避免把「没这个字段」和「空字符串」误报成差异。
+- 负向验证：把 16698 的快照 `tg` 改成 `["rom"]`，`check-data` 报 `16698:tg` 并退出 1；还原后回到「1927 条 × 6 字段，异常 0」。
+
+### 97.3 验收
+
+`check-version` 22/22、`check-data` 0 问题、`verify` **275/275**；版本 **2.51.11**。只改校验脚本，SW 保持 `yuc-gl-shell-v75`。

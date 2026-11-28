@@ -727,6 +727,40 @@ try {
   total += 1;
 }
 
+// ---------- 补全快照一致性 ----------
+// enrich-main.json 是 fetch-games.mjs 重建时回灌补全字段的唯一来源；
+// 主库 enrich 字段改了（补题材/制作人员/开发商）但快照没刷新，重建就会丢最近的补全。
+// 空值口径：null / "" / [] 视为同一状态，避免把「缺字段」和「空字符串」当成差异。
+try {
+  const snapRaw = await readFile(path.join(ROOT, 'data', 'enrich-main.json'), 'utf8');
+  const snap = JSON.parse(snapRaw);
+  const fields = Array.isArray(snap.fields) ? snap.fields : [];
+  const items = snap.items && typeof snap.items === 'object' ? snap.items : {};
+  const byId = new Map(data.map((x) => [String(x.i), x]));
+  const empty = (v) => v === undefined || v === null || v === '' || (Array.isArray(v) && v.length === 0);
+  const bad = [];
+  let checked = 0;
+  Object.entries(items).forEach(([id, rec]) => {
+    const g = byId.get(id);
+    if (!g) return;
+    checked += 1;
+    fields.forEach((f) => {
+      const a = rec[f];
+      const b = g[f];
+      if (empty(a) && empty(b)) return;
+      if (JSON.stringify(a) !== JSON.stringify(b)) bad.push(`${id}:${f}`);
+    });
+  });
+  console.log(`补全快照一致：${checked} 条 × ${fields.length} 字段，异常 ${bad.length}`);
+  if (bad.length) {
+    console.log(`FAIL 补全快照过期：${bad.slice(0, 5).join(', ')}（运行 npm run snapshot-enrich -- --apply）`);
+    total += bad.length;
+  }
+} catch (err) {
+  console.log(`FAIL 补全快照不可用：${err.message}`);
+  total += 1;
+}
+
 // ---------- 别名覆盖：同组内任一写法都要能搜到同一条 ----------
 //
 // 这是「中英日任一写法搜索都命中同一条」的守护断言。
