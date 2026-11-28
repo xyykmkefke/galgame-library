@@ -1,7 +1,7 @@
 # Galgame 库 · 落实与交接
 
 - 文档日期：2026-11-26
-- 当前状态：**v2.51.4**（主库 1968 条，其中 205 条非 gal 默认隐藏；`npm run verify` **275/275**，`check-data` **0 问题**）
+- 当前状态：**v2.51.5**（主库 1968 条，其中 205 条非 gal 默认隐藏；`npm run verify` **275/275**，`check-data` **0 问题**）
 - 模板项目：`../番剧`（Bangumi Anime Library v1.6.8）
 - 模板线上：<https://xyykmkefke.github.io/bangumi-anime-library/>
 - 目标版本：v1.0.0（已达成，v1.1.0 增补数据源与交互改进）
@@ -1032,16 +1032,16 @@ VNDB 匹配规则：把中文名、原名及其副标题前段做归一（NFKC�
 
 | 文件 | 位置 | 当前值 |
 |---|---|---|
-| `package.json` | `version` | 2.51.4 |
-| `package-lock.json` | 顶层 `version` 与 `packages[""].version` **两处** | 2.51.4 |
-| `index.html` | `<meta name="version">` 与页脚 `vN` | 2.51.4 |
-| `README.md` | 「状态：**vN**」 | v2.51.4 |
-| `manifest.webmanifest` | `version` | 2.51.4 |
+| `package.json` | `version` | 2.51.5 |
+| `package-lock.json` | 顶层 `version` 与 `packages[""].version` **两处** | 2.51.5 |
+| `index.html` | `<meta name="version">` 与页脚 `vN` | 2.51.5 |
+| `README.md` | 「状态：**vN**」 | v2.51.5 |
+| `manifest.webmanifest` | `version` | 2.51.5 |
 | `sw.js` | `CACHE = 'yuc-gl-shell-vN'` | v73 |
-| `HANDOVER.md` | 文档头「当前状态」与末节「当前状态」 | v2.51.4 |
+| `HANDOVER.md` | 文档头「当前状态」与末节「当前状态」 | v2.51.5 |
 
 - v2.23.1 之前曾漏更新 `manifest.webmanifest`（停在 2.0.0）与 `package-lock.json`（停在 1.1.0），本次已补齐；两者不影响运行，但会造成 PWA 元数据与依赖锁文件的版本不一致。
-- `manifest.webmanifest` 的 `description` 含作品数（当前 9054），数据规模大幅变化时应同步修改。
+- `manifest.webmanifest` 的 `description` 含作品数（当前 9061），数据规模大幅变化时应同步修改。
 - 有数据文件变化时必须升级 `sw.js` 缓存名（vN+1）；仅改文档或元数据可不升。`verify.mjs` 的缓存断言从 `sw.js` 动态读取，升级后无需改测试。
 
 ### 43.2 发布流程
@@ -3796,3 +3796,21 @@ const retryClicked = await cdp.evaluate(`(() => {
 ### 90.4 验收
 
 `check-version` 19/19、`check-data` 0 问题、`verify` **275/275**；体积 3546KB；版本 **2.51.4**，SW `yuc-gl-shell-v73`。
+
+## 91. 版本门禁补齐 HANDOVER 内部计数（v2.51.5，2026-11-29）
+
+### 91.1 补三项检查
+
+`check-version` 原来只校验 43.1 版本表和 README/manifest/index 描述里的数字，**HANDOVER 自身文档头与 43.1 说明里的计数没人管**。新增：
+
+- 文档头「主库 N 条，其中 M 条非 gal 默认隐藏」的 N / M 必须等于 `GL_DATA` 实际值；
+- 43.1 说明行「`description` 含作品数（当前 N）」的 N 必须等于全库总数。
+
+### 91.2 第一次运行就抓到
+
+- 43.1 说明仍写「当前 9054」，实际已是 **9061**（v2.51.2 加新作时只改了描述本身，漏了这条说明）。已修正，门禁 19 → **22** 项。
+- 反向验证：把说明临时改成 9050，`check-version` 报 `9050 != 9061` 并退出 1；还原后 22/22。
+
+### 91.3 验收
+
+`check-version` 22/22、`check-data` 0 问题、`verify` **275/275**；版本 **2.51.5**。本次只改校验脚本与文档计数，数据与页面不变，SW 保持 `yuc-gl-shell-v73`。

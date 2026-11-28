@@ -83,6 +83,16 @@ Object.entries(tableRows).forEach(([file, want]) => {
   check('43.1 版本表 ' + file, value === want, `${value} != ${want}`);
 });
 
+// HANDOVER 文档头与 43.1 说明里的主库/隐藏作品数，也随数据变化漂移
+const headNums = handover.match(/当前状态：\*\*v[\d.]+\*\*（主库 (\d+) 条，其中 (\d+) 条非 gal 默认隐藏/);
+check('HANDOVER 头部主库数', !!headNums && Number(headNums[1]) === main.length,
+  headNums ? `${headNums[1]} != ${main.length}` : '未找到头部计数');
+check('HANDOVER 头部隐藏数', !!headNums && Number(headNums[2]) === hidden,
+  headNums ? `${headNums[2]} != ${hidden}` : '未找到头部计数');
+const descNote = handover.split('\n').find((l) => l.includes('description` 含作品数')) || '';
+const noteCount = Number((descNote.match(/（当前 (\d+)）/) || [])[1] || 0);
+check('HANDOVER 描述数量说明', noteCount === total, descNote ? `${noteCount} != ${total}` : '未找到说明行');
+
 // ---------- 描述里的作品数 ----------
 check('manifest description 作品数', manifest.description.includes(`${total} 部作品（${hidden} 部非 gal 默认隐藏）`),
   manifest.description.slice(0, 40));
