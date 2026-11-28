@@ -155,8 +155,14 @@ async function pickFreePort(base) {
   throw new Error(`CDP 端口 ${base}~${base + 11} 都被占用`);
 }
 
-async function getDebugPage() {
-  for (let i = 0; i < 60; i += 1) {
+// CI runner 首次启动浏览器可能超过 15s（冷 profile、慢盘），等待窗口放宽到 60s；
+// 浏览器进程提前退出则立即报错，避免白等。
+async function getDebugPage(proc) {
+  const deadline = Date.now() + 60000;
+  while (Date.now() < deadline) {
+    if (proc && proc.exitCode !== null) {
+      throw new Error(`浏览器启动后退出（exit ${proc.exitCode}），无法连接调试端口 ${CDP_PORT}`);
+    }
     try {
       const res = await fetch(`http://127.0.0.1:${CDP_PORT}/json`);
       const pages = await res.json();
@@ -165,7 +171,7 @@ async function getDebugPage() {
     } catch {}
     await sleep(250);
   }
-  throw new Error('无法连接到浏览器调试端口');
+  throw new Error(`无法连接到浏览器调试端口（${CDP_PORT}，等待 60s 超时）`);
 }
 
 function createCdp(ws) {
@@ -288,10 +294,24 @@ async function main() {
         '--window-size=1440,1100',
         `http://127.0.0.1:${PORT}/`,
       ],
-      { stdio: 'ignore' },
+      { stdio: ['ignore', 'ignore', 'pipe'] },
     );
+    // 保留浏览器 stderr 末尾，连接失败时给出原因（沙箱/端口/profile 报错都在这里）
+    const browserErr = [];
+    if (child.stderr) {
+      child.stderr.on('data', (chunk) => {
+        browserErr.push(String(chunk));
+        if (browserErr.join('').length > 4000) browserErr.splice(0, browserErr.length - 8);
+      });
+    }
 
-    const page = await getDebugPage();
+    let page;
+    try {
+      page = await getDebugPage(child);
+    } catch (err) {
+      const tail = browserErr.join('').trim().split('\n').slice(-3).join(' / ');
+      throw new Error(err.message + (tail ? `｜浏览器 stderr：${tail}` : ''));
+    }
     ws = new WebSocket(page.webSocketDebuggerUrl);
     await new Promise((resolve, reject) => {
       ws.onopen = resolve;

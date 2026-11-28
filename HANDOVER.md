@@ -1,7 +1,7 @@
 # Galgame 库 · 落实与交接
 
 - 文档日期：2026-11-26
-- 当前状态：**v2.51.9**（主库 1968 条，其中 205 条非 gal 默认隐藏；`npm run verify` **275/275**，`check-data` **0 问题**）
+- 当前状态：**v2.51.10**（主库 1968 条，其中 205 条非 gal 默认隐藏；`npm run verify` **275/275**，`check-data` **0 问题**）
 - 模板项目：`../番剧`（Bangumi Anime Library v1.6.8）
 - 模板线上：<https://xyykmkefke.github.io/bangumi-anime-library/>
 - 目标版本：v1.0.0（已达成，v1.1.0 增补数据源与交互改进）
@@ -40,6 +40,7 @@
 | v2.51.7 | 补 4 条题材（73.2%）；`enrich-main-staff` 空跑不再重写主库 | 见第 93 章 |
 | v2.51.8 | `build-alias-groups` / `snapshot-enrich` 空跑不写盘；快照追上 4 条 tg | 见第 94 章 |
 | v2.51.9 | `fetch-bgm-related` / `fetch-ymgal` 空跑不写盘；元信息种子数修正为 1968 | 见第 95 章 |
+| v2.51.10 | 验收浏览器启动等待 15s→60s，退出/报错可诊断 | 见第 96 章 |
 
 **当前验收基线：`check-version` 22/22、`check-data` 0 问题、`verify` 275/275。** 改动前先跑这三项确认基线。
 
@@ -1042,13 +1043,13 @@ VNDB 匹配规则：把中文名、原名及其副标题前段做归一（NFKC�
 
 | 文件 | 位置 | 当前值 |
 |---|---|---|
-| `package.json` | `version` | 2.51.9 |
-| `package-lock.json` | 顶层 `version` 与 `packages[""].version` **两处** | 2.51.9 |
-| `index.html` | `<meta name="version">` 与页脚 `vN` | 2.51.9 |
-| `README.md` | 「状态：**vN**」 | v2.51.9 |
-| `manifest.webmanifest` | `version` | 2.51.9 |
+| `package.json` | `version` | 2.51.10 |
+| `package-lock.json` | 顶层 `version` 与 `packages[""].version` **两处** | 2.51.10 |
+| `index.html` | `<meta name="version">` 与页脚 `vN` | 2.51.10 |
+| `README.md` | 「状态：**vN**」 | v2.51.10 |
+| `manifest.webmanifest` | `version` | 2.51.10 |
 | `sw.js` | `CACHE = 'yuc-gl-shell-vN'` | v75 |
-| `HANDOVER.md` | 文档头「当前状态」与末节「当前状态」 | v2.51.9 |
+| `HANDOVER.md` | 文档头「当前状态」与末节「当前状态」 | v2.51.10 |
 
 - v2.23.1 之前曾漏更新 `manifest.webmanifest`（停在 2.0.0）与 `package-lock.json`（停在 1.1.0），本次已补齐；两者不影响运行，但会造成 PWA 元数据与依赖锁文件的版本不一致。
 - `manifest.webmanifest` 的 `description` 含作品数（当前 9061），数据规模大幅变化时应同步修改。
@@ -3911,3 +3912,20 @@ const retryClicked = await cdp.evaluate(`(() => {
 ### 95.4 验收
 
 `check-version` 22/22、`check-data` 0 问题、`verify` **275/275**；体积 3546KB；版本 **2.51.9**。
+
+## 96. 验收浏览器启动加固（v2.51.10，2026-11-29）
+
+### 96.1 问题
+
+CI 曾两次红在 `无法连接到浏览器调试端口`（2026-11-28 两次 push 都中，`gh run rerun --failed` 后通过）。原实现只等 **15 秒**（60 × 250ms），且 spawn 用 `stdio: 'ignore'`：浏览器若因沙箱 / profile / 端口问题直接退出，脚本只能干等超时，错误里也没有任何浏览器自己的报错。
+
+### 96.2 修法
+
+- 等待窗口 15s → **60s**（runner 冷启动 + 慢盘更稳）。
+- 每轮循环先查 `child.exitCode`：进程已退出就立即失败，错误带退出码与 CDP 端口。
+- spawn 的 stderr 改为 `pipe`，保留末尾 8 段（上限约 4KB）；连接失败时把最后 3 行拼进错误信息，便于判断是沙箱、profile 还是端口问题。
+- 成功路径不变，不影响 275 项断言。
+
+### 96.3 验收
+
+`check-version` 22/22、`check-data` 0 问题、`verify` **275/275**；版本 **2.51.10**。`verify.mjs` 不进入页面缓存，SW 保持 `yuc-gl-shell-v75`。
