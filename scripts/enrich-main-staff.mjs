@@ -132,6 +132,12 @@ if (!APPLY) {
   console.log('\n预演完成，未写数据。确认后运行：node scripts/enrich-main-staff.mjs --apply');
   process.exit(0);
 }
+// 没有可补条目就不写盘：否则每次都会重写整份主库、只为记一个空的时间戳，
+// 让「跑一遍补全」看起来像数据更新（与 build-pinyin 的空写问题同源）。
+if (!changes.length) {
+  console.log('\n无新增，未写数据');
+  process.exit(0);
+}
 
 const counts = changes.reduce((acc, c) => {
   Object.keys(c.patch).forEach((k) => { acc[k] = (acc[k] || 0) + 1; });

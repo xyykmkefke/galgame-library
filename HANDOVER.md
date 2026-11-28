@@ -1,7 +1,7 @@
 # Galgame 库 · 落实与交接
 
 - 文档日期：2026-11-26
-- 当前状态：**v2.51.6**（主库 1968 条，其中 205 条非 gal 默认隐藏；`npm run verify` **275/275**，`check-data` **0 问题**）
+- 当前状态：**v2.51.7**（主库 1968 条，其中 205 条非 gal 默认隐藏；`npm run verify` **275/275**，`check-data` **0 问题**）
 - 模板项目：`../番剧`（Bangumi Anime Library v1.6.8）
 - 模板线上：<https://xyykmkefke.github.io/bangumi-anime-library/>
 - 目标版本：v1.0.0（已达成，v1.1.0 增补数据源与交互改进）
@@ -37,6 +37,7 @@
 | v2.51.4 | 人工修正一致性守卫，修 accept 被探测覆盖（567163 → v50180） | 见第 90 章 |
 | v2.51.5 | 门禁补 HANDOVER 内部计数（22 项），修正 9054 残留 | 见第 91 章 |
 | v2.51.6 | apply 映射构造去重；修 `l` 被每次 apply 清零 | 见第 92 章 |
+| v2.51.7 | 补 4 条题材（73.2%）；`enrich-main-staff` 空跑不再重写主库 | 见第 93 章 |
 
 **当前验收基线：`check-version` 22/22、`check-data` 0 问题、`verify` 275/275。** 改动前先跑这三项确认基线。
 
@@ -1039,13 +1040,13 @@ VNDB 匹配规则：把中文名、原名及其副标题前段做归一（NFKC�
 
 | 文件 | 位置 | 当前值 |
 |---|---|---|
-| `package.json` | `version` | 2.51.6 |
-| `package-lock.json` | 顶层 `version` 与 `packages[""].version` **两处** | 2.51.6 |
-| `index.html` | `<meta name="version">` 与页脚 `vN` | 2.51.6 |
-| `README.md` | 「状态：**vN**」 | v2.51.6 |
-| `manifest.webmanifest` | `version` | 2.51.6 |
-| `sw.js` | `CACHE = 'yuc-gl-shell-vN'` | v73 |
-| `HANDOVER.md` | 文档头「当前状态」与末节「当前状态」 | v2.51.6 |
+| `package.json` | `version` | 2.51.7 |
+| `package-lock.json` | 顶层 `version` 与 `packages[""].version` **两处** | 2.51.7 |
+| `index.html` | `<meta name="version">` 与页脚 `vN` | 2.51.7 |
+| `README.md` | 「状态：**vN**」 | v2.51.7 |
+| `manifest.webmanifest` | `version` | 2.51.7 |
+| `sw.js` | `CACHE = 'yuc-gl-shell-vN'` | v74 |
+| `HANDOVER.md` | 文档头「当前状态」与末节「当前状态」 | v2.51.7 |
 
 - v2.23.1 之前曾漏更新 `manifest.webmanifest`（停在 2.0.0）与 `package-lock.json`（停在 1.1.0），本次已补齐；两者不影响运行，但会造成 PWA 元数据与依赖锁文件的版本不一致。
 - `manifest.webmanifest` 的 `description` 含作品数（当前 9061），数据规模大幅变化时应同步修改。
@@ -3842,3 +3843,24 @@ const retryClicked = await cdp.evaluate(`(() => {
 ### 92.4 验收
 
 `check-version` 22/22、`check-data` 0 问题、`verify` **275/275**；版本 **2.51.6**。只改构建脚本与文档，SW 保持 `yuc-gl-shell-v73`。
+
+## 93. 题材补 4 条 + 补全脚本空写修复（v2.51.7，2026-11-29）
+
+### 93.1 增量：4 条题材
+
+`enrich-main-genres` 的缓存里还有 4 条能补出题材（此前一直没 apply）：
+
+- 梦幻魔法公主 → fan；Fate/EXTRA CCC → sci,dep；鲁弗兰的地下迷宫与魔女的旅团 → fan,dep；发明工坊2 → sci。
+- 主库题材覆盖 1437 → **1441 / 1968（73.2%）**，README 同步。
+
+### 93.2 又一处空写
+
+沿用 v2.51.6 的「跑前后对比哈希」办法测补全脚本：
+
+- `enrich-main-genres --apply` 在 0 条可补时**不写盘**（本来就没问题）；
+- `enrich-main-staff --apply` 在 0 条可补时仍会重写整份 `galgames.js`，只为写入 `meta.vndbStaffFilled = { at: 当前时间 }`——和 v2.51.3 修的 `build-pinyin` 同源问题：让例行补全看起来像数据更新。
+- 修法：`changes.length === 0` 时直接返回，不写文件、不动 meta。修复后同一哈希前后一致（`9a2733515bb9` → `9a2733515bb9`）。
+
+### 93.3 验收
+
+`check-version` 22/22、`check-data` 0 问题、`verify` **275/275**；体积 3546KB；版本 **2.51.7**，SW `yuc-gl-shell-v74`。
