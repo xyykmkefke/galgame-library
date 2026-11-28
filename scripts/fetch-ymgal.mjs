@@ -304,7 +304,19 @@ async function main() {
   };
   const content = '// 由 scripts/fetch-ymgal.mjs 生成，请勿手动修改\n' +
     'window.GL_YMGAL = ' + JSON.stringify({ meta, map }) + ';\n';
-  await writeFile(OUT_FILE, content, 'utf8');
+  // 映射与 meta（除生成时间外）都没变就不写盘：例行增量重跑不该制造 diff 与 SW 升级
+  let changed = true;
+  try {
+    const strip = (m) => { const o = { ...(m || {}) }; delete o.generatedAt; return o; };
+    const prevRaw = await readFile(OUT_FILE, 'utf8');
+    const prev = JSON.parse(prevRaw.match(/window\.GL_YMGAL\s*=\s*(\{[\s\S]*\});/)[1]);
+    if (JSON.stringify(prev.map) === JSON.stringify(map) &&
+        JSON.stringify(strip(prev.meta)) === JSON.stringify(strip(meta))) {
+      changed = false;
+    }
+  } catch { /* 首次生成或旧文件不可读，直接写 */ }
+  if (changed) await writeFile(OUT_FILE, content, 'utf8');
+  else console.log('月幕映射无变化，未写入');
 
   console.log(`完成：新增匹配 ${matched}，失败 ${failed}，累计匹配 ${meta.matched}/${data.length}（尝试 ${meta.tried}）`);
   console.log(`输出：${OUT_FILE}`);

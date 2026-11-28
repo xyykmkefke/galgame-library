@@ -243,6 +243,22 @@ function slim(item) {
   return out;
 }
 
+// 列表与 meta（除生成时间外）都没变就不写盘：例行重跑不该制造 diff 与 SW 升级
+async function writeIfChanged(list, meta) {
+  const strip = (m) => { const o = { ...(m || {}) }; delete o.generatedAt; return o; };
+  try {
+    const prevRaw = await readFile(OUT_FILE, 'utf8');
+    const prev = JSON.parse(prevRaw.match(/window\.GL_BGM_EXTRA\s*=\s*(\{[\s\S]*\});/)[1]);
+    if (JSON.stringify(prev.list) === JSON.stringify(list) &&
+        JSON.stringify(strip(prev.meta)) === JSON.stringify(strip(meta))) {
+      return false;
+    }
+  } catch { /* 首次生成或旧文件不可读，直接写 */ }
+  await writeFile(OUT_FILE, '// 由 scripts/fetch-bgm-related.mjs 生成，请勿手动修改\n' +
+    'window.GL_BGM_EXTRA = ' + JSON.stringify({ meta, list }) + ';\n', 'utf8');
+  return true;
+}
+
 async function main() {
   let otomeBgm = new Set();
   try {
@@ -380,9 +396,8 @@ async function main() {
       failed: 0,
       fromScan: true,
     };
-    await writeFile(OUT_FILE, '// 由 scripts/fetch-bgm-related.mjs 生成，请勿手动修改\n' +
-      'window.GL_BGM_EXTRA = ' + JSON.stringify({ meta, list }) + ';\n', 'utf8');
-    console.log(`完成（--from-scan）：关联扩展 ${list.length} 条（候选 ${meta.candidates}，重名 ${skippedDup}，无效 ${meta.skippedInvalid}）`);
+    const changed = await writeIfChanged(list, meta);
+    console.log(`完成（--from-scan）：关联扩展 ${list.length} 条（候选 ${meta.candidates}，重名 ${skippedDup}，无效 ${meta.skippedInvalid}）${changed ? '' : '，无变化未写入'}`);
     console.log(`输出：${OUT_FILE}`);
     return;
   }
@@ -441,10 +456,8 @@ async function main() {
     skippedInvalid,
     failed,
   };
-  const content = '// 由 scripts/fetch-bgm-related.mjs 生成，请勿手动修改\n' +
-    'window.GL_BGM_EXTRA = ' + JSON.stringify({ meta, list }) + ';\n';
-  await writeFile(OUT_FILE, content, 'utf8');
-  console.log(`完成：关联扩展 ${list.length} 条（候选 ${candidates.size}，重名 ${skippedDup}，无效 ${skippedInvalid}，失败 ${failed}）`);
+  const changed = await writeIfChanged(list, meta);
+  console.log(`完成：关联扩展 ${list.length} 条（候选 ${candidates.size}，重名 ${skippedDup}，无效 ${skippedInvalid}，失败 ${failed}）${changed ? '' : '，无变化未写入'}`);
   console.log(`输出：${OUT_FILE}`);
 }
 

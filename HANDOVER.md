@@ -1,7 +1,7 @@
 # Galgame 库 · 落实与交接
 
 - 文档日期：2026-11-26
-- 当前状态：**v2.51.8**（主库 1968 条，其中 205 条非 gal 默认隐藏；`npm run verify` **275/275**，`check-data` **0 问题**）
+- 当前状态：**v2.51.9**（主库 1968 条，其中 205 条非 gal 默认隐藏；`npm run verify` **275/275**，`check-data` **0 问题**）
 - 模板项目：`../番剧`（Bangumi Anime Library v1.6.8）
 - 模板线上：<https://xyykmkefke.github.io/bangumi-anime-library/>
 - 目标版本：v1.0.0（已达成，v1.1.0 增补数据源与交互改进）
@@ -39,6 +39,7 @@
 | v2.51.6 | apply 映射构造去重；修 `l` 被每次 apply 清零 | 见第 92 章 |
 | v2.51.7 | 补 4 条题材（73.2%）；`enrich-main-staff` 空跑不再重写主库 | 见第 93 章 |
 | v2.51.8 | `build-alias-groups` / `snapshot-enrich` 空跑不写盘；快照追上 4 条 tg | 见第 94 章 |
+| v2.51.9 | `fetch-bgm-related` / `fetch-ymgal` 空跑不写盘；元信息种子数修正为 1968 | 见第 95 章 |
 
 **当前验收基线：`check-version` 22/22、`check-data` 0 问题、`verify` 275/275。** 改动前先跑这三项确认基线。
 
@@ -1041,13 +1042,13 @@ VNDB 匹配规则：把中文名、原名及其副标题前段做归一（NFKC�
 
 | 文件 | 位置 | 当前值 |
 |---|---|---|
-| `package.json` | `version` | 2.51.8 |
-| `package-lock.json` | 顶层 `version` 与 `packages[""].version` **两处** | 2.51.8 |
-| `index.html` | `<meta name="version">` 与页脚 `vN` | 2.51.8 |
-| `README.md` | 「状态：**vN**」 | v2.51.8 |
-| `manifest.webmanifest` | `version` | 2.51.8 |
-| `sw.js` | `CACHE = 'yuc-gl-shell-vN'` | v74 |
-| `HANDOVER.md` | 文档头「当前状态」与末节「当前状态」 | v2.51.8 |
+| `package.json` | `version` | 2.51.9 |
+| `package-lock.json` | 顶层 `version` 与 `packages[""].version` **两处** | 2.51.9 |
+| `index.html` | `<meta name="version">` 与页脚 `vN` | 2.51.9 |
+| `README.md` | 「状态：**vN**」 | v2.51.9 |
+| `manifest.webmanifest` | `version` | 2.51.9 |
+| `sw.js` | `CACHE = 'yuc-gl-shell-vN'` | v75 |
+| `HANDOVER.md` | 文档头「当前状态」与末节「当前状态」 | v2.51.9 |
 
 - v2.23.1 之前曾漏更新 `manifest.webmanifest`（停在 2.0.0）与 `package-lock.json`（停在 1.1.0），本次已补齐；两者不影响运行，但会造成 PWA 元数据与依赖锁文件的版本不一致。
 - `manifest.webmanifest` 的 `description` 含作品数（当前 9061），数据规模大幅变化时应同步修改。
@@ -3889,3 +3890,24 @@ const retryClicked = await cdp.evaluate(`(() => {
 ### 94.4 验收
 
 `check-version` 22/22、`check-data` 0 问题（快照 1927 条、新鲜）、`verify` **275/275**；版本 **2.51.8**。
+
+## 95. fetch 类脚本空写守卫（v2.51.9，2026-11-29）
+
+### 95.1 探针结果
+
+- `fetch-bgm-related --from-scan`：列表完全没变，仍重写 `bgm-extra.js`（只有 `generatedAt` 与 `seeds` 变）。加 `writeIfChanged()`：比较 `list` 与去掉 `generatedAt` 的 `meta`，相同就跳过；复跑输出「无变化，未写入」。
+- `fetch-vndb-titles`：增量 0 页时不落盘（本来就只在成功写页时保存），无需改。
+- `fetch-ymgal`：同样是末尾无条件写 `ymgal.js`（`generatedAt` 每次变）。加同款守卫比较 `map` 与去时间戳的 `meta`。
+
+### 95.2 顺带修正元信息
+
+- `bgm-extra` 的 `meta.seeds` 一直停在 1972，实际主库 v2.31 起是 1968；本次重写顺手纠正，`check-data` 输出同步为「种子 1968」。
+- `fetch-ymgal` 本次运行 `meta.total` 1972 → 1968（同样过期值），映射仍是 1082 / 649，未变；这次写入属于真实修正，守卫按预期放行。之后再跑（meta 不变）会跳过。
+
+### 95.3 SW
+
+`bgm-extra.js` 与 `ymgal.js` 都在页面预缓存列表里，元信息变了也算数据变化，SW v74 → **v75**。
+
+### 95.4 验收
+
+`check-version` 22/22、`check-data` 0 问题、`verify` **275/275**；体积 3546KB；版本 **2.51.9**。
