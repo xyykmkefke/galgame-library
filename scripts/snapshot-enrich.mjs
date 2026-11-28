@@ -83,5 +83,14 @@ const payload = {
   fields: ENRICHED,
   items: out,
 };
+// 内容没变就不写盘：updatedAt 只是运行日期，例行重跑会制造无意义 diff 与 SW 升级
+try {
+  const prev = JSON.parse(await readFile(OUT, 'utf8'));
+  if (JSON.stringify(prev.items) === JSON.stringify(payload.items) &&
+      JSON.stringify(prev.fields) === JSON.stringify(payload.fields)) {
+    console.log('\n快照无变化，未写入');
+    process.exit(0);
+  }
+} catch { /* 首次生成或旧文件不可读，直接写 */ }
 await writeFile(OUT, JSON.stringify(payload), 'utf8');
 console.log(`\n已写入 ${OUT}（${Object.keys(out).length} 条）`);

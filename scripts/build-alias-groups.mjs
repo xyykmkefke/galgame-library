@@ -349,6 +349,17 @@ const payload = {
   plat: platOut,
   genre: genreOut,
 };
+// 三张表都没变就不写盘：generatedAt 每次不同，例行重跑不该制造 diff
+try {
+  const prevRaw = await readFile(OUT, 'utf8');
+  const prev = JSON.parse(prevRaw.match(/window\.GL_ALIAS_GROUPS\s*=\s*(\{[\s\S]*\});/)[1]);
+  if (JSON.stringify(prev.dev) === JSON.stringify(payload.dev) &&
+      JSON.stringify(prev.plat) === JSON.stringify(payload.plat) &&
+      JSON.stringify(prev.genre) === JSON.stringify(payload.genre)) {
+    console.log('\n别名组无变化，未写入');
+    process.exit(0);
+  }
+} catch { /* 首次生成或旧文件不可读，直接写 */ }
 const content = '// 由 scripts/build-alias-groups.mjs 生成，请勿手动修改\n' +
   `window.GL_ALIAS_GROUPS = ${JSON.stringify(payload)};\n`;
 await writeFile(OUT, content, 'utf8');

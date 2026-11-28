@@ -1,7 +1,7 @@
 # Galgame 库 · 落实与交接
 
 - 文档日期：2026-11-26
-- 当前状态：**v2.51.7**（主库 1968 条，其中 205 条非 gal 默认隐藏；`npm run verify` **275/275**，`check-data` **0 问题**）
+- 当前状态：**v2.51.8**（主库 1968 条，其中 205 条非 gal 默认隐藏；`npm run verify` **275/275**，`check-data` **0 问题**）
 - 模板项目：`../番剧`（Bangumi Anime Library v1.6.8）
 - 模板线上：<https://xyykmkefke.github.io/bangumi-anime-library/>
 - 目标版本：v1.0.0（已达成，v1.1.0 增补数据源与交互改进）
@@ -38,6 +38,7 @@
 | v2.51.5 | 门禁补 HANDOVER 内部计数（22 项），修正 9054 残留 | 见第 91 章 |
 | v2.51.6 | apply 映射构造去重；修 `l` 被每次 apply 清零 | 见第 92 章 |
 | v2.51.7 | 补 4 条题材（73.2%）；`enrich-main-staff` 空跑不再重写主库 | 见第 93 章 |
+| v2.51.8 | `build-alias-groups` / `snapshot-enrich` 空跑不写盘；快照追上 4 条 tg | 见第 94 章 |
 
 **当前验收基线：`check-version` 22/22、`check-data` 0 问题、`verify` 275/275。** 改动前先跑这三项确认基线。
 
@@ -1040,13 +1041,13 @@ VNDB 匹配规则：把中文名、原名及其副标题前段做归一（NFKC�
 
 | 文件 | 位置 | 当前值 |
 |---|---|---|
-| `package.json` | `version` | 2.51.7 |
-| `package-lock.json` | 顶层 `version` 与 `packages[""].version` **两处** | 2.51.7 |
-| `index.html` | `<meta name="version">` 与页脚 `vN` | 2.51.7 |
-| `README.md` | 「状态：**vN**」 | v2.51.7 |
-| `manifest.webmanifest` | `version` | 2.51.7 |
+| `package.json` | `version` | 2.51.8 |
+| `package-lock.json` | 顶层 `version` 与 `packages[""].version` **两处** | 2.51.8 |
+| `index.html` | `<meta name="version">` 与页脚 `vN` | 2.51.8 |
+| `README.md` | 「状态：**vN**」 | v2.51.8 |
+| `manifest.webmanifest` | `version` | 2.51.8 |
 | `sw.js` | `CACHE = 'yuc-gl-shell-vN'` | v74 |
-| `HANDOVER.md` | 文档头「当前状态」与末节「当前状态」 | v2.51.7 |
+| `HANDOVER.md` | 文档头「当前状态」与末节「当前状态」 | v2.51.8 |
 
 - v2.23.1 之前曾漏更新 `manifest.webmanifest`（停在 2.0.0）与 `package-lock.json`（停在 1.1.0），本次已补齐；两者不影响运行，但会造成 PWA 元数据与依赖锁文件的版本不一致。
 - `manifest.webmanifest` 的 `description` 含作品数（当前 9061），数据规模大幅变化时应同步修改。
@@ -3864,3 +3865,27 @@ const retryClicked = await cdp.evaluate(`(() => {
 ### 93.3 验收
 
 `check-version` 22/22、`check-data` 0 问题、`verify` **275/275**；体积 3546KB；版本 **2.51.7**，SW `yuc-gl-shell-v74`。
+
+## 94. 又两处构建空写，快照追上题材补全（v2.51.8，2026-11-29）
+
+### 94.1 空跑探针结果
+
+沿用「跑前后哈希对比」：
+
+- `fill-extra-aliases --apply`：0 新增时**不写盘**（本来就有 `if (changed && APPLY)`）。
+- `build-alias-groups --apply`：0 变化时仍重写 `data/alias-groups.js`，只有 `meta.generatedAt` 变——又是时间戳驱动的假 diff。
+- `snapshot-enrich --apply`：同样每次都重写 `data/enrich-main.json`（`updatedAt` 是运行日期）。
+
+### 94.2 修法与验证
+
+- 两个脚本都加「内容相同则跳过」守卫：别名组比较 `dev / plat / genre` 三张表，快照比较 `items / fields`；只有内容真的变了才写盘。
+- 修复后 `build-alias-groups --apply` 输出「别名组无变化，未写入」，`alias-groups.js` 无 diff。
+- `snapshot-enrich` 本次不是空跑：v2.51.7 补的 4 条题材（16698 / 35862 / 148793 / 552964 的 `tg`）此前没进快照，守卫正确放行并更新了这 4 条，其余 1923 条与字段列表不变。
+
+### 94.3 为什么这次不升 SW
+
+`data/enrich-main.json` 只供 `fetch-games.mjs` 重建时叠加，页面不加载、也不在 SW 预缓存列表里；`alias-groups.js` 本次未变。因此 SW 保持 `yuc-gl-shell-v74`。
+
+### 94.4 验收
+
+`check-version` 22/22、`check-data` 0 问题（快照 1927 条、新鲜）、`verify` **275/275**；版本 **2.51.8**。
