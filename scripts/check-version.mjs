@@ -112,6 +112,34 @@ check('README 系列数',
   seriesLine.includes(`${series.series} 个系列 / ${series.items} 部作品`),
   seriesLine.slice(0, 60) || '未找到');
 
+// ---------- README 里的数据事实（匹配数 / 时长 / 别名 / 题材覆盖） ----------
+const vndbMap = windowVar(await read('data/vndb.js'), 'GL_VNDB').map || {};
+const ymgalMap = windowVar(await read('data/ymgal.js'), 'GL_YMGAL').map || {};
+const matched = Object.keys(vndbMap).length;
+const withLen = Object.values(vndbMap).filter((x) => x && x.l > 0).length;
+const ymMatched = Object.keys(ymgalMap).length;
+const ymAliased = Object.keys(ymgalMap).filter((id) => Array.isArray(ymgalMap[id].al) && ymgalMap[id].al.length).length;
+
+const fmt = (got, want) => (got === want ? String(want) : `${got} != ${want}`);
+
+const vLine = readme.split('\n').find((l) => l.includes('当前匹配') && l.includes('VNDB 时长')) || '';
+const vFacts = vLine.match(/当前匹配 (\d+) 条[\s\S]*?其中 (\d+) 条带 VNDB 时长/);
+check('README VNDB 匹配数', !!vFacts && Number(vFacts[1]) === matched, vFacts ? fmt(Number(vFacts[1]), matched) : '未找到说明行');
+check('README VNDB 时长数', !!vFacts && Number(vFacts[2]) === withLen, vFacts ? fmt(Number(vFacts[2]), withLen) : '未找到说明行');
+
+const yLine = readme.split('\n').find((l) => l.includes('有详情别名')) || '';
+const yFacts = yLine.match(/当前匹配 (\d+) 条[\s\S]*?其中 (\d+) 条有详情别名/);
+check('README 月幕匹配数', !!yFacts && Number(yFacts[1]) === ymMatched, yFacts ? fmt(Number(yFacts[1]), ymMatched) : '未找到说明行');
+check('README 月幕别名数', !!yFacts && Number(yFacts[2]) === ymAliased, yFacts ? fmt(Number(yFacts[2]), ymAliased) : '未找到说明行');
+
+const gLine = readme.split('\n').find((l) => l.includes('题材覆盖率')) || '';
+const gFacts = gLine.match(/题材覆盖率 ([\d.]+)%（(\d+)\/(\d+)）/);
+const genreCount = main.filter((x) => x.tg && x.tg.length).length;
+check('README 题材覆盖数', !!gFacts && Number(gFacts[2]) === genreCount && Number(gFacts[3]) === main.length,
+  gFacts ? fmt(Number(gFacts[2]), genreCount) + '/' + fmt(Number(gFacts[3]), main.length) : '未找到说明行');
+check('README 题材覆盖比例', !!gFacts && gFacts[1] === (genreCount / main.length * 100).toFixed(1),
+  gFacts ? fmt(gFacts[1], (genreCount / main.length * 100).toFixed(1)) + '%' : '未找到说明行');
+
 // ---------- 输出 ----------
 console.log(`版本 ${V} · 作品 ${total}（主库 ${main.length} + 关联 ${bgm.length} + 扩展 ${extra.length} + 新作 ${recent.length}，隐藏 ${hidden}）· 系列 ${series.series}/${series.items}`);
 pass.forEach((p) => console.log('PASS  ' + p));

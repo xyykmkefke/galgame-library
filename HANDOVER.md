@@ -1,7 +1,7 @@
 # Galgame 库 · 落实与交接
 
 - 文档日期：2026-11-26
-- 当前状态：**v2.51.11**（主库 1968 条，其中 205 条非 gal 默认隐藏；`npm run verify` **275/275**，`check-data` **0 问题**）
+- 当前状态：**v2.51.12**（主库 1968 条，其中 205 条非 gal 默认隐藏；`npm run verify` **275/275**，`check-data` **0 问题**）
 - 模板项目：`../番剧`（Bangumi Anime Library v1.6.8）
 - 模板线上：<https://xyykmkefke.github.io/bangumi-anime-library/>
 - 目标版本：v1.0.0（已达成，v1.1.0 增补数据源与交互改进）
@@ -42,8 +42,9 @@
 | v2.51.9 | `fetch-bgm-related` / `fetch-ymgal` 空跑不写盘；元信息种子数修正为 1968 | 见第 95 章 |
 | v2.51.10 | 验收浏览器启动等待 15s→60s，退出/报错可诊断 | 见第 96 章 |
 | v2.51.11 | 新增「补全快照一致性」守卫，字段级漂移直接 FAIL | 见第 97 章 |
+| v2.51.12 | README 匹配/时长/别名/题材覆盖数字纳入门禁（28 项） | 见第 98 章 |
 
-**当前验收基线：`check-version` 22/22、`check-data` 0 问题、`verify` 275/275。** 改动前先跑这三项确认基线。
+**当前验收基线：`check-version` 28/28、`check-data` 0 问题、`verify` 275/275。** 改动前先跑这三项确认基线。
 
 **已知遗留（第 69.9 节详述）：**
 - 含汉字的 48 个社名仍无拉丁别名（读音不唯一，需人工整理）
@@ -1044,13 +1045,13 @@ VNDB 匹配规则：把中文名、原名及其副标题前段做归一（NFKC�
 
 | 文件 | 位置 | 当前值 |
 |---|---|---|
-| `package.json` | `version` | 2.51.11 |
-| `package-lock.json` | 顶层 `version` 与 `packages[""].version` **两处** | 2.51.11 |
-| `index.html` | `<meta name="version">` 与页脚 `vN` | 2.51.11 |
-| `README.md` | 「状态：**vN**」 | v2.51.11 |
-| `manifest.webmanifest` | `version` | 2.51.11 |
+| `package.json` | `version` | 2.51.12 |
+| `package-lock.json` | 顶层 `version` 与 `packages[""].version` **两处** | 2.51.12 |
+| `index.html` | `<meta name="version">` 与页脚 `vN` | 2.51.12 |
+| `README.md` | 「状态：**vN**」 | v2.51.12 |
+| `manifest.webmanifest` | `version` | 2.51.12 |
 | `sw.js` | `CACHE = 'yuc-gl-shell-vN'` | v75 |
-| `HANDOVER.md` | 文档头「当前状态」与末节「当前状态」 | v2.51.11 |
+| `HANDOVER.md` | 文档头「当前状态」与末节「当前状态」 | v2.51.12 |
 
 - v2.23.1 之前曾漏更新 `manifest.webmanifest`（停在 2.0.0）与 `package-lock.json`（停在 1.1.0），本次已补齐；两者不影响运行，但会造成 PWA 元数据与依赖锁文件的版本不一致。
 - `manifest.webmanifest` 的 `description` 含作品数（当前 9061），数据规模大幅变化时应同步修改。
@@ -3946,3 +3947,27 @@ CI 曾两次红在 `无法连接到浏览器调试端口`（2026-11-28 两次 pu
 ### 97.3 验收
 
 `check-version` 22/22、`check-data` 0 问题、`verify` **275/275**；版本 **2.51.11**。只改校验脚本，SW 保持 `yuc-gl-shell-v75`。
+
+## 98. README 数据事实纳入门禁（v2.51.12，2026-11-29）
+
+### 98.1 背景
+
+`check-version` 原先只守「作品总数 / 系列数 / 版本号 / 描述里的数量」，README 里另外四组数据事实没人管：
+
+- VNDB 匹配数、其中带时长的条数；
+- 月幕匹配数与有详情别名的条数；
+- 主库题材覆盖的「百分比（分子/分母）」。
+
+v2.51.4 补时长、v2.51.7 补题材时，这些行都是靠手改，且确实漏过一次——门禁加完第一次运行就报 `README VNDB 时长数：1015 != 1019`（v2.51.4 补了 5 条时长后没同步）。
+
+### 98.2 新增检查（22 → 28 项）
+
+- `README VNDB 匹配数` = `vndb.map` 键数；`README VNDB 时长数` = 其中 `l > 0` 的条数。
+- `README 月幕匹配数` = `ymgal.map` 键数；`README 月幕别名数` = 其中带非空 `al` 的条数。
+- `README 题材覆盖数`（分子/分母）与 `题材覆盖比例`（保留一位小数）与主库实算一致。
+
+全部从数据文件现算，不接受文档自述。
+
+### 98.3 验收
+
+`check-version` **28/28**（修正 1015→1019 后）、`check-data` 0 问题、`verify` **275/275**；版本 **2.51.12**。只改校验脚本与文档，SW 保持 `yuc-gl-shell-v75`。
