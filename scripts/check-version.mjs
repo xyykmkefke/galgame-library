@@ -176,6 +176,24 @@ check('README 新作别名条数', !!eFacts && Number(eFacts[2]) === recentAlias
 check('README 别名写法总数', !!eFacts && Number(eFacts[3]) === aliasWritings, eFacts ? fmt(Number(eFacts[3]), aliasWritings) : '未找到说明行');
 check('README 别名拉丁占比', !!eFacts && Number(eFacts[4]) === aliasLatinPct, eFacts ? fmt(Number(eFacts[4]), aliasLatinPct) + '%' : '未找到说明行');
 
+// ---------- 平台 / 题材一览的计数（页面按四库合并后的 DATA 现算） ----------
+const allEntries = [...main, ...extra, ...bgm, ...recent];
+const platformSet = new Set();
+allEntries.forEach((x) => (x.pl || []).forEach((p) => platformSet.add(p)));
+const platformCovered = allEntries.filter((x) => (x.pl || []).length).length;
+const platformMulti = allEntries.filter((x) => (x.pl || []).length > 1).length;
+const pLine = readme.split('\n').find((l) => l.includes('个平台') && l.includes('多平台')) || '';
+const pFacts = pLine.match(/汇总 (\d+) 个平台（覆盖 (\d+) 部、(\d+) 部多平台）/);
+check('README 平台数', !!pFacts && Number(pFacts[1]) === platformSet.size, pFacts ? fmt(Number(pFacts[1]), platformSet.size) : '未找到说明行');
+check('README 平台覆盖数', !!pFacts && Number(pFacts[2]) === platformCovered, pFacts ? fmt(Number(pFacts[2]), platformCovered) : '未找到说明行');
+check('README 多平台数', !!pFacts && Number(pFacts[3]) === platformMulti, pFacts ? fmt(Number(pFacts[3]), platformMulti) : '未找到说明行');
+
+const genreSet = new Set();
+allEntries.forEach((x) => (x.tg || []).forEach((g) => genreSet.add(g)));
+const gCountLine = readme.split('\n').find((l) => l.includes('全部') && l.includes('个题材')) || '';
+const gCountFacts = gCountLine.match(/全部 (\d+) 个题材/);
+check('README 题材数', !!gCountFacts && Number(gCountFacts[1]) === genreSet.size, gCountFacts ? fmt(Number(gCountFacts[1]), genreSet.size) : '未找到说明行');
+
 // ---------- 输出 ----------
 console.log(`版本 ${V} · 作品 ${total}（主库 ${main.length} + 关联 ${bgm.length} + 扩展 ${extra.length} + 新作 ${recent.length}，隐藏 ${hidden}）· 系列 ${series.series}/${series.items}`);
 pass.forEach((p) => console.log('PASS  ' + p));
