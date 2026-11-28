@@ -693,6 +693,40 @@ try {
   total += 1;
 }
 
+// ---------- VNDB 人工修正一致性 ----------
+// data/vndb-corrections.json 是人工复核结论（reject / replace / accept），
+// 由 apply-vndb-rematch 落到 vndb.js。这里校验「结论 == 数据现状」，
+// 防止改了修正表忘了 apply，或 apply 之后又被别的流程覆盖回去。
+try {
+  const craw = await readFile(path.join(ROOT, 'data', 'vndb-corrections.json'), 'utf8');
+  const corr = JSON.parse(craw);
+  const vraw2 = await readFile(path.join(ROOT, 'data', 'vndb.js'), 'utf8');
+  const vmap2 = JSON.parse(vraw2.match(/window\.GL_VNDB\s*=\s*(\{[\s\S]*\});/)[1]).map || {};
+  const reject = corr.reject || {};
+  const replace = corr.replace || {};
+  const accept = corr.accept || {};
+  const bad = [];
+  Object.keys(reject).forEach((id) => {
+    if (vmap2[id] && vmap2[id].v) bad.push(`${id}:reject 未生效（仍映射到 ${vmap2[id].v}）`);
+  });
+  Object.keys(reject).forEach((id) => {
+    if (replace[id] || accept[id]) bad.push(`${id}:同时出现在 reject 与 replace/accept`);
+  });
+  Object.entries({ ...replace, ...accept }).forEach(([id, fix]) => {
+    if (!/^v\d+$/.test(String(fix && fix.v))) { bad.push(`${id}:修正值 v 非法 ${fix && fix.v}`); return; }
+    if (!vmap2[id] || !vmap2[id].v) bad.push(`${id}:修正未应用（vndb.js 无映射）`);
+    else if (String(vmap2[id].v) !== String(fix.v)) bad.push(`${id}:实际 ${vmap2[id].v} != 修正 ${fix.v}`);
+  });
+  console.log(`VNDB 人工修正：reject ${Object.keys(reject).length} / replace ${Object.keys(replace).length} / accept ${Object.keys(accept).length}，异常 ${bad.length} 条`);
+  if (bad.length) {
+    console.log(`FAIL 人工修正不一致：${bad.slice(0, 5).join(', ')}`);
+    total += bad.length;
+  }
+} catch (err) {
+  console.log(`FAIL 人工修正不可用：${err.message}`);
+  total += 1;
+}
+
 // ---------- 别名覆盖：同组内任一写法都要能搜到同一条 ----------
 //
 // 这是「中英日任一写法搜索都命中同一条」的守护断言。

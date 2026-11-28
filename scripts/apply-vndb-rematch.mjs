@@ -35,6 +35,8 @@ function collect(source) {
   for (const [id, hit] of Object.entries(source)) {
     if (!hit || !hit.ok || !hit.v) continue;
     if (rejectIds.has(id)) continue;
+    // 人工结论优先：replace / accept 的条目由修正表决定，探测/离线结果不得抢占
+    if (acceptMap[id] || replaceMap[id]) continue;
     if (!visibleIds.has(id)) continue;
     if (vndb.map[id] && vndb.map[id].v) continue;
     if (seen.has(id)) continue;
@@ -56,7 +58,8 @@ const removed = [...rejectIds].filter((id) => vndb.map[id]);
 const replaced = Object.entries(replaceMap)
   .filter(([id, fix]) => vndb.map[id] && vndb.map[id].v !== fix.v)
   .map(([id, fix]) => ({ id, from: vndb.map[id].v, to: fix.v }));
-const accepted = Object.entries(acceptMap).filter(([id]) => !(vndb.map[id] && vndb.map[id].v));
+const accepted = Object.entries(acceptMap)
+  .filter(([id, fix]) => !(vndb.map[id] && vndb.map[id].v === fix.v));
 
 console.log(`可新增 VNDB 匹配：${added.length} 条（A5 探测 ${addedRematch.length}，离线标题 ${addedOffline.length}）`);
 added.slice(0, 20).forEach((a) => console.log(`  [${a.id}] ${a.name} -> ${a.hit.t} (${a.hit.v}, ${a.hit.d || '无日期'})`));
@@ -82,18 +85,6 @@ Object.entries(replaceMap).forEach(([id, fix]) => {
     vc: Number(fix.vc) || 0,
   };
 });
-Object.entries(acceptMap).forEach(([id, fix]) => {
-  if (vndb.map[id] && vndb.map[id].v) return;
-  vndb.map[id] = {
-    v: fix.v,
-    r: Number(fix.r) || 0,
-    l: Number(fix.l) || 0,
-    d: fix.d || '',
-    t: fix.t || '',
-    dv: fix.dv || '',
-    vc: Number(fix.vc) || 0,
-  };
-});
 
 added.forEach(({ id, hit }) => {
   vndb.map[id] = {
@@ -104,6 +95,20 @@ added.forEach(({ id, hit }) => {
     t: hit.t || '',
     dv: hit.dv || '',
     vc: Number(hit.vc) || 0,
+  };
+});
+
+// 人工 accept 最后落地：即使探测/离线先写入，也以修正表为准
+Object.entries(acceptMap).forEach(([id, fix]) => {
+  if (vndb.map[id] && vndb.map[id].v === fix.v) return;
+  vndb.map[id] = {
+    v: fix.v,
+    r: Number(fix.r) || 0,
+    l: Number(fix.l) || 0,
+    d: fix.d || '',
+    t: fix.t || '',
+    dv: fix.dv || '',
+    vc: Number(fix.vc) || 0,
   };
 });
 

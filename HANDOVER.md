@@ -1,7 +1,7 @@
 # Galgame 库 · 落实与交接
 
 - 文档日期：2026-11-26
-- 当前状态：**v2.51.3**（主库 1968 条，其中 205 条非 gal 默认隐藏；`npm run verify` **275/275**，`check-data` **0 问题**）
+- 当前状态：**v2.51.4**（主库 1968 条，其中 205 条非 gal 默认隐藏；`npm run verify` **275/275**，`check-data` **0 问题**）
 - 模板项目：`../番剧`（Bangumi Anime Library v1.6.8）
 - 模板线上：<https://xyykmkefke.github.io/bangumi-anime-library/>
 - 目标版本：v1.0.0（已达成，v1.1.0 增补数据源与交互改进）
@@ -1032,13 +1032,13 @@ VNDB 匹配规则：把中文名、原名及其副标题前段做归一（NFKC�
 
 | 文件 | 位置 | 当前值 |
 |---|---|---|
-| `package.json` | `version` | 2.51.3 |
-| `package-lock.json` | 顶层 `version` 与 `packages[""].version` **两处** | 2.51.3 |
-| `index.html` | `<meta name="version">` 与页脚 `vN` | 2.51.3 |
-| `README.md` | 「状态：**vN**」 | v2.51.3 |
-| `manifest.webmanifest` | `version` | 2.51.3 |
-| `sw.js` | `CACHE = 'yuc-gl-shell-vN'` | v72 |
-| `HANDOVER.md` | 文档头「当前状态」与末节「当前状态」 | v2.51.3 |
+| `package.json` | `version` | 2.51.4 |
+| `package-lock.json` | 顶层 `version` 与 `packages[""].version` **两处** | 2.51.4 |
+| `index.html` | `<meta name="version">` 与页脚 `vN` | 2.51.4 |
+| `README.md` | 「状态：**vN**」 | v2.51.4 |
+| `manifest.webmanifest` | `version` | 2.51.4 |
+| `sw.js` | `CACHE = 'yuc-gl-shell-vN'` | v73 |
+| `HANDOVER.md` | 文档头「当前状态」与末节「当前状态」 | v2.51.4 |
 
 - v2.23.1 之前曾漏更新 `manifest.webmanifest`（停在 2.0.0）与 `package-lock.json`（停在 1.1.0），本次已补齐；两者不影响运行，但会造成 PWA 元数据与依赖锁文件的版本不一致。
 - `manifest.webmanifest` 的 `description` 含作品数（当前 9054），数据规模大幅变化时应同步修改。
@@ -3775,3 +3775,24 @@ const retryClicked = await cdp.evaluate(`(() => {
 ### 89.3 验收
 
 `check-version` 19/19、`check-data` 0 问题、`verify` **275/275**；版本 **2.51.3**。本次只改构建脚本，数据与页面行为不变，SW 缓存名保持 `yuc-gl-shell-v72`，未升。
+
+## 90. 人工修正一致性守卫，抓出 accept 被探测覆盖（v2.51.4，2026-11-29）
+
+### 90.1 新增守卫
+
+- `check-data` 增加「VNDB 人工修正一致性」：`reject` 的 id 不得仍留在映射里；`replace / accept` 的 `v` 必须与 `vndb.js` 现状一致；同一 id 不得同时出现在 `reject` 与 `replace/accept`。此前修正表只有「apply 时生效」这一条路径，改了表忘跑脚本、或脚本跑过又被后续流程覆盖，都没有任何检查。
+
+### 90.2 守卫第一次运行就抓到真实错配
+
+- `567163`《夜想曲》应映射 v50180（Bangumi 与 VNDB 同日 2004-12-19、开发商 魔法道具屋「銀の鈴」一致），实际却是 v27206（2006 年 Gin no Ken，同名不同作）。
+- 根因在 `apply-vndb-rematch.mjs` 的应用顺序：`accept` 先写入 v50180，随后 `added`（A5/离线探测缓存里仍有 v27206）把它覆盖回去；而离线缓存是后来重跑 `match-vndb-offline` 时写入的（多键优先把 v27206 排到前面），于是人工结论被机器结果顶掉。
+- 修法：`collect()` 跳过 `replace / accept` 的 id（人工结论优先，探测不得抢占）；`accept` 改为在所有新增之后最后落地，且允许纠正已有映射（只在值不同时写，保持幂等）。
+- 重新 apply：`567163 → v50180`，VNDB 匹配数不变（1263），补了 5 条时长。
+
+### 90.3 tag 缺口说明
+
+- v2.35.0 当时只是 WIP 版本号，从未作为独立提交发布（修复并入 v2.36.0）。事后补 tag 会造出一条并不存在的发布记录，因此保持缺口；版本链以 43.1 表与 tag 列表为准，不再为它补打。
+
+### 90.4 验收
+
+`check-version` 19/19、`check-data` 0 问题、`verify` **275/275**；体积 3546KB；版本 **2.51.4**，SW `yuc-gl-shell-v73`。
