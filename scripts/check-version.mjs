@@ -140,6 +140,42 @@ check('README 题材覆盖数', !!gFacts && Number(gFacts[2]) === genreCount && 
 check('README 题材覆盖比例', !!gFacts && gFacts[1] === (genreCount / main.length * 100).toFixed(1),
   gFacts ? fmt(gFacts[1], (genreCount / main.length * 100).toFixed(1)) + '%' : '未找到说明行');
 
+// ---------- 别名体系的三组事实（组数 / 写法数 / 拉丁占比） ----------
+const AG = windowVar(await read('data/alias-groups.js'), 'GL_ALIAS_GROUPS');
+// 组数取构建物 meta（并查集连通分量），写法数是查找表键数，两者口径不同
+const devGroups = Number(AG.meta && AG.meta.devGroups) || 0;
+const platGroups = Number(AG.meta && AG.meta.platGroups) || 0;
+const groupWritings = Object.keys(AG.dev || {}).length + Object.keys(AG.plat || {}).length;
+const aLine = readme.split('\n').find((l) => l.includes('开发商') && l.includes('个写法')) || '';
+const aFacts = aLine.match(/开发商 (\d+) 组、平台 (\d+) 组，合计 (\d+) 个写法/);
+check('README 别名组-开发商', !!aFacts && Number(aFacts[1]) === devGroups, aFacts ? fmt(Number(aFacts[1]), devGroups) : '未找到说明行');
+check('README 别名组-平台', !!aFacts && Number(aFacts[2]) === platGroups, aFacts ? fmt(Number(aFacts[2]), platGroups) : '未找到说明行');
+check('README 别名写法合计', !!aFacts && Number(aFacts[3]) === groupWritings, aFacts ? fmt(Number(aFacts[3]), groupWritings) : '未找到说明行');
+
+const isLatinWriting = (s) => /^[\x20-\x7e]+$/.test(String(s || ''));
+const aliasStats = (list) => {
+  let items = 0;
+  let writings = 0;
+  let latin = 0;
+  list.forEach((x) => {
+    if (!Array.isArray(x.al) || !x.al.length) return;
+    items += 1;
+    writings += x.al.length;
+    latin += x.al.filter(isLatinWriting).length;
+  });
+  return { items, writings, latin };
+};
+const extraAlias = aliasStats(extra);
+const recentAlias = aliasStats(recent);
+const aliasWritings = extraAlias.writings + recentAlias.writings;
+const aliasLatinPct = Math.round((extraAlias.latin + recentAlias.latin) / aliasWritings * 100);
+const eLine = readme.split('\n').find((l) => l.includes('扩展库') && l.includes('纯拉丁')) || '';
+const eFacts = eLine.match(/扩展库 (\d+) 条、新作 (\d+) 条[\s\S]*?合计 (\d+) 个写法，(\d+)% 为纯拉丁/);
+check('README 扩展库别名条数', !!eFacts && Number(eFacts[1]) === extraAlias.items, eFacts ? fmt(Number(eFacts[1]), extraAlias.items) : '未找到说明行');
+check('README 新作别名条数', !!eFacts && Number(eFacts[2]) === recentAlias.items, eFacts ? fmt(Number(eFacts[2]), recentAlias.items) : '未找到说明行');
+check('README 别名写法总数', !!eFacts && Number(eFacts[3]) === aliasWritings, eFacts ? fmt(Number(eFacts[3]), aliasWritings) : '未找到说明行');
+check('README 别名拉丁占比', !!eFacts && Number(eFacts[4]) === aliasLatinPct, eFacts ? fmt(Number(eFacts[4]), aliasLatinPct) + '%' : '未找到说明行');
+
 // ---------- 输出 ----------
 console.log(`版本 ${V} · 作品 ${total}（主库 ${main.length} + 关联 ${bgm.length} + 扩展 ${extra.length} + 新作 ${recent.length}，隐藏 ${hidden}）· 系列 ${series.series}/${series.items}`);
 pass.forEach((p) => console.log('PASS  ' + p));
