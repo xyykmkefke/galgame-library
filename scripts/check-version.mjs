@@ -176,6 +176,7 @@ check('README 新作别名条数', !!eFacts && Number(eFacts[2]) === recentAlias
 check('README 别名写法总数', !!eFacts && Number(eFacts[3]) === aliasWritings, eFacts ? fmt(Number(eFacts[3]), aliasWritings) : '未找到说明行');
 check('README 别名拉丁占比', !!eFacts && Number(eFacts[4]) === aliasLatinPct, eFacts ? fmt(Number(eFacts[4]), aliasLatinPct) + '%' : '未找到说明行');
 
+
 // ---------- 文档里的 npm run 命令必须真实存在（防重命名后文档失效） ----------
 const docCommands = new Set();
 [readme, handover].forEach((text) => {
@@ -203,6 +204,26 @@ allEntries.forEach((x) => (x.tg || []).forEach((g) => genreSet.add(g)));
 const gCountLine = readme.split('\n').find((l) => l.includes('全部') && l.includes('个题材')) || '';
 const gCountFacts = gCountLine.match(/全部 (\d+) 个题材/);
 check('README 题材数', !!gCountFacts && Number(gCountFacts[1]) === genreSet.size, gCountFacts ? fmt(Number(gCountFacts[1]), genreSet.size) : '未找到说明行');
+
+// ---------- 开发商面板计数（按运行时同一套别名归一公式） ----------
+const devAliasMap = (windowVar(await read('data/dev-alias.js'), 'GL_DEV_ALIAS') || {}).map || {};
+const devCounts = new Map();
+allEntries.forEach((x) => {
+  if (!x.dev || !x.dev.length) return;
+  const seen = new Set();
+  x.dev.forEach((d) => {
+    const c = devAliasMap[d] || d;
+    if (seen.has(c)) return;
+    seen.add(c);
+    devCounts.set(c, (devCounts.get(c) || 0) + 1);
+  });
+});
+const devTotal = devCounts.size;
+const devGe2 = [...devCounts.values()].filter((n) => n >= 2).length;
+const dLine = readme.split('\n').find((l) => l.includes('个开发商') && l.includes('部及以上')) || '';
+const dFacts = dLine.match(/汇总 (\d+) 个开发商[\s\S]*?默认列出 2 部及以上（(\d+) 个）/);
+check('README 开发商总数', !!dFacts && Number(dFacts[1]) === devTotal, dFacts ? fmt(Number(dFacts[1]), devTotal) : '未找到说明行');
+check('README 开发商≥2 部', !!dFacts && Number(dFacts[2]) === devGe2, dFacts ? fmt(Number(dFacts[2]), devGe2) : '未找到说明行');
 
 // ---------- 输出 ----------
 console.log(`版本 ${V} · 作品 ${total}（主库 ${main.length} + 关联 ${bgm.length} + 扩展 ${extra.length} + 新作 ${recent.length}，隐藏 ${hidden}）· 系列 ${series.series}/${series.items}`);
