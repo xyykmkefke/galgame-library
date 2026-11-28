@@ -72,44 +72,36 @@ if (!APPLY) {
   process.exit(0);
 }
 
+// 映射条目字段统一在这里构造：replace / accept / 探测新增三处共用，避免字段口径各自漂移
+function mapEntry(src, length) {
+  return {
+    v: src.v,
+    r: Number(src.r) || 0,
+    l: Number(length) || 0,
+    d: src.d || '',
+    t: src.t || '',
+    dv: src.dv || '',
+    vc: Number(src.vc) || 0,
+  };
+}
+
 removed.forEach((id) => { delete vndb.map[id]; });
 Object.entries(replaceMap).forEach(([id, fix]) => {
-  if (!vndb.map[id]) return;
-  vndb.map[id] = {
-    v: fix.v,
-    r: Number(fix.r) || 0,
-    l: Number(fix.l) || 0,
-    d: fix.d || '',
-    t: fix.t || '',
-    dv: fix.dv || '',
-    vc: Number(fix.vc) || 0,
-  };
+  const prev = vndb.map[id];
+  if (!prev) return;
+  // 修正表不记录时长；缺省时沿用 enrich-vndb-lengths 已补的值，别每次 apply 都清零
+  vndb.map[id] = mapEntry(fix, fix.l != null ? fix.l : prev.l);
 });
 
 added.forEach(({ id, hit }) => {
-  vndb.map[id] = {
-    v: hit.v,
-    r: Number(hit.r) || 0,
-    l: 0,
-    d: hit.d || '',
-    t: hit.t || '',
-    dv: hit.dv || '',
-    vc: Number(hit.vc) || 0,
-  };
+  vndb.map[id] = mapEntry(hit, 0);
 });
 
 // 人工 accept 最后落地：即使探测/离线先写入，也以修正表为准
 Object.entries(acceptMap).forEach(([id, fix]) => {
-  if (vndb.map[id] && vndb.map[id].v === fix.v) return;
-  vndb.map[id] = {
-    v: fix.v,
-    r: Number(fix.r) || 0,
-    l: Number(fix.l) || 0,
-    d: fix.d || '',
-    t: fix.t || '',
-    dv: fix.dv || '',
-    vc: Number(fix.vc) || 0,
-  };
+  const prev = vndb.map[id];
+  if (prev && prev.v === fix.v) return;
+  vndb.map[id] = mapEntry(fix, fix.l != null ? fix.l : (prev && prev.l) || 0);
 });
 
 const srcOf = new Map();

@@ -1,7 +1,7 @@
 # Galgame 库 · 落实与交接
 
 - 文档日期：2026-11-26
-- 当前状态：**v2.51.5**（主库 1968 条，其中 205 条非 gal 默认隐藏；`npm run verify` **275/275**，`check-data` **0 问题**）
+- 当前状态：**v2.51.6**（主库 1968 条，其中 205 条非 gal 默认隐藏；`npm run verify` **275/275**，`check-data` **0 问题**）
 - 模板项目：`../番剧`（Bangumi Anime Library v1.6.8）
 - 模板线上：<https://xyykmkefke.github.io/bangumi-anime-library/>
 - 目标版本：v1.0.0（已达成，v1.1.0 增补数据源与交互改进）
@@ -31,11 +31,18 @@
 | v2.49.0 | 断开云同步删不掉凭据却说「已断开」，刷新后又自己连上 | 见第 84 章 |
 | v2.50.0 | 统计页把半截数字当权威，复制摘要把它带出页面也无说明 | 见第 85 章 |
 | v2.51.0 | 扩展库未加载完就导入备份，扩展库作品全被当成无效记录丢弃 | 见第 86 章 |
+| v2.51.1 | 系列快照与版本号漂移收口，新增 `check-version` 门禁（19 项） | 见第 87 章 |
+| v2.51.2 | 新作索引例行刷新 +7；重建会清空 al，补别名回归守卫（≥85%） | 见第 88 章 |
+| v2.51.3 | `build-pinyin` 0 更新不再重写数据文件（消除假数据 diff） | 见第 89 章 |
+| v2.51.4 | 人工修正一致性守卫，修 accept 被探测覆盖（567163 → v50180） | 见第 90 章 |
+| v2.51.5 | 门禁补 HANDOVER 内部计数（22 项），修正 9054 残留 | 见第 91 章 |
+| v2.51.6 | apply 映射构造去重；修 `l` 被每次 apply 清零 | 见第 92 章 |
 
-**当前验收基线：`check-data` 0 问题、`verify` 275/275。** 改动前先跑这两个确认基线。
+**当前验收基线：`check-version` 22/22、`check-data` 0 问题、`verify` 275/275。** 改动前先跑这三项确认基线。
 
 **已知遗留（第 69.9 节详述）：**
 - 含汉字的 48 个社名仍无拉丁别名（读音不唯一，需人工整理）
+- v2.35.0 从未独立发布，不补 tag（见 90.3）
 - 动 `index.html` 时必须同步改页面内 `meta[name=version]`，v2.33/v2.34 漏改过
 
 **协作约定（工作区 MEMORY.md 有完整版）：**
@@ -1032,13 +1039,13 @@ VNDB 匹配规则：把中文名、原名及其副标题前段做归一（NFKC�
 
 | 文件 | 位置 | 当前值 |
 |---|---|---|
-| `package.json` | `version` | 2.51.5 |
-| `package-lock.json` | 顶层 `version` 与 `packages[""].version` **两处** | 2.51.5 |
-| `index.html` | `<meta name="version">` 与页脚 `vN` | 2.51.5 |
-| `README.md` | 「状态：**vN**」 | v2.51.5 |
-| `manifest.webmanifest` | `version` | 2.51.5 |
+| `package.json` | `version` | 2.51.6 |
+| `package-lock.json` | 顶层 `version` 与 `packages[""].version` **两处** | 2.51.6 |
+| `index.html` | `<meta name="version">` 与页脚 `vN` | 2.51.6 |
+| `README.md` | 「状态：**vN**」 | v2.51.6 |
+| `manifest.webmanifest` | `version` | 2.51.6 |
 | `sw.js` | `CACHE = 'yuc-gl-shell-vN'` | v73 |
-| `HANDOVER.md` | 文档头「当前状态」与末节「当前状态」 | v2.51.5 |
+| `HANDOVER.md` | 文档头「当前状态」与末节「当前状态」 | v2.51.6 |
 
 - v2.23.1 之前曾漏更新 `manifest.webmanifest`（停在 2.0.0）与 `package-lock.json`（停在 1.1.0），本次已补齐；两者不影响运行，但会造成 PWA 元数据与依赖锁文件的版本不一致。
 - `manifest.webmanifest` 的 `description` 含作品数（当前 9061），数据规模大幅变化时应同步修改。
@@ -3814,3 +3821,24 @@ const retryClicked = await cdp.evaluate(`(() => {
 ### 91.3 验收
 
 `check-version` 22/22、`check-data` 0 问题、`verify` **275/275**；版本 **2.51.5**。本次只改校验脚本与文档计数，数据与页面不变，SW 保持 `yuc-gl-shell-v73`。
+
+## 92. apply 映射构造去重，顺带修掉时长被清零（v2.51.6，2026-11-29）
+
+### 92.1 重构
+
+`apply-vndb-rematch.mjs` 里 `replace / accept / 探测新增` 三处各自手写了一遍映射对象字面量（v/r/l/d/t/dv/vc 七个字段），字段口径靠人肉保持一致。抽成 `mapEntry(src, length)`，三处共用。
+
+### 92.2 等价性测试暴露的真实缺陷
+
+重构后做「apply 前后 vndb.map 是否逐条相等」的对照测试，发现 **91039 的 `l`（时长 600 分钟）会从 600 变成 0**：`replace / accept` 的修正表不记录时长，旧代码一律写 `l: Number(fix.l) || 0`，于是每跑一次 apply 就把 `enrich-vndb-lengths` 补好的时长清零。这是 v2.51.1 引入 accept 机制时就存在的 bug，只是没人对比过。
+
+修法：`replace / accept` 在修正表没有 `l` 时沿用映射里已有的值（`fix.l != null ? fix.l : prev.l`）；新增条目仍写 0（未知，交给补时长步骤）。
+
+### 92.3 验证
+
+- 修复后重跑对照：1263 条映射逐条 JSON 相等（0 diff），91039 保持 `l: 600`；只有 `rematchAt / offlineAt / correctedAt` 三个时间戳变化。
+- 版本表补上 v2.51.1–v2.51.6 六行（此前 HANDOVER §0 只到 v2.51.0）。
+
+### 92.4 验收
+
+`check-version` 22/22、`check-data` 0 问题、`verify` **275/275**；版本 **2.51.6**。只改构建脚本与文档，SW 保持 `yuc-gl-shell-v73`。
