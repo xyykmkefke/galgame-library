@@ -1,7 +1,7 @@
 # Galgame 库 · 落实与交接
 
 - 文档日期：2026-11-26
-- 当前状态：**v2.51.14**（主库 1968 条，其中 205 条非 gal 默认隐藏；`npm run verify` **275/275**，`check-data` **0 问题**）
+- 当前状态：**v2.51.15**（主库 1968 条，其中 205 条非 gal 默认隐藏；`npm run verify` **275/275**，`check-data` **0 问题**）
 - 模板项目：`../番剧`（Bangumi Anime Library v1.6.8）
 - 模板线上：<https://xyykmkefke.github.io/bangumi-anime-library/>
 - 目标版本：v1.0.0（已达成，v1.1.0 增补数据源与交互改进）
@@ -45,8 +45,9 @@
 | v2.51.12 | README 匹配/时长/别名/题材覆盖数字纳入门禁（28 项） | 见第 98 章 |
 | v2.51.13 | 别名体系三组事实纳入门禁（35 项），修正 3 处旧数字 | 见第 99 章 |
 | v2.51.14 | 平台/题材计数纳入门禁（39 项），修正平台覆盖与多平台数 | 见第 100 章 |
+| v2.51.15 | 文档里的 `npm run` 命令纳入门禁（40 项），CI 说明补 check-version | 见第 101 章 |
 
-**当前验收基线：`check-version` 39/39、`check-data` 0 问题、`verify` 275/275。** 改动前先跑这三项确认基线。
+**当前验收基线：`check-version` 40/40、`check-data` 0 问题、`verify` 275/275。** 改动前先跑这三项确认基线。
 
 **已知遗留（第 69.9 节详述）：**
 - 含汉字的 48 个社名仍无拉丁别名（读音不唯一，需人工整理）
@@ -1047,13 +1048,13 @@ VNDB 匹配规则：把中文名、原名及其副标题前段做归一（NFKC�
 
 | 文件 | 位置 | 当前值 |
 |---|---|---|
-| `package.json` | `version` | 2.51.14 |
-| `package-lock.json` | 顶层 `version` 与 `packages[""].version` **两处** | 2.51.14 |
-| `index.html` | `<meta name="version">` 与页脚 `vN` | 2.51.14 |
-| `README.md` | 「状态：**vN**」 | v2.51.14 |
-| `manifest.webmanifest` | `version` | 2.51.14 |
+| `package.json` | `version` | 2.51.15 |
+| `package-lock.json` | 顶层 `version` 与 `packages[""].version` **两处** | 2.51.15 |
+| `index.html` | `<meta name="version">` 与页脚 `vN` | 2.51.15 |
+| `README.md` | 「状态：**vN**」 | v2.51.15 |
+| `manifest.webmanifest` | `version` | 2.51.15 |
 | `sw.js` | `CACHE = 'yuc-gl-shell-vN'` | v75 |
-| `HANDOVER.md` | 文档头「当前状态」与末节「当前状态」 | v2.51.14 |
+| `HANDOVER.md` | 文档头「当前状态」与末节「当前状态」 | v2.51.15 |
 
 - v2.23.1 之前曾漏更新 `manifest.webmanifest`（停在 2.0.0）与 `package-lock.json`（停在 1.1.0），本次已补齐；两者不影响运行，但会造成 PWA 元数据与依赖锁文件的版本不一致。
 - `manifest.webmanifest` 的 `description` 含作品数（当前 9061），数据规模大幅变化时应同步修改。
@@ -4013,3 +4014,22 @@ README 里「平台一览 94 个平台（覆盖 N 部、M 部多平台）」与�
 ### 100.3 验收
 
 `check-version` **39/39**、`check-data` 0 问题、`verify` **275/275**；版本 **2.51.14**。只改校验脚本与文档，SW 保持 `yuc-gl-shell-v75`。
+
+## 101. 文档命令纳入门禁（v2.51.15，2026-11-29）
+
+### 101.1 新增检查（39 → 40 项）
+
+README / HANDOVER 里出现的每一个 `npm run <script>` 都必须存在于 `package.json` 的 `scripts`：
+
+- 扫描两份文档的全部 `npm run` 引用（当前 33 个唯一命令）；
+- 任一命令在 `package.json` 里不存在即 FAIL，避免脚本重命名后文档还写着旧名字、照着跑直接报错。
+
+负向验证：README 临时插入一条不存在的命令，门禁报「文档命令均存在」并退出 1；还原后 40/40。
+
+### 101.2 顺带修正
+
+README 的 CI 说明还写着「运行 `check-data` 与 `verify`」，实际 CI 顺序早已是 `check-version → check-data → verify`，已补齐。
+
+### 101.3 验收
+
+`check-version` **40/40**、`check-data` 0 问题、`verify` **275/275**；版本 **2.51.15**。只改校验脚本与文档，SW 保持 `yuc-gl-shell-v75`。

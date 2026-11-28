@@ -176,6 +176,16 @@ check('README 新作别名条数', !!eFacts && Number(eFacts[2]) === recentAlias
 check('README 别名写法总数', !!eFacts && Number(eFacts[3]) === aliasWritings, eFacts ? fmt(Number(eFacts[3]), aliasWritings) : '未找到说明行');
 check('README 别名拉丁占比', !!eFacts && Number(eFacts[4]) === aliasLatinPct, eFacts ? fmt(Number(eFacts[4]), aliasLatinPct) + '%' : '未找到说明行');
 
+// ---------- 文档里的 npm run 命令必须真实存在（防重命名后文档失效） ----------
+const docCommands = new Set();
+[readme, handover].forEach((text) => {
+  [...text.matchAll(/npm run ([a-z0-9-]+)/gi)].forEach((m) => docCommands.add(m[1]));
+});
+const pkgScripts = new Set(Object.keys(pkg.scripts || {}));
+const missingCommands = [...docCommands].filter((c) => !pkgScripts.has(c));
+check('文档命令均存在', missingCommands.length === 0,
+  missingCommands.length ? missingCommands.slice(0, 5).join(', ') : docCommands.size + ' 个');
+
 // ---------- 平台 / 题材一览的计数（页面按四库合并后的 DATA 现算） ----------
 const allEntries = [...main, ...extra, ...bgm, ...recent];
 const platformSet = new Set();
