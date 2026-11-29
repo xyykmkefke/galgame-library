@@ -4,7 +4,7 @@
 // 覆盖：package / package-lock（两处）/ index.html（meta + 页脚）/ manifest / sw 缓存名 /
 //       README 状态行 / HANDOVER 文档头与 43.1 版本表 / 描述里的作品数与系列数。
 
-import { readFile, readdir } from 'node:fs/promises';
+import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { parseWindow } from './window-data.mjs';
 
@@ -175,7 +175,8 @@ check('README 别名拉丁占比', !!eFacts && Number(eFacts[4]) === aliasLatinP
 // ---------- 文档里的 npm run 命令必须真实存在（防重命名后文档失效） ----------
 const docCommands = new Set();
 [readme, handover].forEach((text) => {
-  [...text.matchAll(/npm run ([a-z0-9-]+)/gi)].forEach((m) => docCommands.add(m[1]));
+  // 占位写法（如 `npm run X`）只有一个字母，按约定不算命令引用；真实脚本名都 ≥3 字符
+  [...text.matchAll(/npm run ([a-z0-9-]+)/gi)].forEach((m) => { if (m[1].length >= 3) docCommands.add(m[1]); });
 });
 const pkgScripts = new Set(Object.keys(pkg.scripts || {}));
 const missingCommands = [...docCommands].filter((c) => !pkgScripts.has(c));
@@ -235,6 +236,13 @@ const lenLine = readme.split('\n').find((l) => l.includes('已带时长')) || ''
 const lenFacts = lenLine.match(/扩展库 (\d+) 条、新作 (\d+) 条已带时长/);
 check('README 扩展库时长数', !!lenFacts && Number(lenFacts[1]) === extraWithLen, lenFacts ? fmt(Number(lenFacts[1]), extraWithLen) : '未找到说明行');
 check('README 新作时长数', !!lenFacts && Number(lenFacts[2]) === recentWithLen, lenFacts ? fmt(Number(lenFacts[2]), recentWithLen) : '未找到说明行');
+
+// ---------- CI 工作流：命令存在、版本门禁在列 ----------
+const ciRaw = await read('.github/workflows/ci.yml');
+const ciCommands = [...new Set([...ciRaw.matchAll(/npm run ([a-z0-9-]+)/g)].map((m) => m[1]))];
+const ciMissing = ciCommands.filter((c) => !pkgScripts.has(c));
+check('CI 命令均存在', ciMissing.length === 0, ciMissing.length ? ciMissing.join(', ') : ciCommands.length + ' 个');
+check('CI 含版本门禁', ciCommands.includes('check-version'));
 
 // ---------- 输出 ----------
 console.log(`版本 ${V} · 作品 ${total}（主库 ${main.length} + 关联 ${bgm.length} + 扩展 ${extra.length} + 新作 ${recent.length}，隐藏 ${hidden}）· 系列 ${series.series}/${series.items}`);

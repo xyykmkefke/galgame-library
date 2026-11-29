@@ -1,7 +1,7 @@
 # Galgame 库 · 落实与交接
 
 - 文档日期：2026-11-26
-- 当前状态：**v2.51.26**（主库 1968 条，其中 205 条非 gal 默认隐藏；`npm run verify` **275/275**，`check-data` **0 问题**）
+- 当前状态：**v2.51.27**（主库 1968 条，其中 205 条非 gal 默认隐藏；`npm run verify` **275/275**，`check-data` **0 问题**）
 - 模板项目：`../番剧`（Bangumi Anime Library v1.6.8）
 - 模板线上：<https://xyykmkefke.github.io/bangumi-anime-library/>
 - 目标版本：v1.0.0（已达成，v1.1.0 增补数据源与交互改进）
@@ -57,8 +57,9 @@
 | v2.51.24 | 数据文件解析 7 份合 1（window-data.mjs） | 见第 110 章 |
 | v2.51.25 | 扩展库/新作补 VNDB 时长 273 条，时长筛选覆盖更全 | 见第 111 章 |
 | v2.51.26 | 时长覆盖纳入门禁与 check-data 输出（46 项） | 见第 112 章 |
+| v2.51.27 | CI 工作流纳入门禁（48 项），清理未用 import | 见第 113 章 |
 
-**当前验收基线：`check-version` 46/46、`check-data` 0 问题、`verify` 276/276。** 改动前先跑这三项确认基线。
+**当前验收基线：`check-version` 48/48、`check-data` 0 问题、`verify` 276/276。** 改动前先跑这三项确认基线。
 
 **已知遗留（第 69.9 节详述）：**
 - 含汉字的 2 个社名（`沥` / `岚娜36号`）仍无拉丁别名（v2.51.21 复核：别名组扩充后其余已覆盖；这两个是单字与带编号的中文社名，读音不唯一，按宁缺勿错不做）
@@ -1059,13 +1060,13 @@ VNDB 匹配规则：把中文名、原名及其副标题前段做归一（NFKC�
 
 | 文件 | 位置 | 当前值 |
 |---|---|---|
-| `package.json` | `version` | 2.51.26 |
-| `package-lock.json` | 顶层 `version` 与 `packages[""].version` **两处** | 2.51.26 |
-| `index.html` | `<meta name="version">` 与页脚 `vN` | 2.51.26 |
-| `README.md` | 「状态：**vN**」 | v2.51.26 |
-| `manifest.webmanifest` | `version` | 2.51.26 |
+| `package.json` | `version` | 2.51.27 |
+| `package-lock.json` | 顶层 `version` 与 `packages[""].version` **两处** | 2.51.27 |
+| `index.html` | `<meta name="version">` 与页脚 `vN` | 2.51.27 |
+| `README.md` | 「状态：**vN**」 | v2.51.27 |
+| `manifest.webmanifest` | `version` | 2.51.27 |
 | `sw.js` | `CACHE = 'yuc-gl-shell-vN'` | v80 |
-| `HANDOVER.md` | 文档头「当前状态」与末节「当前状态」 | v2.51.26 |
+| `HANDOVER.md` | 文档头「当前状态」与末节「当前状态」 | v2.51.27 |
 
 - v2.23.1 之前曾漏更新 `manifest.webmanifest`（停在 2.0.0）与 `package-lock.json`（停在 1.1.0），本次已补齐；两者不影响运行，但会造成 PWA 元数据与依赖锁文件的版本不一致。
 - `manifest.webmanifest` 的 `description` 含作品数（当前 9061），数据规模大幅变化时应同步修改。
@@ -4233,3 +4234,16 @@ README 的 CI 说明还写着「运行 `check-data` 与 `verify`」，实际 CI 
 ### 112.2 验收
 
 `check-version` **46/46**、`check-data` 0 问题、`verify` **276/276**；版本 **2.51.26**。只改校验脚本，SW 保持 `yuc-gl-shell-v80`。
+
+## 113. CI 工作流纳入门禁（v2.51.27，2026-11-29）
+
+### 113.1 新增两项
+
+- `check-version`（46 → **48 项**）读取 `.github/workflows/ci.yml`：其中出现的每条 `npm run` 命令必须存在于 `package.json`；且必须包含 `check-version` 这一步——防止有人删掉门禁或改了脚本名导致 CI 静默少跑一项。
+- 顺手删掉 `check-version.mjs` 里未使用的 `readdir` import。
+
+- 占位写法（如 `npm run X`）只含一个字母，文档命令门禁按「≥3 字符」过滤，避免占位符被当成命令误报（本轮踩过一次）。
+
+### 113.2 验收
+
+`check-version` **48/48**、`check-data` 0 问题、`verify` **276/276**；版本 **2.51.27**。只改校验脚本，SW 保持 `yuc-gl-shell-v80`。
