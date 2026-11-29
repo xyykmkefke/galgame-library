@@ -779,7 +779,13 @@ try {
       bad.push(`${key}:VNDB id 不在库内`);
     }
   });
-  console.log(`系列映射：${meta.series} 个系列 / ${meta.items} 部（blocked ${meta.blocked}），异常 ${bad.length} 条`);
+  // 别名表（旧 se=<标题前缀> 深链的兼容层）：键非空、值必须是合法系列下标
+  const aliasMap = series.a && typeof series.a === 'object' ? series.a : {};
+  Object.entries(aliasMap).forEach(([key, idx]) => {
+    if (!String(key || '').trim()) bad.push('系列别名键为空');
+    else if (!(Number.isInteger(idx) && idx >= 0 && idx < names.length)) bad.push(`别名 ${key}:系列索引 ${idx} 越界`);
+  });
+  console.log(`系列映射：${meta.series} 个系列 / ${meta.items} 部 / 别名 ${Object.keys(aliasMap).length}（blocked ${meta.blocked}），异常 ${bad.length} 条`);
   if (bad.length) {
     console.log(`FAIL 系列映射异常：${bad.slice(0, 5).join(', ')}`);
     total += bad.length;
