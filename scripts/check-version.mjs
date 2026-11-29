@@ -4,7 +4,7 @@
 // 覆盖：package / package-lock（两处）/ index.html（meta + 页脚）/ manifest / sw 缓存名 /
 //       README 状态行 / HANDOVER 文档头与 43.1 版本表 / 描述里的作品数与系列数。
 
-import { readFile } from 'node:fs/promises';
+import { readFile, readdir, access } from 'node:fs/promises';
 import path from 'node:path';
 import { parseWindow } from './window-data.mjs';
 
@@ -243,6 +243,26 @@ const ciCommands = [...new Set([...ciRaw.matchAll(/npm run ([a-z0-9-]+)/g)].map(
 const ciMissing = ciCommands.filter((c) => !pkgScripts.has(c));
 check('CI 命令均存在', ciMissing.length === 0, ciMissing.length ? ciMissing.join(', ') : ciCommands.length + ' 个');
 check('CI 含版本门禁', ciCommands.includes('check-version'));
+
+// ---------- SW 预缓存清单：与磁盘 / index.html 引用三方一致 ----------
+// 少一个数据文件 → 断网时该数据源整个缺失；多一个（文件已删）→ install 阶段 404，SW 根本装不上。
+const dataFiles = (await readdir(path.join(ROOT, 'data'))).filter((f) => f.endsWith('.js')).sort();
+const swData = [...sw.matchAll(/'\.\/data\/([^']+\.js)'/g)].map((m) => m[1]).sort();
+const swDiff = dataFiles.filter((f) => !swData.includes(f)).map((f) => '缺 ' + f)
+  .concat(swData.filter((f) => !dataFiles.includes(f)).map((f) => '多 ' + f));
+check('SW 预缓存与 data/*.js 一致', swDiff.length === 0,
+  swDiff.length ? swDiff.join(', ') : dataFiles.length + ' 个');
+const coreRefs = [...new Set([...sw.matchAll(/'\.\/([^']+\.(?:html|webmanifest|svg|png))'/g)].map((m) => m[1]))];
+const coreMissing = [];
+for (const rel of coreRefs) {
+  try { await access(path.join(ROOT, rel)); } catch { coreMissing.push(rel); }
+}
+check('SW 应用壳文件存在', coreMissing.length === 0,
+  coreMissing.length ? coreMissing.join(', ') : coreRefs.length + ' 个');
+const htmlData = [...new Set([...html.matchAll(/data\/([a-z0-9-]+\.js)/g)].map((m) => m[1]))].sort();
+const htmlMissing = htmlData.filter((f) => !swData.includes(f));
+check('index.html 引用的数据文件均已预缓存', htmlMissing.length === 0,
+  htmlMissing.length ? htmlMissing.join(', ') : htmlData.length + ' 个');
 
 // ---------- 输出 ----------
 console.log(`版本 ${V} · 作品 ${total}（主库 ${main.length} + 关联 ${bgm.length} + 扩展 ${extra.length} + 新作 ${recent.length}，隐藏 ${hidden}）· 系列 ${series.series}/${series.items}`);
