@@ -15,6 +15,7 @@
 import { readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { mapVndbGenres } from './vndb-genre-map.mjs';
+import { titleKey } from './text-key.mjs';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
 const OUT_FILE = path.join(ROOT, 'data', 'vndb-extra.js');
@@ -67,19 +68,11 @@ async function loadOtomeSet() {
 }
 
 // 标题归一：全角转半角、去空格与标点、小写；保留中日英文字符与数字
-function normalizeTitle(value) {
-  return String(value || '')
-    .normalize('NFKC')
-    .toLowerCase()
-    .replace(/[\s\u3000]+/g, '')
-    .replace(/[!-/:-@[-`{-~！-／：-＠［-｀｛-～・、。…‥「」『』【】《》（）〈〉〔〕~～〜]/g, '');
-}
-
 // 整名与「分隔符前的头名」都入键集，覆盖副标题差异
 function addKeys(set, value) {
-  const full = normalizeTitle(value);
+  const full = titleKey(value);
   if (full) set.add(full);
-  const head = normalizeTitle(String(value || '').split(/[~～〜:：\-—–]/)[0]);
+  const head = titleKey(String(value || '').split(/[~～〜:：\-—–]/)[0]);
   if (head && head.length >= 2) set.add(head);
 }
 

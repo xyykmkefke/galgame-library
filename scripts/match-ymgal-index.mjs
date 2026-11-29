@@ -12,6 +12,7 @@
 import { readFile, writeFile } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import path from 'node:path';
+import { titleKey } from './text-key.mjs';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
 const INDEX = path.join(ROOT, 'data', 'build', 'ymgal-index.json');
@@ -19,8 +20,6 @@ const VNDB_INDEX = path.join(ROOT, 'data', 'build', 'vndb-titles.json');
 const OUT = path.join(ROOT, 'data', 'build', 'ymgal-alias.json');
 const REFRESH = process.argv.includes('--refresh');
 
-const norm = (s) => String(s || '').normalize('NFKC').toLowerCase().replace(/[\s\u3000]+/g, '')
-  .replace(/[!-/:-@[-`{-~！-／：-＠［-｀｛-～・、。…‥「」『』【】《》（）〈〉〔〕~～〜]/g, '');
 const year = (s) => (String(s || '').match(/^(\d{4})/) || [])[1] || '';
 const cjk = (s) => /[\u3040-\u30ff\u3400-\u9fff]/.test(s);
 const toks = (s) => String(s || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').split(' ').filter((t) => t.length >= 3);
@@ -45,7 +44,7 @@ const vnById = new Map(vndbIndex.list.map((v) => [String(v.i), v]));
 const byKey = new Map();
 index.list.forEach((y, i) => {
   [y.n, y.cn].forEach((v) => {
-    const k = norm(v);
+    const k = titleKey(v);
     if (!usable(k)) return;
     if (!byKey.has(k)) byKey.set(k, []);
     byKey.get(k).push(i);
@@ -71,7 +70,7 @@ for (const g of targets) {
       (vn.ti || []).forEach((t) => keys.push(t.t, t.la));
     }
   }
-  keys.forEach((k0) => { const k = norm(k0); if (usable(k)) want.add(k); });
+  keys.forEach((k0) => { const k = titleKey(k0); if (usable(k)) want.add(k); });
   if (!want.size) continue;
 
   const gy = year(g.d);

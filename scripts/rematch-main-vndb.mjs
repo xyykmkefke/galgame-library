@@ -11,6 +11,7 @@
 import { readFile, writeFile } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import path from 'node:path';
+import { titleKey } from './text-key.mjs';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
 const MAIN = path.join(ROOT, 'data', 'galgames.js');
@@ -29,14 +30,6 @@ const FIELDS = 'id,title,alttitle,titles.title,titles.latin,titles.lang,aliases,
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-function normalizeTitle(value) {
-  return String(value || '')
-    .normalize('NFKC')
-    .toLowerCase()
-    .replace(/[\s\u3000]+/g, '')
-    .replace(/[!-/:-@[-`{-~！-／：-＠［-｀｛-～・、。…‥「」『』【】《》（）〈〉〔〕~～〜]/g, '');
-}
-
 function yearOf(value) {
   const m = String(value || '').match(/^(\d{4})/);
   return m ? Number(m[1]) : 0;
@@ -45,7 +38,7 @@ function yearOf(value) {
 function candidateKeys(c) {
   const keys = new Set();
   const push = (v) => {
-    const k = normalizeTitle(v);
+    const k = titleKey(v);
     if (k) keys.add(k);
   };
   push(c.title);
@@ -58,7 +51,7 @@ function candidateKeys(c) {
 function pickMatch(item, results, probeKeys) {
   const want = new Set();
   const push = (v) => {
-    const k = normalizeTitle(v);
+    const k = titleKey(v);
     if (k) want.add(k);
   };
   push(item.cn);
@@ -122,7 +115,7 @@ async function searchMany(keywords) {
 
 function whichKeyword(hit, keywords) {
   const keys = candidateKeys(hit);
-  return keywords.find((kw) => keys.has(normalizeTitle(kw))) || keywords[0] || '';
+  return keywords.find((kw) => keys.has(titleKey(kw))) || keywords[0] || '';
 }
 
 const main = JSON.parse((await readFile(MAIN, 'utf8')).match(/window\.GL_DATA\s*=\s*(\[[\s\S]*\]);/)[1]);
@@ -146,7 +139,7 @@ function keywordsOf(x) {
   const seen = new Set();
   const push = (v) => {
     const s = String(v || '').trim();
-    const k = normalizeTitle(s);
+    const k = titleKey(s);
     if (!s || !k || seen.has(k)) return;
     seen.add(k);
     out.push(s);

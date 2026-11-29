@@ -9,3 +9,14 @@ export function norm(value) {
     .toLowerCase()
     .replace(/[^\p{L}\p{N}]+/gu, '');
 }
+
+// 标题匹配用的保守归一：NFKC + 小写 + 去空白与一小组常见日文/全角标点，
+// 但保留 & + 等符号（它们可能是标题的一部分，用于「完全相等」匹配时不能误伤）。
+// 抓取、重匹配、离线匹配共 8 个脚本此前各写一份完全相同的实现，统一到这里。
+export function titleKey(value) {
+  return String(value || '')
+    .normalize('NFKC')
+    .toLowerCase()
+    .replace(/[\s\u3000]+/g, '')
+    .replace(/[!-/:-@[-`{-~！-／：-＠［-｀｛-～・、。…‥「」『』【】《》（）〈〉〔〕~～〜]/g, '');
+}

@@ -13,6 +13,7 @@
 import { readFile, writeFile } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import path from 'node:path';
+import { titleKey } from './text-key.mjs';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
 const INDEX = path.join(ROOT, 'data', 'build', 'vndb-titles.json');
@@ -21,14 +22,6 @@ const VNDB = path.join(ROOT, 'data', 'vndb.js');
 const YMGAL = path.join(ROOT, 'data', 'ymgal.js');
 const OUT = path.join(ROOT, 'data', 'build', 'vndb-offline-match.json');
 const VERBOSE = process.argv.includes('--verbose');
-
-function normalizeTitle(value) {
-  return String(value || '')
-    .normalize('NFKC')
-    .toLowerCase()
-    .replace(/[\s\u3000]+/g, '')
-    .replace(/[!-/:-@[-`{-~！-／：-＠［-｀｛-～・、。…‥「」『』【】《》（）〈〉〔〕~～〜]/g, '');
-}
 
 function yearOf(value) {
   const m = String(value || '').match(/^(\d{4})/);
@@ -81,7 +74,7 @@ function addIndex(key, i) {
 }
 index.list.forEach((vn, i) => {
   const keys = new Set();
-  const push = (v) => { const k = normalizeTitle(v); if (usableKey(k)) keys.add(k); };
+  const push = (v) => { const k = titleKey(v); if (usableKey(k)) keys.add(k); };
   push(vn.t); push(vn.a);
   (vn.ti || []).forEach((x) => { push(x.t); push(x.la); });
   (vn.n || []).forEach(push);
@@ -91,6 +84,12 @@ console.log(`索引：${index.list.length} 部 VN，${byKey.size} 个标题键`)
 
 const usedVndb = new Set(Object.values(vndb.map || {}).map((x) => String(x.v || '').replace(/^v/, '')).filter(Boolean));
 const matchedIds = new Set(Object.keys(vndb.map || {}).filter((id) => vndb.map[id] && vndb.map[id].v));
+// 人工修正表里 reject 的 id 是「确认过不该映射」的结论：匹配阶段就跳过，
+// 否则每轮都会把它当新命中报出来（apply 虽会拦下，但输出会误导复核）。
+const corrections = existsSync(path.join(ROOT, 'data', 'vndb-corrections.json'))
+  ? JSON.parse(await readFile(path.join(ROOT, 'data', 'vndb-corrections.json'), 'utf8'))
+  : {};
+const rejectIds = new Set(Object.keys(corrections.reject || {}));
 
 const proposals = [];
 const ambiguous = [];
@@ -101,12 +100,13 @@ for (const item of main) {
   if (item.k === 'off') continue;
   const id = String(item.i);
   if (matchedIds.has(id)) continue;
+  if (rejectIds.has(id)) continue;
   unmatched += 1;
 
   const want = new Set();
   const sources = [];
   const push = (v, src) => {
-    const k = normalizeTitle(v);
+    const k = titleKey(v);
     if (!usableKey(k)) return;
     if (want.has(k)) return;
     want.add(k);

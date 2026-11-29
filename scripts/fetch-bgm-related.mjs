@@ -11,6 +11,7 @@ import { existsSync } from 'node:fs';
 import path from 'node:path';
 import { initials } from './build-pinyin.mjs';
 import { genreIdsFromNames, rawTagNames } from './genres.mjs';
+import { titleKey } from './text-key.mjs';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
 const OUT_FILE = path.join(ROOT, 'data', 'bgm-extra.js');
@@ -77,17 +78,10 @@ async function mapLimit(items, limit, fn) {
 }
 
 // ---------- 标题归一 ----------
-function normalizeTitle(value) {
-  return String(value || '')
-    .normalize('NFKC')
-    .toLowerCase()
-    .replace(/[\s\u3000]+/g, '')
-    .replace(/[!-/:-@[-`{-~！-／：-＠［-｀｛-～・、。…‥「」『』【】《》（）〈〉〔〕~～〜]/g, '');
-}
 function addKeys(set, value) {
-  const full = normalizeTitle(value);
+  const full = titleKey(value);
   if (full) set.add(full);
-  const head = normalizeTitle(String(value || '').split(/[~～〜:：\-—–]/)[0]);
+  const head = titleKey(String(value || '').split(/[~～〜:：\-—–]/)[0]);
   if (head && head.length >= 2) set.add(head);
 }
 

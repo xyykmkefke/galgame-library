@@ -11,6 +11,7 @@
 import { readFile, writeFile } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import path from 'node:path';
+import { titleKey } from './text-key.mjs';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
 const API = 'https://www.ymgal.games';
@@ -28,14 +29,6 @@ function parseWindow(raw, name) {
   const m = raw.match(new RegExp('window\\.' + name + '\\s*=\\s*([\\[{][\\s\\S]*[\\]}]);'));
   if (!m) throw new Error('未找到 ' + name);
   return JSON.parse(m[1]);
-}
-
-function normalizeTitle(value) {
-  return String(value || '')
-    .normalize('NFKC')
-    .toLowerCase()
-    .replace(/[\s\u3000]+/g, '')
-    .replace(/[!-/:-@[-`{-~！-／：-＠［-｀｛-～・、。…‥「」『』【】《》（）〈〉〔〕~～〜]/g, '');
 }
 
 function yearOf(value) {
@@ -107,7 +100,7 @@ function keywordsFor(item) {
   const push = (v) => {
     const s = String(v || '').trim();
     if (s.length < 2 || s.length > 60) return;
-    const k = normalizeTitle(s);
+    const k = titleKey(s);
     if (!k || seen.has(k)) return;
     seen.add(k);
     out.push(s);
@@ -135,10 +128,10 @@ for (const item of queue) {
   for (const kw of kws) {
     const list = await search(kw);
     const want = new Set(kws.map(normalizeTitle));
-    want.add(normalizeTitle(item.n));
-    want.add(normalizeTitle(item.cn));
+    want.add(titleKey(item.n));
+    want.add(titleKey(item.cn));
     (list || []).forEach((c) => {
-      const keys = [normalizeTitle(c.name), normalizeTitle(c.chineseName)].filter(Boolean);
+      const keys = [titleKey(c.name), titleKey(c.chineseName)].filter(Boolean);
       if (!keys.some((k) => want.has(k))) return;
       const cy = yearOf(c.releaseDate);
       const gap = year && cy ? Math.abs(cy - year) : 9;

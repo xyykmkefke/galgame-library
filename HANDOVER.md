@@ -1,7 +1,7 @@
 # Galgame 库 · 落实与交接
 
 - 文档日期：2026-11-26
-- 当前状态：**v2.51.22**（主库 1968 条，其中 205 条非 gal 默认隐藏；`npm run verify` **275/275**，`check-data` **0 问题**）
+- 当前状态：**v2.51.23**（主库 1968 条，其中 205 条非 gal 默认隐藏；`npm run verify` **275/275**，`check-data` **0 问题**）
 - 模板项目：`../番剧`（Bangumi Anime Library v1.6.8）
 - 模板线上：<https://xyykmkefke.github.io/bangumi-anime-library/>
 - 目标版本：v1.0.0（已达成，v1.1.0 增补数据源与交互改进）
@@ -53,6 +53,7 @@
 | v2.51.20 | 月幕别名同样纳入卫生守卫，清 1 条标点等价别名 | 见第 106 章 |
 | v2.51.21 | 系列别名表纳入守卫；「48 个汉字社名」遗留复核为 2 个 | 见第 107 章 |
 | v2.51.22 | 归一函数抽到 text-key.mjs；补 1 条中文名 | 见第 108 章 |
+| v2.51.23 | 标题归一 8 份合 1；离线匹配跳过人工 reject | 见第 109 章 |
 
 **当前验收基线：`check-version` 44/44、`check-data` 0 问题、`verify` 276/276。** 改动前先跑这三项确认基线。
 
@@ -1055,13 +1056,13 @@ VNDB 匹配规则：把中文名、原名及其副标题前段做归一（NFKC�
 
 | 文件 | 位置 | 当前值 |
 |---|---|---|
-| `package.json` | `version` | 2.51.22 |
-| `package-lock.json` | 顶层 `version` 与 `packages[""].version` **两处** | 2.51.22 |
-| `index.html` | `<meta name="version">` 与页脚 `vN` | 2.51.22 |
-| `README.md` | 「状态：**vN**」 | v2.51.22 |
-| `manifest.webmanifest` | `version` | 2.51.22 |
+| `package.json` | `version` | 2.51.23 |
+| `package-lock.json` | 顶层 `version` 与 `packages[""].version` **两处** | 2.51.23 |
+| `index.html` | `<meta name="version">` 与页脚 `vN` | 2.51.23 |
+| `README.md` | 「状态：**vN**」 | v2.51.23 |
+| `manifest.webmanifest` | `version` | 2.51.23 |
 | `sw.js` | `CACHE = 'yuc-gl-shell-vN'` | v79 |
-| `HANDOVER.md` | 文档头「当前状态」与末节「当前状态」 | v2.51.22 |
+| `HANDOVER.md` | 文档头「当前状态」与末节「当前状态」 | v2.51.23 |
 
 - v2.23.1 之前曾漏更新 `manifest.webmanifest`（停在 2.0.0）与 `package-lock.json`（停在 1.1.0），本次已补齐；两者不影响运行，但会造成 PWA 元数据与依赖锁文件的版本不一致。
 - `manifest.webmanifest` 的 `description` 含作品数（当前 9061），数据规模大幅变化时应同步修改。
@@ -4168,3 +4169,20 @@ README 的 CI 说明还写着「运行 `check-data` 与 `verify`」，实际 CI 
 ### 108.3 验收
 
 `check-version` 44/44、`check-data` 0 问题、`verify` **276/276**；体积 3514KB；版本 **2.51.22**，SW `yuc-gl-shell-v79`（主库数据变化）。
+
+## 109. 标题归一 8 份合 1 + 匹配阶段尊重 reject（v2.51.23，2026-11-29）
+
+### 109.1 标题归一统一
+
+`fetch-vndb` / `fetch-vndb-extra` / `fetch-bgm-related` / `fetch-ymgal` / `match-vndb-offline` / `rematch-main-vndb` / `match-ymgal-aliases` / `match-ymgal-index` 八个脚本里各有一份**逐字节相同**的 `normalizeTitle`（NFKC + 小写 + 去空白 + 一小组日文/全角标点，保留 `& +` 等符号）。
+
+- 统一为 `scripts/text-key.mjs` 的 `titleKey()`；它和别名用的 `norm()` 是两种口径，注释里写明区别，别混用。
+- 去掉了约 100 行重复代码；所有脚本 `node --check` 通过，两个离线匹配器实跑结果与改动前一致（标题键数 142138 / 33730 不变）。
+
+### 109.2 离线匹配尊重人工 reject
+
+`match-vndb-offline` 每轮都会把 `108004`（临时女友，已在修正表里 reject）报成「新命中」——apply 会拦下，但输出会误导复核。现在匹配阶段直接读 `data/vndb-corrections.json` 的 `reject` 集合并跳过，实跑变为「0 命中 / 517 条未匹配」。
+
+### 109.3 验收
+
+`check-version` 44/44、`check-data` 0 问题、`verify` **276/276**；版本 **2.51.23**。只改构建脚本，SW 保持 `yuc-gl-shell-v79`。

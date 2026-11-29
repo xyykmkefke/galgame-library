@@ -12,6 +12,7 @@
 
 import { readFile, writeFile, mkdir, access } from 'node:fs/promises';
 import path from 'node:path';
+import { titleKey } from './text-key.mjs';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
 const BUILD_DIR = path.join(ROOT, 'data', 'build');
@@ -28,21 +29,13 @@ const FIELDS = 'id,title,alttitle,titles.title,titles.latin,titles.lang,aliases,
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 // 标题归一：全角转半角、去空格与标点、小写；保留中日英文字符与数字
-function normalizeTitle(value) {
-  return String(value || '')
-    .normalize('NFKC')
-    .toLowerCase()
-    .replace(/[\s\u3000]+/g, '')
-    .replace(/[!-/:-@[-`{-~！-／：-＠［-｀｛-～・、。…‥「」『』【】《》（）〈〉〔〕~～〜]/g, '');
-}
-
 function titleKeys(item) {
   const keys = new Set();
   [item.cn, item.n].forEach((v) => {
-    const k = normalizeTitle(v);
+    const k = titleKey(v);
     if (k) keys.add(k);
     // 去掉常见副标题分隔符后再取一段，覆盖「作品名 ～副标题～」这类差异
-    const head = normalizeTitle(String(v || '').split(/[~～〜:：\-—–]/)[0]);
+    const head = titleKey(String(v || '').split(/[~～〜:：\-—–]/)[0]);
     if (head && head.length >= 2) keys.add(head);
   });
   return keys;
@@ -51,7 +44,7 @@ function titleKeys(item) {
 function candidateKeys(c) {
   const keys = new Set();
   const push = (v) => {
-    const k = normalizeTitle(v);
+    const k = titleKey(v);
     if (k) keys.add(k);
   };
   push(c.title);
