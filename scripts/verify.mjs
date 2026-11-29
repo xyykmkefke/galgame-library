@@ -427,9 +427,11 @@ async function main() {
       "(() => { const d=(window.GL_DATA||[]).filter((x)=>x.rn===1); " +
       "return [d.length, d.filter((x)=>x.tg&&x.tg.length).length]; })()");
     // 新作票数少 → VNDB 标签权重不足 0.5 → 无题材可映射。这是数据源冷启动的客观限制，
-    // 门槛只用于兜住「映射规则整体失效」这类回归，不追求高覆盖
-    check('新作题材有兜底覆盖（≥30%）',
-      recentGenreCover[0] === 0 || recentGenreCover[1] / recentGenreCover[0] >= 0.30,
+    // 门槛只用于兜住「映射规则整体失效」这类回归，不追求高覆盖。
+    // 用绝对数量而不是比例：新作索引只增不减，比例会被新条目稀释（2026-11 已 32%，逼近旧门槛 30%），
+    // 绝对数量对分母增长不敏感，映射整体失效时会直接塌到 0。
+    check('新作题材映射未失效（有题材 ≥300 部）',
+      recentGenreCover[0] === 0 || recentGenreCover[1] >= 300,
       recentGenreCover[1] + ' / ' + recentGenreCover[0] +
       ' (' + (recentGenreCover[0] ? (recentGenreCover[1] / recentGenreCover[0] * 100).toFixed(1) : 0) + '%)');
 
