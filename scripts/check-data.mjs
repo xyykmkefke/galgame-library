@@ -465,6 +465,11 @@ try {
     `开发商 ${(ratio(cover.dev) * 100).toFixed(1)}% · 题材 ${(ratio(cover.tg) * 100).toFixed(1)}%`);
   const extraWithLen = list.filter((x) => Number(x.l) > 0).length;
   console.log(`扩展时长：${extraWithLen}/${list.length}（${(ratio(extraWithLen) * 100).toFixed(1)}%）`);
+  // 重建扩展库会清空 l；补时长是独立步骤，跌破 50% 基本可判定忘了跑 enrich-lengths-extra
+  if (ratio(extraWithLen) < 0.5) {
+    console.log(`FAIL 扩展时长覆盖不足：${(ratio(extraWithLen) * 100).toFixed(1)}% < 50%（重建后需运行 node scripts/enrich-lengths-extra.mjs --apply）`);
+    total += 1;
+  }
   if (list.length < 500) {
     console.log(`FAIL VNDB 日系扩展过少：${list.length} < 500`);
     total += 1;
@@ -726,6 +731,11 @@ try {
   console.log(`新作别名：${withAl} 条有 al（${(ratio(withAl) * 100).toFixed(1)}%）`);
   const recentWithLen = list.filter((x) => Number(x.l) > 0).length;
   console.log(`新作时长：${recentWithLen}/${list.length}（${(ratio(recentWithLen) * 100).toFixed(1)}%）`);
+  // 新作重建同样会清空 l；新作票数低、VNDB 常不标时长，基线约 20%，跌破 10% 可判定未跑补时长
+  if (ratio(recentWithLen) < 0.1) {
+    console.log(`FAIL 新作时长覆盖不足：${(ratio(recentWithLen) * 100).toFixed(1)}% < 10%（重建后需运行 node scripts/enrich-lengths-extra.mjs --apply）`);
+    total += 1;
+  }
   if (list.length < 200) {
     console.log(`FAIL 新作索引过少：${list.length} < 200`);
     total += 1;
