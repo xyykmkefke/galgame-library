@@ -187,6 +187,28 @@ async function main() {
     tried: Object.keys(cache).length,
     matched: Object.keys(map).length,
   };
+  // 缩水保护 + 无变化不写盘：map 只由「缓存 ∩ 现有主库」算出，映射数掉 ≥10% 视为主库或缓存异常；
+  // 除生成时间外都没变时也不该重写（否则每次例行重跑都制造 diff、逼着升 SW）。
+  let prevMap = null;
+  let prevMeta = null;
+  try {
+    const prevRaw = await readFile(OUT_FILE, 'utf8');
+    const prev = JSON.parse(prevRaw.match(/window\.GL_VNDB\s*=\s*(\{[\s\S]*\});/)[1]);
+    prevMap = prev.map || {};
+    prevMeta = prev.meta || {};
+  } catch { /* 首次生成 */ }
+  if (prevMap && shrinkBlocked('VNDB 映射', Object.keys(prevMap).length, Object.keys(map).length, FORCE)) {
+    process.exitCode = 1;
+    return;
+  }
+  if (prevMap) {
+    const strip = (m) => { const o = { ...(m || {}) }; delete o.generatedAt; return o; };
+    if (JSON.stringify(prevMap) === JSON.stringify(map) &&
+        JSON.stringify(strip(prevMeta)) === JSON.stringify(strip(meta))) {
+      console.log(`VNDB 映射无变化，未写入（累计匹配 ${meta.matched}/${data.length}）`);
+      return;
+    }
+  }
   const content = '// 由 scripts/fetch-vndb.mjs 生成，请勿手动修改\n' +
     'window.GL_VNDB = ' + JSON.stringify({ meta, map }) + ';\n';
   await writeFile(OUT_FILE, content, 'utf8');

@@ -3,7 +3,10 @@
 //
 // 覆盖：package / package-lock（两处）/ index.html（meta + 页脚）/ manifest / sw 缓存名 /
 //       README 状态行 / HANDOVER 文档头与 43.1 版本表 / 描述里的作品数与系列数 /
-//       SW 预缓存清单（data/*.js 与 index.html 引用）/ npm script 目标文件。
+//       README 新作源与扩展源段落（分流数 / 最终数 / 题材覆盖率）/
+//       HANDOVER 基线里的 check-version 项数自校验 /
+//       verify 项数三处一致 / SW 预缓存清单（data/*.js 与 index.html 引用）/ 图标引用存在并预缓存 /
+//       npm script 目标文件 / npm script 反向写入 README / CI 工作流含 check-version、check-data、verify 三道门禁。
 
 import { readFile, readdir, access } from 'node:fs/promises';
 import path from 'node:path';
@@ -26,8 +29,10 @@ const V = String(pkg.version);
 // ---------- 数据规模 ----------
 const main = parseWindow(await read('data/galgames.js'), 'GL_DATA');
 const extra = parseWindow(await read('data/vndb-extra.js'), 'GL_VNDB_EXTRA').list;
+const extraMeta = parseWindow(await read('data/vndb-extra.js'), 'GL_VNDB_EXTRA').meta || {};
 const bgm = parseWindow(await read('data/bgm-extra.js'), 'GL_BGM_EXTRA').list;
 const recent = parseWindow(await read('data/recent-extra.js'), 'GL_RECENT').list;
+const recentMeta = parseWindow(await read('data/recent-extra.js'), 'GL_RECENT').meta || {};
 const series = parseWindow(await read('data/series.js'), 'GL_SERIES').meta;
 const hidden = main.filter((x) => x.k === 'off').length;
 const total = main.length + bgm.length + extra.length + recent.length;
@@ -51,6 +56,10 @@ check('manifest 版本', String(manifest.version) === V, `${manifest.version} !=
 const sw = await read('sw.js');
 const cache = (sw.match(/CACHE\s*=\s*'([^']+)'/) || [])[1] || '';
 check('sw 缓存名格式', /^yuc-gl-shell-v\d+$/.test(cache), cache || '缺失');
+// 同源还部署着番剧（yuc-anime-）/ 轻小说（yuc-ln-）等项目：activate 里清理旧缓存必须带本项目前缀守卫。
+// 少了这一行，一次 SW 升级会把同源其他站的缓存一起删掉（v2.26.1 修过同类问题）。
+const swGuard = /key\.indexOf\('yuc-gl-'\)\s*!==\s*0/.test(sw);
+check('sw activate 只清本项目缓存', swGuard, swGuard ? '含前缀守卫' : '未找到 yuc-gl- 前缀守卫');
 
 // ---------- README / HANDOVER 状态行 ----------
 const readme = await read('README.md');
@@ -88,6 +97,19 @@ check('HANDOVER 头部隐藏数', !!headNums && Number(headNums[2]) === hidden,
 const descNote = handover.split('\n').find((l) => l.includes('description` 含作品数')) || '';
 const noteCount = Number((descNote.match(/（当前 (\d+)）/) || [])[1] || 0);
 check('HANDOVER 描述数量说明', noteCount === total, descNote ? `${noteCount} != ${total}` : '未找到说明行');
+
+// verify 项数：README 开发段、HANDOVER 头部状态行、当前验收基线三处必须同一数字
+// （§114 加断言后头部仍写 275，README 与基线已改 277，漂了三节才被发现）
+const verifyCounts = [
+  Number((readme.match(/npm run verify\s+#[^\n]*?（(\d+) 项/) || [])[1] || 0),
+  Number((handover.match(/`npm run verify` \*\*(\d+)\/\1\*\*/) || [])[1] || 0),
+  Number((handover.match(/`verify` (\d+)\/\1。/) || [])[1] || 0),
+];
+check('README verify 项数', verifyCounts[0] > 0,
+  verifyCounts[0] ? String(verifyCounts[0]) : '未找到说明行');
+check('HANDOVER verify 项数与 README 一致',
+  verifyCounts.every((n) => n > 0 && n === verifyCounts[0]),
+  `README ${verifyCounts[0] || '未找到'} / 头部 ${verifyCounts[1] || '未找到'} / 基线 ${verifyCounts[2] || '未找到'}`);
 
 // ---------- 描述里的作品数 ----------
 check('manifest description 作品数', manifest.description.includes(`${total} 部作品（${hidden} 部非 gal 默认隐藏）`),
@@ -183,6 +205,11 @@ const pkgScripts = new Set(Object.keys(pkg.scripts || {}));
 const missingCommands = [...docCommands].filter((c) => !pkgScripts.has(c));
 check('文档命令均存在', missingCommands.length === 0,
   missingCommands.length ? missingCommands.slice(0, 5).join(', ') : docCommands.size + ' 个');
+// 反向：package.json 里的每条 npm script 也必须在 README 出现（`npm start` 这种省略 run 的写法也认），
+// 否则新增/改名脚本后文档悄悄漏掉，下一个人只能翻 scripts/ 头注释。
+const undocumented = [...pkgScripts].filter((name) => !new RegExp('npm (?:run )?' + name + '(?![a-z0-9-])').test(readme));
+check('npm script 均写入 README', undocumented.length === 0,
+  undocumented.length ? undocumented.join(', ') : [...pkgScripts].length + ' 个');
 
 // ---------- 平台 / 题材一览的计数（页面按四库合并后的 DATA 现算） ----------
 const allEntries = [...main, ...extra, ...bgm, ...recent];
@@ -238,12 +265,47 @@ const lenFacts = lenLine.match(/扩展库 (\d+) 条、新作 (\d+) 条已带时�
 check('README 扩展库时长数', !!lenFacts && Number(lenFacts[1]) === extraWithLen, lenFacts ? fmt(Number(lenFacts[1]), extraWithLen) : '未找到说明行');
 check('README 新作时长数', !!lenFacts && Number(lenFacts[2]) === recentWithLen, lenFacts ? fmt(Number(lenFacts[2]), recentWithLen) : '未找到说明行');
 
-// ---------- CI 工作流：命令存在、版本门禁在列 ----------
+// ---------- README 新作源段落（例行刷新 +3 时会变，v2.51.29 漏同步过） ----------
+const recentPara = readme.split('\n').find((l) => l.startsWith('- 新作源')) || '';
+const recentNums = recentPara.match(/抓取 (\d+) 条，跳过已在主库 \/ 扩展库的 (\d+) 条[\s\S]*?最终 \*\*(\d+) 条\*\*/);
+const recentNumsOk = !!recentNums && Number(recentNums[1]) === recentMeta.fetched &&
+  Number(recentNums[2]) === recentMeta.skippedExisting && Number(recentNums[3]) === recent.length;
+check('README 新作抓取/跳过/最终数', recentNumsOk,
+  recentNumsOk ? `${recentMeta.fetched} / ${recentMeta.skippedExisting} / ${recent.length}`
+    : `文档 ${recentNums ? recentNums.slice(1).join(' / ') : '未找到'} != 数据 ${recentMeta.fetched} / ${recentMeta.skippedExisting} / ${recent.length}`);
+const recentTg = recent.filter((x) => Array.isArray(x.tg) && x.tg.length).length;
+const recentTgPct = (recentTg / recent.length * 100).toFixed(1);
+const recentPctDoc = (recentPara.match(/覆盖率 ([\d.]+)%，冷启动客观限制/) || [])[1];
+check('README 新作题材覆盖率', recentPctDoc === recentTgPct,
+  recentPctDoc === recentTgPct ? recentTgPct + '%' : `${recentPctDoc || '未找到'} != ${recentTgPct}%`);
+
+// ---------- README 扩展源段落（整包重抓时才会变，但同样没人守） ----------
+const extraPara = readme.split('\n').find((l) => l.startsWith('- 扩展源')) || '';
+const exSum = Number((extraPara.match(/合计 (\d+) 条/) || [])[1] || 0);
+const exWantSum = (extraMeta.limit || 0) + (extraMeta.popularity?.added || 0) +
+  (extraMeta.related?.added || 0) + (extraMeta.developer?.added || 0);
+const exPrune = Number((extraPara.match(/裁剪 (\d+) 条/) || [])[1] || 0);
+const exFinal = Number((extraPara.match(/最终 \*\*(\d+) 条\*\*/) || [])[1] || 0);
+const exNumsOk = exSum === exWantSum && exPrune === (extraMeta.prune?.removed || 0) && exFinal === extra.length;
+check('README 扩展源分流数与数据一致', exNumsOk,
+  exNumsOk ? `${exSum} / ${exPrune} / ${exFinal}`
+    : `文档 ${exSum} / ${exPrune} / ${exFinal} != 数据 ${exWantSum} / ${extraMeta.prune?.removed} / ${extra.length}`);
+const extraTg = extra.filter((x) => Array.isArray(x.tg) && x.tg.length).length;
+const extraTgPct = (extraTg / extra.length * 100).toFixed(1);
+const extraPctDoc = (extraPara.match(/覆盖率 ([\d.]+)%/) || [])[1];
+check('README 扩展题材覆盖率', extraPctDoc === extraTgPct,
+  extraPctDoc === extraTgPct ? extraTgPct + '%' : `${extraPctDoc || '未找到'} != ${extraTgPct}%`);
+
+// ---------- CI 工作流：命令存在、三道门禁都在列 ----------
 const ciRaw = await read('.github/workflows/ci.yml');
 const ciCommands = [...new Set([...ciRaw.matchAll(/npm run ([a-z0-9-]+)/g)].map((m) => m[1]))];
 const ciMissing = ciCommands.filter((c) => !pkgScripts.has(c));
 check('CI 命令均存在', ciMissing.length === 0, ciMissing.length ? ciMissing.join(', ') : ciCommands.length + ' 个');
 check('CI 含版本门禁', ciCommands.includes('check-version'));
+// §113 只要求「有 check-version」，把 check-data / verify 步骤删掉门禁照样全绿；
+// verify 在 CI 里是直接跑 `node scripts/verify.mjs --keep`，不走 npm script，需单独匹配。
+check('CI 含数据校验', ciCommands.includes('check-data'));
+check('CI 含浏览器验收', /npm run verify|node scripts\/verify\.mjs/.test(ciRaw));
 
 // ---------- SW 预缓存清单：与磁盘 / index.html 引用三方一致 ----------
 // 少一个数据文件 → 断网时该数据源整个缺失；多一个（文件已删）→ install 阶段 404，SW 根本装不上。
@@ -265,6 +327,24 @@ const htmlMissing = htmlData.filter((f) => !swData.includes(f));
 check('index.html 引用的数据文件均已预缓存', htmlMissing.length === 0,
   htmlMissing.length ? htmlMissing.join(', ') : htmlData.length + ' 个');
 
+// ---------- 图标引用：manifest 与 index.html 里的图标必须存在且在 SW 预缓存清单 ----------
+// 图标 404 不会报错：只是「安装到桌面」没有图标、iOS 主屏图标空白，
+// 而 verify 在无头浏览器里看不到安装图标，属静默失效。
+const iconRefs = new Set((manifest.icons || []).map((i) => i.src));
+for (const tag of html.matchAll(/<link\b[^>]*>/g)) {
+  if (!/rel="(?:icon|apple-touch-icon)"/.test(tag[0])) continue;
+  const href = (tag[0].match(/href="([^"]+)"/) || [])[1];
+  if (href) iconRefs.add(href);
+}
+const iconIssues = [];
+for (const ref of iconRefs) {
+  const rel = ref.replace(/^\.\//, '');
+  try { await access(path.join(ROOT, rel)); } catch { iconIssues.push('缺文件 ' + rel); continue; }
+  if (!coreRefs.includes(rel)) iconIssues.push('未预缓存 ' + rel);
+}
+check('图标引用均存在且已预缓存', iconIssues.length === 0,
+  iconIssues.length ? iconIssues.join(', ') : [...iconRefs].length + ' 个');
+
 // ---------- npm script 目标文件存在 ----------
 // 文档命令已核对过 package.json，但 package.json 指向的脚本被改名/删除时，
 // 只有真正执行那一刻才会报错。这里逐条核对 node 脚本目标。
@@ -277,6 +357,14 @@ for (const [name, file] of nodeScripts) {
 }
 check('npm script 目标文件存在', missingScripts.length === 0,
   missingScripts.length ? missingScripts.join(', ') : nodeScripts.length + ' 个');
+
+// ---------- 自校验：HANDOVER 基线里的 check-version 项数必须等于实际项数 ----------
+// 加/删一项就得同步改基线行，否则文档会像 §124 的 verify 项数那样静默漂移；
+// 这条把「本脚本一共几项」变成可自证的：totalCount = 已有项 + 本条自己。
+const docCount = Number((handover.match(/`check-version` (\d+)\/\1/) || [])[1] || 0);
+const totalCount = pass.length + fails.length + 1;
+check('HANDOVER 基线 check-version 项数', docCount === totalCount,
+  docCount === totalCount ? String(totalCount) : `${docCount || '未找到'} != ${totalCount}`);
 
 // ---------- 输出 ----------
 console.log(`版本 ${V} · 作品 ${total}（主库 ${main.length} + 关联 ${bgm.length} + 扩展 ${extra.length} + 新作 ${recent.length}，隐藏 ${hidden}）· 系列 ${series.series}/${series.items}`);

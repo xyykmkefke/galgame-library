@@ -6,6 +6,7 @@ import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { GENRES, suppressRelationalGenres } from './genres.mjs';
 import { norm as aliasKey } from './text-key.mjs';
+import { parseWindow } from './window-data.mjs';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
 const raw = await readFile(path.join(ROOT, 'data', 'galgames.js'), 'utf8');
@@ -142,6 +143,16 @@ floors.forEach(([name, ratio, min]) => {
   }
 });
 
+// ---------- 拼音首字母（py）覆盖 ----------
+// 重建会清空 py，必须紧跟 build-pinyin；漏跑不会报错、只是拼音搜索静默失效，
+// 所以三块库各设绝对数量底线（集合只增不减，比例会被分母稀释，见 §119）。
+const mainPy = count((x) => x.py);
+console.log(`主库拼音：${mainPy}/${data.length}（${pct(mainPy)}）`);
+if (mainPy < 1650) {
+  console.log(`FAIL 主库拼音覆盖不足：${mainPy} < 1650（重建后需运行 npm run build-pinyin）`);
+  total += 1;
+}
+
 // ---------- 主库别名卫生 ----------
 // 别名与标题只差标点/全半角时，搜索上完全冗余（页面本就忽略标点匹配），
 // 但会在详情页当「别名」展示、白占体积。清洗口径与 enrich-main-bangumi 的 cleanAliases 一致。
@@ -211,9 +222,7 @@ try {
 // ---------- 月幕别名卫生 ----------
 try {
   const ymRaw = await readFile(path.join(ROOT, 'data', 'ymgal.js'), 'utf8');
-  const ymMatch = ymRaw.match(/window\.GL_YMGAL\s*=\s*(\{[\s\S]*\});/);
-  if (!ymMatch) throw new Error('未找到 window.GL_YMGAL');
-  const ymap = JSON.parse(ymMatch[1]).map || {};
+  const ymap = parseWindow(ymRaw, 'GL_YMGAL').map || {};
   // 归一走 text-key.mjs，与其他三套别名卫生同口径
   const ybad = [];
   Object.entries(ymap).forEach(([id, v]) => {
@@ -242,9 +251,7 @@ try {
 const mainVx = new Set();
 try {
   const vraw = await readFile(path.join(ROOT, 'data', 'vndb.js'), 'utf8');
-  const vm = vraw.match(/window\.GL_VNDB\s*=\s*(\{[\s\S]*\});/);
-  if (!vm) throw new Error('未找到 window.GL_VNDB');
-  const vndb = JSON.parse(vm[1]);
+  const vndb = parseWindow(vraw, 'GL_VNDB');
   const map = vndb.map || {};
   Object.values(map).forEach((v) => { if (v && v.v) mainVx.add(String(v.v)); });
   const ids = new Set(data.map((x) => String(x.i)));
@@ -278,9 +285,7 @@ try {
 // ---------- 第三数据源（月幕） ----------
 try {
   const yraw = await readFile(path.join(ROOT, 'data', 'ymgal.js'), 'utf8');
-  const ymMatch = yraw.match(/window\.GL_YMGAL\s*=\s*(\{[\s\S]*\});/);
-  if (!ymMatch) throw new Error('未找到 window.GL_YMGAL');
-  const ymgal = JSON.parse(ymMatch[1]);
+  const ymgal = parseWindow(yraw, 'GL_YMGAL');
   const map = ymgal.map || {};
   const ids = new Set(data.map((x) => String(x.i)));
   const bad = [];
@@ -320,9 +325,7 @@ let bgmExtraSize = 0;
 try {
   const braw = await readFile(path.join(ROOT, 'data', 'bgm-extra.js'), 'utf8');
   bgmExtraSize = Buffer.byteLength(braw, 'utf8');
-  const bm = braw.match(/window\.GL_BGM_EXTRA\s*=\s*(\{[\s\S]*\});/);
-  if (!bm) throw new Error('未找到 window.GL_BGM_EXTRA');
-  const bgmExtra = JSON.parse(bm[1]);
+  const bgmExtra = parseWindow(braw, 'GL_BGM_EXTRA');
   const list = Array.isArray(bgmExtra.list) ? bgmExtra.list : [];
   const mainIds = new Set(data.map((x) => String(x.i)));
   const ids = new Set();
@@ -401,9 +404,7 @@ const extraVxAll = new Set();
 try {
   const eraw = await readFile(path.join(ROOT, 'data', 'vndb-extra.js'), 'utf8');
   extraSize = Buffer.byteLength(eraw, 'utf8');
-  const em = eraw.match(/window\.GL_VNDB_EXTRA\s*=\s*(\{[\s\S]*\});/);
-  if (!em) throw new Error('未找到 window.GL_VNDB_EXTRA');
-  const extra = JSON.parse(em[1]);
+  const extra = parseWindow(eraw, 'GL_VNDB_EXTRA');
   const list = Array.isArray(extra.list) ? extra.list : [];
   const mainIds = new Set(data.map((x) => String(x.i)));
   const ids = new Set();
@@ -468,6 +469,12 @@ try {
   // 重建扩展库会清空 l；补时长是独立步骤，跌破 50% 基本可判定忘了跑 enrich-lengths-extra
   if (ratio(extraWithLen) < 0.5) {
     console.log(`FAIL 扩展时长覆盖不足：${(ratio(extraWithLen) * 100).toFixed(1)}% < 50%（重建后需运行 node scripts/enrich-lengths-extra.mjs --apply）`);
+    total += 1;
+  }
+  const extraWithPy = list.filter((x) => x.py).length;
+  console.log(`扩展拼音：${extraWithPy}/${list.length}（${(ratio(extraWithPy) * 100).toFixed(1)}%）`);
+  if (extraWithPy < 1650) {
+    console.log(`FAIL 扩展拼音覆盖不足：${extraWithPy} < 1650（重建后需运行 npm run build-pinyin）`);
     total += 1;
   }
   if (list.length < 500) {
@@ -663,9 +670,7 @@ let recentSize = 0;
 try {
   const rraw = await readFile(path.join(ROOT, 'data', 'recent-extra.js'), 'utf8');
   recentSize = Buffer.byteLength(rraw, 'utf8');
-  const rm = rraw.match(/window\.GL_RECENT\s*=\s*(\{[\s\S]*\});/);
-  if (!rm) throw new Error('未找到 window.GL_RECENT');
-  const recent = JSON.parse(rm[1]);
+  const recent = parseWindow(rraw, 'GL_RECENT');
   const list = Array.isArray(recent.list) ? recent.list : [];
   const since = String(recent.meta?.filter?.releasedGte || '').trim();
   if (!since) {
@@ -736,6 +741,12 @@ try {
     console.log(`FAIL 新作时长覆盖不足：${(ratio(recentWithLen) * 100).toFixed(1)}% < 10%（重建后需运行 node scripts/enrich-lengths-extra.mjs --apply）`);
     total += 1;
   }
+  const recentWithPy = list.filter((x) => x.py).length;
+  console.log(`新作拼音：${recentWithPy}/${list.length}（${(ratio(recentWithPy) * 100).toFixed(1)}%）`);
+  if (recentWithPy < 230) {
+    console.log(`FAIL 新作拼音覆盖不足：${recentWithPy} < 230（重建后需运行 npm run build-pinyin）`);
+    total += 1;
+  }
   if (list.length < 200) {
     console.log(`FAIL 新作索引过少：${list.length} < 200`);
     total += 1;
@@ -770,9 +781,7 @@ try {
 // v2.51.1 曾出现 blocked 仍为 35、隐藏数已 205 的过期快照，靠人工才发现。
 try {
   const sraw = await readFile(path.join(ROOT, 'data', 'series.js'), 'utf8');
-  const sm = sraw.match(/window\.GL_SERIES\s*=\s*(\{[\s\S]*\});/);
-  if (!sm) throw new Error('未找到 window.GL_SERIES');
-  const series = JSON.parse(sm[1]);
+  const series = parseWindow(sraw, 'GL_SERIES');
   const meta = series.meta || {};
   const names = Array.isArray(series.n) ? series.n : [];
   const map = series.m && typeof series.m === 'object' ? series.m : {};
@@ -818,7 +827,7 @@ try {
   const craw = await readFile(path.join(ROOT, 'data', 'vndb-corrections.json'), 'utf8');
   const corr = JSON.parse(craw);
   const vraw2 = await readFile(path.join(ROOT, 'data', 'vndb.js'), 'utf8');
-  const vmap2 = JSON.parse(vraw2.match(/window\.GL_VNDB\s*=\s*(\{[\s\S]*\});/)[1]).map || {};
+  const vmap2 = parseWindow(vraw2, 'GL_VNDB').map || {};
   const reject = corr.reject || {};
   const replace = corr.replace || {};
   const accept = corr.accept || {};

@@ -19,7 +19,7 @@ const MAP_CACHE = path.join(ROOT, 'data', 'build', 'ymgal-map.json');
 const APPLY = process.argv.includes('--apply');
 
 const raw = await readFile(YMGAL, 'utf8');
-const ymgal = JSON.parse(raw.match(/window\.GL_YMGAL\s*=\s*(\{[\s\S]*\});/)[1]);
+const ymgal = parseWindow(raw, 'GL_YMGAL');
 const main = parseWindow(await readFile(MAIN, 'utf8'), 'GL_DATA');
 const cache = existsSync(CACHE) ? JSON.parse(await readFile(CACHE, 'utf8')) : {};
 

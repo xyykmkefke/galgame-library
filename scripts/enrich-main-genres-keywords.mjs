@@ -13,7 +13,8 @@
 import { readFile, writeFile } from 'node:fs/promises';
 import { readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
-import { GENRES } from './genres.mjs';
+import { GENRES, suppressRelationalGenres } from './genres.mjs';
+import { parseWindow } from './window-data.mjs';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
 const MAIN = path.join(ROOT, 'data', 'galgames.js');
@@ -87,7 +88,7 @@ function loadBuckets() {
 const { rt, gt } = loadBuckets();
 const raw = await readFile(MAIN, 'utf8');
 const meta = JSON.parse(raw.match(/window\.GL_META\s*=\s*(\{[\s\S]*?\});/)[1]);
-const all = JSON.parse(raw.match(/window\.GL_DATA\s*=\s*(\[[\s\S]*\]);/)[1]);
+const all = parseWindow(raw, 'GL_DATA');
 const order = GENRES.map((g) => g.id);
 
 const visible = all.filter((x) => x.k !== 'off');
@@ -112,7 +113,11 @@ for (const x of missing) {
     if (words.some((w) => g.includes(w))) ids.add(id);
   }
   if (!ids.size) continue;
-  const tg = order.filter((id) => ids.has(id));
+  // 与 fetch-games / snapshot-enrich 同口径：可玩性主导（RPG/ACT/SLG…）且非文字冒险的作品，
+  // 不采信 Bangumi 的「百合 / 耽美」泛用标签。漏了这一步会把抑制过的关系标签重新写回主库
+  // （本轮实测 7 条 RPG / ACT 作品被补成 yur：BLUE REFLECTION 帝、恸哭之星、对战公主等）。
+  const tg = suppressRelationalGenres(order.filter((id) => ids.has(id)), g, x.cn || x.n || '');
+  if (!tg.length) continue;
   changes.push({ id: x.i, name: x.cn || x.n, tg });
   tg.forEach((id) => { hits[id] = (hits[id] || 0) + 1; });
 }
@@ -129,6 +134,12 @@ changes.slice(0, 15).forEach((c) => console.log(`  [${c.id}] ${c.name} -> ${c.tg
 
 if (!APPLY) {
   console.log('\n预演完成，未写数据。确认后运行：node scripts/enrich-main-genres-keywords.mjs --apply');
+  process.exit(0);
+}
+// 没有可补条目就不写盘：否则每次都会重写整份主库、只为记一个空的时间戳，
+// 让「跑一遍补全」看起来像数据更新（与 build-pinyin 的空写问题同源）。
+if (!changes.length) {
+  console.log('\n无新增，未写数据');
   process.exit(0);
 }
 

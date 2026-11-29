@@ -80,6 +80,12 @@ async function main() {
   }
 
   still = list.filter((x) => !Array.isArray(x.tg) || !x.tg.length).length;
+  // 一条都没补上就不写盘：否则每次都会重写整份扩展库、只为记一个空的时间戳，
+  // 让「跑一遍补标签」看起来像数据更新（与 build-pinyin 的空写问题同源）。
+  if (!tagAdded && !titleAdded) {
+    console.log(`\n无新增，未写数据（仍无题材 ${still} / ${list.length}）`);
+    return;
+  }
   data.meta.genreEnrich = {
     at: new Date().toISOString(),
     checked: missing.length,

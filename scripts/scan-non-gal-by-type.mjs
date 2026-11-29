@@ -20,6 +20,7 @@
 import { readFile, writeFile } from 'node:fs/promises';
 import { readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
+import { parseWindow } from './window-data.mjs';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
 const MAIN = path.join(ROOT, 'data', 'galgames.js');
@@ -86,7 +87,7 @@ function loadBuildTags() {
 }
 
 const raw = await readFile(MAIN, 'utf8');
-const all = JSON.parse(raw.match(/window\.GL_DATA\s*=\s*(\[[\s\S]*\]);/)[1]);
+const all = parseWindow(raw, 'GL_DATA');
 const visible = all.filter((x) => x.k !== 'off');
 
 const tags = loadBuildTags();

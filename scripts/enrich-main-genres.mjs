@@ -11,6 +11,7 @@ import { readFile, writeFile, mkdir } from 'node:fs/promises';
 import path from 'node:path';
 import { mapVndbGenres } from './vndb-genre-map.mjs';
 import { sleep } from './util.mjs';
+import { parseWindow } from './window-data.mjs';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
 const MAIN = path.join(ROOT, 'data', 'galgames.js');
@@ -27,8 +28,8 @@ const DELAY = 2000;
 
 const raw = await readFile(MAIN, 'utf8');
 const meta = JSON.parse(raw.match(/window\.GL_META\s*=\s*(\{[\s\S]*?\});/)[1]);
-const all = JSON.parse(raw.match(/window\.GL_DATA\s*=\s*(\[[\s\S]*\]);/)[1]);
-const vmap = JSON.parse((await readFile(VNDB, 'utf8')).match(/window\.GL_VNDB\s*=\s*(\{[\s\S]*\});/)[1]).map || {};
+const all = parseWindow(raw, 'GL_DATA');
+const vmap = parseWindow(await readFile(VNDB, 'utf8'), 'GL_VNDB').map || {};
 
 const targets = all
   .filter((x) => x.k !== 'off' && (!x.tg || !x.tg.length) && vmap[String(x.i)] && vmap[String(x.i)].v)

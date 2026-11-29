@@ -14,6 +14,7 @@ import { readFile, writeFile, mkdir } from 'node:fs/promises';
 import path from 'node:path';
 import { norm } from './text-key.mjs';
 import { sleep } from './util.mjs';
+import { parseWindow } from './window-data.mjs';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
 const MAIN = path.join(ROOT, 'data', 'galgames.js');
@@ -117,7 +118,7 @@ async function fetchDetail(id) {
 
 const raw = await readFile(MAIN, 'utf8');
 const meta = JSON.parse(raw.match(/window\.GL_META\s*=\s*(\{[\s\S]*?\});/)[1]);
-const all = JSON.parse(raw.match(/window\.GL_DATA\s*=\s*(\[[\s\S]*\]);/)[1]);
+const all = parseWindow(raw, 'GL_DATA');
 
 const missing = (x, field) => {
   if (field === 'dev') return !x.dev || !x.dev.length;
@@ -143,11 +144,24 @@ const changes = [];
 let fetched = 0;
 let failed = 0;
 
+// 上游 404 = 条目已删除 / 被隐藏，重试多少次都是 404。这类缓存不再每轮重抓
+// （否则每次巡检都白等两次 800ms 退避、日志里永远挂着两行 404），只有 --refresh 才重试。
+const isGone404 = (c) => !!c && c.ok === false && /HTTP 404/.test(String(c.error || ''));
 const pending = targets.filter((x) => {
   const key = String(x.i);
-  return !cache[key] || REFRESH || cache[key].ok === false;
+  if (REFRESH) return true;
+  const cached = cache[key];
+  if (!cached) return true;
+  if (cached.ok === false) return !isGone404(cached);
+  return false;
 });
+const gone = targets.filter((x) => !REFRESH && isGone404(cache[String(x.i)]));
 console.log(`需抓取：${pending.length} 条（并发 ${CONCURRENCY}，间隔 ${DELAY}ms）`);
+if (gone.length) {
+  console.log(`上游已删（404，跳过重试）：${gone.length} 条 ` +
+    gone.slice(0, 5).map((x) => x.i + ':' + (x.cn || x.n)).join(' / ') +
+    '（需重试加 --refresh）');
+}
 
 let cursor = 0;
 async function worker() {

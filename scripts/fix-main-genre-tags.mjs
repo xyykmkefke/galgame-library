@@ -11,6 +11,7 @@
 import { readFile, writeFile, rename } from 'node:fs/promises';
 import path from 'node:path';
 import { suppressRelationalGenres } from './genres.mjs';
+import { parseWindow } from './window-data.mjs';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
 const FILE = path.join(ROOT, 'data', 'galgames.js');
@@ -18,7 +19,7 @@ const APPLY = process.argv.includes('--apply');
 
 const raw = await readFile(FILE, 'utf8');
 const meta = JSON.parse(raw.match(/window\.GL_META\s*=\s*(\{[\s\S]*?\});/)[1]);
-const all = JSON.parse(raw.match(/window\.GL_DATA\s*=\s*(\[[\s\S]*\]);/)[1]);
+const all = parseWindow(raw, 'GL_DATA');
 
 const changes = [];
 // 只看可见条目：k="off" 已被默认隐藏，其题材不再影响界面

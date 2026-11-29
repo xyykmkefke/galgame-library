@@ -16,7 +16,7 @@ import { readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { mapVndbGenres } from './vndb-genre-map.mjs';
 import { titleKey } from './text-key.mjs';
-import { sleep, chunk } from './util.mjs';
+import { sleep, chunk, shrinkBlocked } from './util.mjs';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
 const OUT_FILE = path.join(ROOT, 'data', 'vndb-extra.js');
@@ -26,6 +26,7 @@ const API = 'https://api.vndb.org/kana/vn';
 const UA = 'galgame-library/2.0 (https://github.com/xyykmkefke/galgame-library)';
 const LIMIT = Number((process.argv.find((a) => a.startsWith('--limit=')) || '').slice(8)) || 3000;
 const POP_ONLY = process.argv.includes('--popularity-only');
+const FORCE = process.argv.includes('--force');
 const PAGE_SIZE = 100;
 const MAX_PAGE = 120;
 const DELAY_MS = 1000;
@@ -359,6 +360,17 @@ async function queryIds(ids, fields) {
   throw new Error('请求失败');
 }
 
+// 缩水保护：整包重抓依赖热度 / 关系 / 开发商三类补页，任一环节失败都会让结果变小；
+// 写完即覆盖扩展库，所以与现有条数比、掉 ≥10% 拒写（--force 越过）。
+async function guardShrink(nextCount, label) {
+  let prevCount = 0;
+  try {
+    const raw = await readFile(OUT_FILE, 'utf8');
+    prevCount = JSON.parse(raw.match(/window\.GL_VNDB_EXTRA\s*=\s*(\{[\s\S]*\});/)[1]).list.length;
+  } catch { /* 首次生成 */ }
+  return shrinkBlocked(label, prevCount, nextCount, FORCE);
+}
+
 async function main() {
   const raw = await readFile(path.join(ROOT, 'data', 'galgames.js'), 'utf8');
   const m = raw.match(/window\.GL_DATA\s*=\s*(\[[\s\S]*?\]);/);
@@ -503,6 +515,7 @@ async function main() {
       blocklist: { configured: blockSet.size, removed: blockRemoved, source: 'data/blocklist.json' },
       otome: { configured: otomeSet.size, removed: otomeRemoved, source: 'data/blocklist-otome.json' },
     });
+    if (await guardShrink(list.length, '扩展库（热度补全）')) return;
     const staffDict = packStaffDict(list, prevStaffDict);
     const content = '// 由 scripts/fetch-vndb-extra.mjs 生成，请勿手动修改\n' +
       'window.GL_VNDB_EXTRA = ' + JSON.stringify(staffDict ? { meta, staffDict, list } : { meta, list }) + ';\n';
@@ -671,6 +684,7 @@ async function main() {
     otome: { configured: otomeSet.size, removed: otomeRemoved, source: 'data/blocklist-otome.json' },
   };
   const staffDict = packStaffDict(list, prevStaffDict);
+  if (await guardShrink(list.length, '扩展库（关系补全）')) return;
   const content = '// 由 scripts/fetch-vndb-extra.mjs 生成，请勿手动修改\n' +
     'window.GL_VNDB_EXTRA = ' + JSON.stringify(staffDict ? { meta, staffDict, list } : { meta, list }) + ';\n';
   await writeFile(OUT_FILE, content, 'utf8');

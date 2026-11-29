@@ -8,6 +8,7 @@
 import { readFile, writeFile } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import path from 'node:path';
+import { parseWindow } from './window-data.mjs';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
 const MAIN = path.join(ROOT, 'data', 'galgames.js');
@@ -18,8 +19,8 @@ const CORRECTIONS = path.join(ROOT, 'data', 'vndb-corrections.json');
 const APPLY = process.argv.includes('--apply');
 
 const raw = await readFile(VNDB, 'utf8');
-const vndb = JSON.parse(raw.match(/window\.GL_VNDB\s*=\s*(\{[\s\S]*\});/)[1]);
-const main = JSON.parse((await readFile(MAIN, 'utf8')).match(/window\.GL_DATA\s*=\s*(\[[\s\S]*\]);/)[1]);
+const vndb = parseWindow(raw, 'GL_VNDB');
+const main = parseWindow(await readFile(MAIN, 'utf8'), 'GL_DATA');
 const rematch = JSON.parse(await readFile(REMATCH, 'utf8'));
 const offline = existsSync(OFFLINE) ? JSON.parse(await readFile(OFFLINE, 'utf8')) : {};
 const corrections = existsSync(CORRECTIONS) ? JSON.parse(await readFile(CORRECTIONS, 'utf8')) : {};

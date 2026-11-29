@@ -9,6 +9,7 @@
 import { readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { sleep, chunk } from './util.mjs';
+import { parseWindow } from './window-data.mjs';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
 const VNDB = path.join(ROOT, 'data', 'vndb.js');
@@ -21,7 +22,7 @@ const DELAY_MS = 1600;
 
 
 const raw = await readFile(VNDB, 'utf8');
-const vndb = JSON.parse(raw.match(/window\.GL_VNDB\s*=\s*(\{[\s\S]*\});/)[1]);
+const vndb = parseWindow(raw, 'GL_VNDB');
 
 const targets = Object.keys(vndb.map).filter((id) => {
   const x = vndb.map[id];
@@ -95,6 +96,12 @@ targets.forEach((id) => {
     written += 1;
   }
 });
+// 一条都没补上就不写盘：否则每次都会重写整份 vndb.js、只为记一个空的时间戳，
+// 让「跑一遍补时长」看起来像数据更新（与 build-pinyin 的空写问题同源）。
+if (!written) {
+  console.log('\n无新增，未写数据');
+  process.exit(0);
+}
 vndb.meta = Object.assign({}, vndb.meta, {
   lengthFilledAt: new Date().toISOString(),
   lengthFilled: (Number(vndb.meta.lengthFilled) || 0) + written,

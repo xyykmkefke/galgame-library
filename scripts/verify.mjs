@@ -791,6 +791,138 @@ async function main() {
     check('前缀放开不引入标题词内误命中（kidnapped）', kidTitleBad.length === 0,
       kidTitleBad.length ? kidTitleBad.join('；') : '0 条误命中');
 
+    // ---------- 空结果页的出口：不能把用户卡死在空页 ----------
+    // ① 全部 tab + 搜不到：空状态必须给「清除筛选条件」；点它必须回到列表。
+    // ② 我的 tab 还没收藏：空状态必须给「去全部 Galgame」；点它必须回到全部且有结果。
+    // 这两条路径此前没有任何断言覆盖，按钮若失效用户只能手动改搜索框 / 切 tab。
+    await typeSearch('zzzz不存在的作品名zzzz');
+    const emptyAll = await cdp.evaluate(`(() => {
+      const e=document.getElementById('empty');
+      const b=document.getElementById('resetFilters');
+      return [!!(e && !e.hidden), b ? b.textContent.trim() : ''];
+    })()`);
+    check('空结果页出现且给出「清除筛选条件」出口',
+      emptyAll[0] === true && /清除筛选条件/.test(emptyAll[1]),
+      `empty=${emptyAll[0]} 按钮=${emptyAll[1] || '无'}`);
+    await cdp.evaluate("(() => { const b=document.getElementById('resetFilters'); if (b) b.click(); })()");
+    await sleep(500);
+    const afterReset = await cdp.evaluate(`(() => {
+      const e=document.getElementById('empty');
+      return [document.querySelectorAll('.card').length, e ? e.hidden : true, document.getElementById('search').value];
+    })()`);
+    check('空结果页「清除筛选条件」后恢复列表',
+      afterReset[0] > 0 && afterReset[1] === true && afterReset[2] === '',
+      `${afterReset[0]} 张 · emptyHidden=${afterReset[1]} · q=${JSON.stringify(afterReset[2])}`);
+
+    // ② 我的 tab（本套验收是全新 profile，收藏为空）
+    await cdp.evaluate("document.querySelector('[data-tab=\"mine\"]').click()");
+    await sleep(450);
+    const emptyMine = await cdp.evaluate(`(() => {
+      const e=document.getElementById('empty');
+      const b=document.getElementById('browseAllBtn');
+      return [!!(e && !e.hidden), b ? b.textContent.trim() : ''];
+    })()`);
+    check('我的 tab 空收藏时给出「去全部 Galgame」出口',
+      emptyMine[0] === true && /去全部/.test(emptyMine[1]),
+      `empty=${emptyMine[0]} 按钮=${emptyMine[1] || '无'}`);
+    await cdp.evaluate("(() => { const b=document.getElementById('browseAllBtn'); if (b) b.click(); })()");
+    await sleep(500);
+    const afterBrowse = await cdp.evaluate(`(() => {
+      const active=document.querySelector('.tab.active');
+      return [document.querySelectorAll('.card').length, active ? active.getAttribute('data-tab') : ''];
+    })()`);
+    check('「去全部 Galgame」回到全部 tab 且有结果',
+      afterBrowse[0] > 0 && afterBrowse[1] === 'all',
+      `${afterBrowse[0]} 张 · tab=${afterBrowse[1] || '无'}`);
+
+    // ---------- 复制视图链接：分享出去的 URL 必须能还原同一视图 ----------
+    // 之前零覆盖。判据不看「有 toast」，而是：复制到的串等于当前 URL、
+    // 打开它之后搜索词与命中数都回来了（这才是分享的意义）。
+    await typeSearch('时空轮回');
+    const viewCount = await cdp.evaluate("document.querySelectorAll('.card').length + ':' + document.getElementById('resultCount').textContent.replace(/\D/g,'')");
+    const copiedUrl = await cdp.evaluate(`(() => {
+      let got = null;
+      const had = !!(navigator.clipboard && navigator.clipboard.writeText);
+      const orig = had ? navigator.clipboard.writeText : null;
+      navigator.clipboard.writeText = (t) => { got = t; return Promise.resolve(); };
+      document.getElementById('copyViewBtn').click();
+      if (had) navigator.clipboard.writeText = orig;
+      return [got, location.href];
+    })()`);
+    await sleep(300);
+    const copyToast = await cdp.evaluate("document.getElementById('toast').textContent");
+    check('复制视图链接拿到的是当前 URL 并给出提示',
+      typeof copiedUrl[0] === 'string' && copiedUrl[0] === copiedUrl[1] &&
+      /q=/.test(copiedUrl[0]) && /已复制/.test(copyToast),
+      String(copiedUrl[0]).slice(0, 60) + '… vs ' + String(copiedUrl[1]).slice(0, 60) + '… · toast=' + copyToast);
+    if (typeof copiedUrl[0] === 'string' && copiedUrl[0].includes('#')) {
+      const base = copiedUrl[0].slice(0, copiedUrl[0].indexOf('#'));
+      await cdp.send('Page.navigate', { url: base + '?rt=' + Date.now() + copiedUrl[0].slice(copiedUrl[0].indexOf('#')) });
+      for (let i = 0; i < 100; i += 1) {
+        await sleep(200);
+        if (await cdp.evaluate('window.__FULL_DATA_READY === true').catch(() => false)) break;
+      }
+      await sleep(500);
+    }
+    const restoredView = await cdp.evaluate("document.getElementById('search').value + ':' + document.querySelectorAll('.card').length + ':' + document.getElementById('resultCount').textContent.replace(/\D/g,'')");
+    check('打开复制出的链接能还原搜索词与命中数', restoredView === `时空轮回:${viewCount}`, `${restoredView} vs 时空轮回:${viewCount}`);
+    await clearSearch();
+
+    // ---------- 视图菜单：能打开、能收起 ----------
+    await cdp.evaluate("document.getElementById('viewsBtn').click()");
+    await sleep(200);
+    const viewMenuOpen = await cdp.evaluate("(() => { const m=document.getElementById('viewsMenu'); return [m.hidden, m.textContent.indexOf('保存当前筛选为视图') >= 0, document.getElementById('viewsBtn').getAttribute('aria-expanded')]; })()");
+    check('视图菜单可打开且含保存入口', viewMenuOpen[0] === false && viewMenuOpen[1] === true && viewMenuOpen[2] === 'true', JSON.stringify(viewMenuOpen));
+    await cdp.evaluate("document.getElementById('viewsBtn').click()");
+    await sleep(200);
+    const viewMenuClosed = await cdp.evaluate("(() => [document.getElementById('viewsMenu').hidden, document.getElementById('viewsBtn').getAttribute('aria-expanded')])()");
+    check('视图菜单再点收起', viewMenuClosed[0] === true && viewMenuClosed[1] === 'false', JSON.stringify(viewMenuClosed));
+
+    // ---------- 视图保存 / 套用 / 删除：跨刷新也能复现同一组筛选 ----------
+    // prompt 打桩成固定名字；保存后清掉搜索再套用，断言搜索词回来、toast 正确、最后能删掉。
+    await typeSearch('时空轮回');
+    const viewSaved = await cdp.evaluate(`(() => {
+      const origPrompt = window.prompt;
+      window.prompt = () => '验收视图';
+      document.getElementById('viewsBtn').click();
+      const save = document.querySelector('#viewsMenu [data-view-save]');
+      if (save) save.click();
+      window.prompt = origPrompt;
+      document.getElementById('viewsBtn').click();
+      const raw = localStorage.getItem('yuc_gl_views_v1') || '';
+      const names = (JSON.parse(raw || '[]') || []).map((v) => v.name);
+      return [names, raw.indexOf('时空轮回') >= 0];
+    })()`);
+    check('视图保存写入本地并带当前搜索词',
+      viewSaved[0].indexOf('验收视图') >= 0 && viewSaved[1] === true, JSON.stringify(viewSaved[0]));
+
+    await clearSearch();
+    const viewApplied = await cdp.evaluate(`(() => {
+      document.getElementById('viewsBtn').click();
+      const items = [...document.querySelectorAll('#viewsMenu [data-view-apply]')];
+      const idx = items.findIndex((b) => /验收视图/.test(b.textContent));
+      if (idx < 0) return [null, '', ''];
+      items[idx].click();
+      return [true, document.getElementById('search').value, document.getElementById('toast').textContent];
+    })()`);
+    check('套用视图后搜索词恢复且给出提示',
+      viewApplied[0] === true && viewApplied[1] === '时空轮回' && /已套用视图/.test(viewApplied[2]),
+      JSON.stringify(viewApplied));
+
+    const viewDeleted = await cdp.evaluate(`(() => {
+      document.getElementById('viewsBtn').click();
+      const del = document.querySelector('#viewsMenu [data-view-del]');
+      if (del) del.click();
+      const raw = localStorage.getItem('yuc_gl_views_v1') || '[]';
+      document.getElementById('viewsBtn').click();
+      return [(JSON.parse(raw) || []).length, raw.indexOf('验收视图') >= 0];
+    })()`);
+    check('删除视图后不再出现在存储里',
+      viewDeleted[0] === 0 && viewDeleted[1] === false, JSON.stringify(viewDeleted));
+    // 还原到「从未保存过视图」的状态：后面「写失败」用例靠 key 为 null 判断不是失败路径
+    await cdp.evaluate("localStorage.removeItem('yuc_gl_views_v1')");
+    await clearSearch();
+
     // ---------- 题材同义词：中文标签 / 英文 / 日文写法必须等价 ----------
     // 题材别名表曾经生成了却完全没接入（构建脚本还把 id 当成数组下标 0/1/2），
     // 导致「题材:sf」「题材:yuri」这类输入搜不到。这里守两件事：
@@ -2738,6 +2870,12 @@ async function main() {
     await sleep(200);
     const fontInfo = await cdp.evaluate("(() => [document.documentElement.getAttribute('data-font'), localStorage.getItem('yuc_gl_settings_v1')])()");
     check('字号设置写入本地存储', fontInfo[0] === 'lg' && /"font":"lg"/.test(fontInfo[1]), String(fontInfo));
+
+    await cdp.evaluate("document.querySelector('#densitySeg [data-density=\"compact\"]').click()");
+    await sleep(150);
+    const densityInfo = await cdp.evaluate("(() => [document.documentElement.getAttribute('data-density'), localStorage.getItem('yuc_gl_settings_v1')])()");
+    check('卡片密度切换生效并持久化',
+      densityInfo[0] === 'compact' && /"density":"compact"/.test(densityInfo[1]), String(densityInfo));
     await cdp.evaluate("document.getElementById('settingsReset').click()");
     await cdp.evaluate("document.getElementById('settingsClose').click()");
 
@@ -3163,6 +3301,28 @@ async function main() {
     await waitFor("document.getElementById('modal').hidden === false", 12000);
     const deepTitle = await cdp.evaluate("document.getElementById('modalTitle').textContent");
     check('深链 #d=1126 直接打开详情', /时空轮回/.test(deepTitle), deepTitle);
+
+    // 详情页「复制链接」：桌面无 navigator.share 时回退复制，复制的必须是带 #d=<id> 的当前深链。
+    // 此前零覆盖：若不慎复制成首页地址，分享出去的详情就丢了具体作品。
+    const shareInfo = await cdp.evaluate(`(() => {
+      let got = null;
+      const hadShare = 'share' in navigator;
+      const origShare = navigator.share;
+      try { Object.defineProperty(navigator, 'share', { value: undefined, configurable: true }); } catch (e) { /* 忽略 */ }
+      const hadClip = !!(navigator.clipboard && navigator.clipboard.writeText);
+      const origWrite = hadClip ? navigator.clipboard.writeText : null;
+      navigator.clipboard.writeText = (t) => { got = t; return Promise.resolve(); };
+      document.getElementById('detailShare').click();
+      if (hadClip) navigator.clipboard.writeText = origWrite;
+      if (hadShare) Object.defineProperty(navigator, 'share', { value: origShare, configurable: true });
+      return [got, location.href];
+    })()`);
+    await sleep(300);
+    const shareToast = await cdp.evaluate("document.getElementById('toast').textContent");
+    check('详情「复制链接」复制的是带 #d 的当前深链并给出提示',
+      typeof shareInfo[0] === 'string' && shareInfo[0] === shareInfo[1] &&
+      /[#&]d=1126(&|$)/.test(shareInfo[0]) && /已复制分享链接/.test(shareToast),
+      String(shareInfo[0]).slice(0, 70) + ' · toast=' + shareToast);
     await cdp.evaluate("document.getElementById('modalClose').click()");
 
     // ---------- v1.2 发现 / 统计 / 安装引导 ----------
@@ -3599,6 +3759,25 @@ async function main() {
     const filterSheet = await cdp.evaluate(
       "(() => { document.getElementById('filterToggle').click(); const open=!document.getElementById('filterSheet').hidden; document.getElementById('filterDone').click(); return open; })()");
     check('移动端筛选抽屉可打开', filterSheet === true);
+
+    // 高级筛选在移动端抽屉里是可折叠的：按钮只在抽屉内可见（页头那排筛选整体搬进抽屉），
+    // 展开后筛选区带 adv-open、按钮文案与 aria 同步，再点收起。
+    const advToggle = await cdp.evaluate(`(() => {
+      document.getElementById('filterToggle').click();
+      const b=document.getElementById('advFilterToggle');
+      const vis = b ? b.getBoundingClientRect().height > 0 : false;
+      if (b) b.click();
+      const open = document.getElementById('filters').classList.contains('adv-open');
+      const exp = b ? b.getAttribute('aria-expanded') : '';
+      const txt = b ? b.textContent.trim() : '';
+      if (b) b.click();
+      const closed = !document.getElementById('filters').classList.contains('adv-open');
+      document.getElementById('filterDone').click();
+      return [vis, open, exp, txt, closed];
+    })()`);
+    check('移动端高级筛选可展开并收起',
+      advToggle[0] && advToggle[1] && advToggle[2] === 'true' && /收起/.test(advToggle[3]) && advToggle[4],
+      JSON.stringify(advToggle));
 
     await shot('mobile-home');
 

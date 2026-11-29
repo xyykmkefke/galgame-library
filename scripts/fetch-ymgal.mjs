@@ -14,7 +14,7 @@
 import { readFile, writeFile, mkdir, access } from 'node:fs/promises';
 import path from 'node:path';
 import { titleKey } from './text-key.mjs';
-import { sleep } from './util.mjs';
+import { sleep, shrinkBlocked } from './util.mjs';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
 const BUILD_DIR = path.join(ROOT, 'data', 'build');
@@ -25,6 +25,7 @@ const CLIENT_ID = process.env.YMGAL_CLIENT_ID || 'ymgal';
 const CLIENT_SECRET = process.env.YMGAL_CLIENT_SECRET || 'luna0327';
 const REFRESH = process.argv.includes('--refresh');
 const PRUNE = process.argv.includes('--prune');
+const FORCE = process.argv.includes('--force');
 const LIMIT = Number((process.argv.find((a) => a.startsWith('--limit=')) || '').slice(8)) || 700;
 const DELAY_MS = 800;
 
@@ -314,6 +315,11 @@ async function main() {
     const strip = (m) => { const o = { ...(m || {}) }; delete o.generatedAt; return o; };
     const prevRaw = await readFile(OUT_FILE, 'utf8');
     const prev = JSON.parse(prevRaw.match(/window\.GL_YMGAL\s*=\s*(\{[\s\S]*\});/)[1]);
+    // 缩水保护：月幕匹配是按库内条目重跑的，接口限流/失败会让 map 变小，写完即覆盖
+    if (shrinkBlocked('月幕映射', Object.keys(prev.map || {}).length, Object.keys(map).length, FORCE)) {
+      process.exitCode = 1;
+      return;
+    }
     if (JSON.stringify(prev.map) === JSON.stringify(map) &&
         JSON.stringify(strip(prev.meta)) === JSON.stringify(strip(meta))) {
       changed = false;

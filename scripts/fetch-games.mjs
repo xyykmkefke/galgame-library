@@ -656,6 +656,14 @@ async function main() {
     thresholdSkipped,
   };
 
+  // 缩水保护：桶抓取失败 / 上游分页截断都会让重建结果变小，而写完即覆盖主库（补全字段靠快照叠回）。
+  let prevCount = 0;
+  try {
+    const prevRaw = await readFile(outFile, 'utf8');
+    const prev = JSON.parse(prevRaw.match(/window\.GL_DATA\s*=\s*(\[[\s\S]*\]);/)[1]);
+    prevCount = Array.isArray(prev) ? prev.length : 0;
+  } catch { /* 首次生成 */ }
+  if (shrinkBlocked('主库', prevCount, all.length, FORCE)) return;
   const content = `// 由 scripts/fetch-games.mjs 生成，请勿手动修改\nwindow.GL_META = ${JSON.stringify(meta)};\nwindow.GL_DATA = ${JSON.stringify(all)};\n`;
   await writeFile(outFile, content, 'utf8');
 

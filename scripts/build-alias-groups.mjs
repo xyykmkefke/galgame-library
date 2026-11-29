@@ -26,6 +26,7 @@ import path from 'node:path';
 import { PLATFORM_ALIAS } from './platform-alias.mjs';
 import { GENRES } from './genres.mjs';
 import { DEV_CROSS_LANG } from './dev-cross-lang.mjs';
+import { parseWindow } from './window-data.mjs';
 import { romajiAliases } from './dev-romaji.mjs';
 import { cnDevAliases } from './dev-cn-pinyin.mjs';
 
@@ -73,7 +74,7 @@ const stats = { edges: 0 };
 
 // ---- 1. 开发商：dev-alias.js 的单向字典 ----
 const devRaw = await readFile(DEV_ALIAS, 'utf8');
-const devData = JSON.parse(devRaw.match(/window\.GL_DEV_ALIAS\s*=\s*(\{[\s\S]*\});/)[1]);
+const devData = parseWindow(devRaw, 'GL_DEV_ALIAS');
 const devMap = devData.map || {};
 let devDirty = 0;
 Object.entries(devMap).forEach(([from, to]) => {
@@ -101,7 +102,7 @@ const canonNames = [...new Set(
 // 复合名必须从主库里扫：这些名字从没进过 dev-alias，不在 uf.parent 里。
 // 只扫可见条目即可（k=off 的已被默认隐藏，别名不影响界面）。
 const mainRaw = await readFile(path.join(ROOT, 'data', 'galgames.js'), 'utf8');
-const mainAll = JSON.parse(mainRaw.match(/window\.GL_DATA\s*=\s*(\[[\s\S]*\]);/)[1]);
+const mainAll = parseWindow(mainRaw, 'GL_DATA');
 const allDevNames = new Set();
 mainAll.forEach((x) => (x.dev || []).forEach((d) => {
   const c = clean(d);
@@ -352,7 +353,7 @@ const payload = {
 // 三张表都没变就不写盘：generatedAt 每次不同，例行重跑不该制造 diff
 try {
   const prevRaw = await readFile(OUT, 'utf8');
-  const prev = JSON.parse(prevRaw.match(/window\.GL_ALIAS_GROUPS\s*=\s*(\{[\s\S]*\});/)[1]);
+  const prev = parseWindow(prevRaw, 'GL_ALIAS_GROUPS');
   if (JSON.stringify(prev.dev) === JSON.stringify(payload.dev) &&
       JSON.stringify(prev.plat) === JSON.stringify(payload.plat) &&
       JSON.stringify(prev.genre) === JSON.stringify(payload.genre)) {

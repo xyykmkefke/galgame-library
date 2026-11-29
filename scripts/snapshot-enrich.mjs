@@ -19,6 +19,7 @@
 import { readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { suppressRelationalGenres } from './genres.mjs';
+import { parseWindow } from './window-data.mjs';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
 const MAIN = path.join(ROOT, 'data', 'galgames.js');
@@ -36,7 +37,7 @@ const APPLY = process.argv.includes('--apply');
 const ENRICHED = ['al', 'dev', 'sc', 'ar', 'mu', 'tg'];
 
 const raw = await readFile(MAIN, 'utf8');
-const all = JSON.parse(raw.match(/window\.GL_DATA\s*=\s*(\[[\s\S]*\]);/)[1]);
+const all = parseWindow(raw, 'GL_DATA');
 
 const out = {};
 let filled = 0;

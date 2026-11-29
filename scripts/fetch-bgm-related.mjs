@@ -28,6 +28,7 @@ const HEADS_CACHE = path.join(ROOT, 'data', 'build', 'bgm-related-heads.json');
 const DETAILS_CACHE = path.join(ROOT, 'data', 'build', 'bgm-related-details.json');
 const SCAN_OUT = path.join(ROOT, 'data', 'build', 'bgm-related-scan.json');
 const CONCURRENCY = Number((process.argv.find((a) => a.startsWith('--concurrency=')) || '').slice(14)) || 4;
+const FORCE = process.argv.includes('--force');
 const DELAY_MS = 250;
 
 
@@ -240,14 +241,28 @@ function slim(item) {
 // 列表与 meta（除生成时间外）都没变就不写盘：例行重跑不该制造 diff 与 SW 升级
 async function writeIfChanged(list, meta) {
   const strip = (m) => { const o = { ...(m || {}) }; delete o.generatedAt; return o; };
+  let prev = null;
   try {
     const prevRaw = await readFile(OUT_FILE, 'utf8');
-    const prev = JSON.parse(prevRaw.match(/window\.GL_BGM_EXTRA\s*=\s*(\{[\s\S]*\});/)[1]);
+    prev = JSON.parse(prevRaw.match(/window\.GL_BGM_EXTRA\s*=\s*(\{[\s\S]*\});/)[1]);
     if (JSON.stringify(prev.list) === JSON.stringify(list) &&
         JSON.stringify(strip(prev.meta)) === JSON.stringify(strip(meta))) {
       return false;
     }
   } catch { /* 首次生成或旧文件不可读，直接写 */ }
+  // 缩水保护：默认只扫 500 个种子，而上一次全量是 --scan（1968）。不带 --scan 的例行重跑会把
+  // 「没被扫到的种子带来的条目」整批丢掉——实测一次把关联库 20 条缩到 8 条，check-data 的
+  // 10 条下限只是兜底、拦不住。种子变少或条数掉 ≥10% 一律拒写；确认要覆盖加 --force。
+  if (prev && !FORCE) {
+    const prevSeeds = Number((prev.meta || {}).seeds) || 0;
+    const prevCount = Array.isArray(prev.list) ? prev.list.length : 0;
+    if (prevSeeds > Number(meta.seeds || 0) || (prevCount > 0 && list.length < prevCount * 0.9)) {
+      console.error(`拒写：本次种子 ${meta.seeds} / 条数 ${list.length}，现有种子 ${prevSeeds} / 条数 ${prevCount}`);
+      console.error('  种子变少说明本次不是全量扫描（应加 --scan）；条数缩水 ≥10% 视为异常。确认覆盖请加 --force。');
+      process.exitCode = 1;
+      return 'refused';
+    }
+  }
   await writeFile(OUT_FILE, '// 由 scripts/fetch-bgm-related.mjs 生成，请勿手动修改\n' +
     'window.GL_BGM_EXTRA = ' + JSON.stringify({ meta, list }) + ';\n', 'utf8');
   return true;
@@ -391,7 +406,7 @@ async function main() {
       fromScan: true,
     };
     const changed = await writeIfChanged(list, meta);
-    console.log(`完成（--from-scan）：关联扩展 ${list.length} 条（候选 ${meta.candidates}，重名 ${skippedDup}，无效 ${meta.skippedInvalid}）${changed ? '' : '，无变化未写入'}`);
+    console.log(`完成（--from-scan）：关联扩展 ${list.length} 条（候选 ${meta.candidates}，重名 ${skippedDup}，无效 ${meta.skippedInvalid}）${changed === true ? '' : changed === 'refused' ? '，已拒写' : '，无变化未写入'}`);
     console.log(`输出：${OUT_FILE}`);
     return;
   }
@@ -451,7 +466,7 @@ async function main() {
     failed,
   };
   const changed = await writeIfChanged(list, meta);
-  console.log(`完成：关联扩展 ${list.length} 条（候选 ${candidates.size}，重名 ${skippedDup}，无效 ${skippedInvalid}，失败 ${failed}）${changed ? '' : '，无变化未写入'}`);
+  console.log(`完成：关联扩展 ${list.length} 条（候选 ${candidates.size}，重名 ${skippedDup}，无效 ${skippedInvalid}，失败 ${failed}）${changed === true ? '' : changed === 'refused' ? '，已拒写' : '，无变化未写入'}`);
   console.log(`输出：${OUT_FILE}`);
 }
 

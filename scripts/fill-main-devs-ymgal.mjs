@@ -7,6 +7,7 @@
 
 import { readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
+import { parseWindow } from './window-data.mjs';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
 const MAIN = path.join(ROOT, 'data', 'galgames.js');
@@ -24,8 +25,8 @@ function cleanDev(raw) {
 
 const raw = await readFile(MAIN, 'utf8');
 const meta = JSON.parse(raw.match(/window\.GL_META\s*=\s*(\{[\s\S]*?\});/)[1]);
-const all = JSON.parse(raw.match(/window\.GL_DATA\s*=\s*(\[[\s\S]*\]);/)[1]);
-const ymap = JSON.parse((await readFile(YMGAL, 'utf8')).match(/window\.GL_YMGAL\s*=\s*(\{[\s\S]*\});/)[1]).map || {};
+const all = parseWindow(raw, 'GL_DATA');
+const ymap = parseWindow(await readFile(YMGAL, 'utf8'), 'GL_YMGAL').map || {};
 
 const changes = [];
 for (const x of all) {
@@ -42,6 +43,12 @@ changes.slice(0, 20).forEach((c) => console.log(`  [${c.id}] ${c.name} -> ${c.de
 
 if (!APPLY) {
   console.log('\n预演完成，未写数据。确认后运行：node scripts/fill-main-devs-ymgal.mjs --apply');
+  process.exit(0);
+}
+// 没有可补条目就不写盘：否则每次都会重写整份主库、只为记一个空的时间戳，
+// 让「跑一遍补全」看起来像数据更新（与 build-pinyin 的空写问题同源）。
+if (!changes.length) {
+  console.log('\n无新增，未写数据');
   process.exit(0);
 }
 

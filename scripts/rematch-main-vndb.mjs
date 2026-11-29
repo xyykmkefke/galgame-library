@@ -13,6 +13,7 @@ import { existsSync } from 'node:fs';
 import path from 'node:path';
 import { titleKey } from './text-key.mjs';
 import { sleep } from './util.mjs';
+import { parseWindow } from './window-data.mjs';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
 const MAIN = path.join(ROOT, 'data', 'galgames.js');
@@ -118,9 +119,9 @@ function whichKeyword(hit, keywords) {
   return keywords.find((kw) => keys.has(titleKey(kw))) || keywords[0] || '';
 }
 
-const main = JSON.parse((await readFile(MAIN, 'utf8')).match(/window\.GL_DATA\s*=\s*(\[[\s\S]*\]);/)[1]);
-const vmap = JSON.parse((await readFile(VNDB, 'utf8')).match(/window\.GL_VNDB\s*=\s*(\{[\s\S]*\});/)[1]).map || {};
-const ymap = JSON.parse((await readFile(YMGAL, 'utf8')).match(/window\.GL_YMGAL\s*=\s*(\{[\s\S]*\});/)[1]).map || {};
+const main = parseWindow(await readFile(MAIN, 'utf8'), 'GL_DATA');
+const vmap = parseWindow(await readFile(VNDB, 'utf8'), 'GL_VNDB').map || {};
+const ymap = parseWindow(await readFile(YMGAL, 'utf8'), 'GL_YMGAL').map || {};
 
 const visible = main.filter((x) => x.k !== 'off');
 const unmatched = visible.filter((x) => !(vmap[String(x.i)] && vmap[String(x.i)].v));
