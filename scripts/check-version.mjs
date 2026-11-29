@@ -6,6 +6,7 @@
 
 import { readFile, readdir } from 'node:fs/promises';
 import path from 'node:path';
+import { parseWindow } from './window-data.mjs';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
 const fails = [];
@@ -21,18 +22,12 @@ const read = (p) => readFile(path.join(ROOT, p), 'utf8');
 const pkg = JSON.parse(await read('package.json'));
 const V = String(pkg.version);
 
-function windowVar(raw, name) {
-  const m = raw.match(new RegExp('window\\.' + name + '\\s*=\\s*([\\[{][\\s\\S]*[\\]}]);'));
-  if (!m) throw new Error('未找到 ' + name);
-  return JSON.parse(m[1]);
-}
-
 // ---------- 数据规模 ----------
-const main = windowVar(await read('data/galgames.js'), 'GL_DATA');
-const extra = windowVar(await read('data/vndb-extra.js'), 'GL_VNDB_EXTRA').list;
-const bgm = windowVar(await read('data/bgm-extra.js'), 'GL_BGM_EXTRA').list;
-const recent = windowVar(await read('data/recent-extra.js'), 'GL_RECENT').list;
-const series = windowVar(await read('data/series.js'), 'GL_SERIES').meta;
+const main = parseWindow(await read('data/galgames.js'), 'GL_DATA');
+const extra = parseWindow(await read('data/vndb-extra.js'), 'GL_VNDB_EXTRA').list;
+const bgm = parseWindow(await read('data/bgm-extra.js'), 'GL_BGM_EXTRA').list;
+const recent = parseWindow(await read('data/recent-extra.js'), 'GL_RECENT').list;
+const series = parseWindow(await read('data/series.js'), 'GL_SERIES').meta;
 const hidden = main.filter((x) => x.k === 'off').length;
 const total = main.length + bgm.length + extra.length + recent.length;
 const visible = total - hidden;
@@ -113,8 +108,8 @@ check('README 系列数',
   seriesLine.slice(0, 60) || '未找到');
 
 // ---------- README 里的数据事实（匹配数 / 时长 / 别名 / 题材覆盖） ----------
-const vndbMap = windowVar(await read('data/vndb.js'), 'GL_VNDB').map || {};
-const ymgalMap = windowVar(await read('data/ymgal.js'), 'GL_YMGAL').map || {};
+const vndbMap = parseWindow(await read('data/vndb.js'), 'GL_VNDB').map || {};
+const ymgalMap = parseWindow(await read('data/ymgal.js'), 'GL_YMGAL').map || {};
 const matched = Object.keys(vndbMap).length;
 const withLen = Object.values(vndbMap).filter((x) => x && x.l > 0).length;
 const ymMatched = Object.keys(ymgalMap).length;
@@ -141,7 +136,7 @@ check('README 题材覆盖比例', !!gFacts && gFacts[1] === (genreCount / main.
   gFacts ? fmt(gFacts[1], (genreCount / main.length * 100).toFixed(1)) + '%' : '未找到说明行');
 
 // ---------- 别名体系的三组事实（组数 / 写法数 / 拉丁占比） ----------
-const AG = windowVar(await read('data/alias-groups.js'), 'GL_ALIAS_GROUPS');
+const AG = parseWindow(await read('data/alias-groups.js'), 'GL_ALIAS_GROUPS');
 // 组数取构建物 meta（并查集连通分量），写法数是查找表键数，两者口径不同
 const devGroups = Number(AG.meta && AG.meta.devGroups) || 0;
 const platGroups = Number(AG.meta && AG.meta.platGroups) || 0;
@@ -206,7 +201,7 @@ const gCountFacts = gCountLine.match(/全部 (\d+) 个题材/);
 check('README 题材数', !!gCountFacts && Number(gCountFacts[1]) === genreSet.size, gCountFacts ? fmt(Number(gCountFacts[1]), genreSet.size) : '未找到说明行');
 
 // ---------- 开发商面板计数（按运行时同一套别名归一公式） ----------
-const devAliasMap = (windowVar(await read('data/dev-alias.js'), 'GL_DEV_ALIAS') || {}).map || {};
+const devAliasMap = (parseWindow(await read('data/dev-alias.js'), 'GL_DEV_ALIAS') || {}).map || {};
 const devCounts = new Map();
 allEntries.forEach((x) => {
   if (!x.dev || !x.dev.length) return;

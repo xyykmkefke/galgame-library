@@ -14,6 +14,7 @@ import { readFile, writeFile } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import path from 'node:path';
 import { titleKey } from './text-key.mjs';
+import { parseWindow } from './window-data.mjs';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
 const INDEX = path.join(ROOT, 'data', 'build', 'vndb-titles.json');
@@ -52,12 +53,6 @@ function usableKey(key) {
   if (!key) return false;
   if (/^\d+$/.test(key)) return false;
   return isCjk(key) ? key.length >= 2 : key.length >= 3;
-}
-
-function parseWindow(raw, name) {
-  const m = raw.match(new RegExp('window\\.' + name + '\\s*=\\s*([\\[{][\\s\\S]*[\\]}]);'));
-  if (!m) throw new Error('未找到 ' + name);
-  return JSON.parse(m[1]);
 }
 
 const index = JSON.parse(await readFile(INDEX, 'utf8'));

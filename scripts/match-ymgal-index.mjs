@@ -13,6 +13,7 @@ import { readFile, writeFile } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import path from 'node:path';
 import { titleKey } from './text-key.mjs';
+import { parseWindow } from './window-data.mjs';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
 const INDEX = path.join(ROOT, 'data', 'build', 'ymgal-index.json');
@@ -24,12 +25,6 @@ const year = (s) => (String(s || '').match(/^(\d{4})/) || [])[1] || '';
 const cjk = (s) => /[\u3040-\u30ff\u3400-\u9fff]/.test(s);
 const toks = (s) => String(s || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').split(' ').filter((t) => t.length >= 3);
 const usable = (k) => k && !/^\d+$/.test(k) && (cjk(k) ? k.length >= 2 : k.length >= 3);
-
-function parseWindow(raw, name) {
-  const m = raw.match(new RegExp('window\\.' + name + '\\s*=\\s*([\\[{][\\s\\S]*[\\]}]);'));
-  if (!m) throw new Error('未找到 ' + name);
-  return JSON.parse(m[1]);
-}
 
 const index = JSON.parse(await readFile(INDEX, 'utf8'));
 const main = parseWindow(await readFile(path.join(ROOT, 'data', 'galgames.js'), 'utf8'), 'GL_DATA');

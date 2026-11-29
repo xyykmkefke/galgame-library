@@ -12,6 +12,7 @@
 
 import { readFile, writeFile, rename } from 'node:fs/promises';
 import path from 'node:path';
+import { readWindowVar } from './window-data.mjs';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
 const OUT_FILE = path.join(ROOT, 'data', 'build', 'vndb-relations.json');
@@ -34,16 +35,6 @@ function chunk(list, size) {
   const out = [];
   for (let i = 0; i < list.length; i += size) out.push(list.slice(i, i + size));
   return out;
-}
-
-async function readWindowVar(file, name) {
-  try {
-    const raw = await readFile(file, 'utf8');
-    const m = raw.match(new RegExp(`window\\.${name}\\s*=\\s*(\\{[\\s\\S]*\\});`));
-    return m ? JSON.parse(m[1]) : null;
-  } catch {
-    return null;
-  }
 }
 
 // 收集库内全部 VNDB id：主库匹配映射 + 日系扩展

@@ -12,6 +12,7 @@ import { readFile, writeFile } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import path from 'node:path';
 import { titleKey } from './text-key.mjs';
+import { parseWindow } from './window-data.mjs';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
 const API = 'https://www.ymgal.games';
@@ -24,12 +25,6 @@ const REFRESH = process.argv.includes('--refresh');
 const LIMIT = Number((process.argv.find((a) => a.startsWith('--limit=')) || '').slice(8)) || 0;
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-
-function parseWindow(raw, name) {
-  const m = raw.match(new RegExp('window\\.' + name + '\\s*=\\s*([\\[{][\\s\\S]*[\\]}]);'));
-  if (!m) throw new Error('未找到 ' + name);
-  return JSON.parse(m[1]);
-}
 
 function yearOf(value) {
   const m = String(value || '').match(/^(\d{4})/);

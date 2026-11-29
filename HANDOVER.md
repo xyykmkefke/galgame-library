@@ -1,7 +1,7 @@
 # Galgame 库 · 落实与交接
 
 - 文档日期：2026-11-26
-- 当前状态：**v2.51.23**（主库 1968 条，其中 205 条非 gal 默认隐藏；`npm run verify` **275/275**，`check-data` **0 问题**）
+- 当前状态：**v2.51.24**（主库 1968 条，其中 205 条非 gal 默认隐藏；`npm run verify` **275/275**，`check-data` **0 问题**）
 - 模板项目：`../番剧`（Bangumi Anime Library v1.6.8）
 - 模板线上：<https://xyykmkefke.github.io/bangumi-anime-library/>
 - 目标版本：v1.0.0（已达成，v1.1.0 增补数据源与交互改进）
@@ -54,6 +54,7 @@
 | v2.51.21 | 系列别名表纳入守卫；「48 个汉字社名」遗留复核为 2 个 | 见第 107 章 |
 | v2.51.22 | 归一函数抽到 text-key.mjs；补 1 条中文名 | 见第 108 章 |
 | v2.51.23 | 标题归一 8 份合 1；离线匹配跳过人工 reject | 见第 109 章 |
+| v2.51.24 | 数据文件解析 7 份合 1（window-data.mjs） | 见第 110 章 |
 
 **当前验收基线：`check-version` 44/44、`check-data` 0 问题、`verify` 276/276。** 改动前先跑这三项确认基线。
 
@@ -1056,13 +1057,13 @@ VNDB 匹配规则：把中文名、原名及其副标题前段做归一（NFKC�
 
 | 文件 | 位置 | 当前值 |
 |---|---|---|
-| `package.json` | `version` | 2.51.23 |
-| `package-lock.json` | 顶层 `version` 与 `packages[""].version` **两处** | 2.51.23 |
-| `index.html` | `<meta name="version">` 与页脚 `vN` | 2.51.23 |
-| `README.md` | 「状态：**vN**」 | v2.51.23 |
-| `manifest.webmanifest` | `version` | 2.51.23 |
+| `package.json` | `version` | 2.51.24 |
+| `package-lock.json` | 顶层 `version` 与 `packages[""].version` **两处** | 2.51.24 |
+| `index.html` | `<meta name="version">` 与页脚 `vN` | 2.51.24 |
+| `README.md` | 「状态：**vN**」 | v2.51.24 |
+| `manifest.webmanifest` | `version` | 2.51.24 |
 | `sw.js` | `CACHE = 'yuc-gl-shell-vN'` | v79 |
-| `HANDOVER.md` | 文档头「当前状态」与末节「当前状态」 | v2.51.23 |
+| `HANDOVER.md` | 文档头「当前状态」与末节「当前状态」 | v2.51.24 |
 
 - v2.23.1 之前曾漏更新 `manifest.webmanifest`（停在 2.0.0）与 `package-lock.json`（停在 1.1.0），本次已补齐；两者不影响运行，但会造成 PWA 元数据与依赖锁文件的版本不一致。
 - `manifest.webmanifest` 的 `description` 含作品数（当前 9061），数据规模大幅变化时应同步修改。
@@ -4186,3 +4187,20 @@ README 的 CI 说明还写着「运行 `check-data` 与 `verify`」，实际 CI 
 ### 109.3 验收
 
 `check-version` 44/44、`check-data` 0 问题、`verify` **276/276**；版本 **2.51.23**。只改构建脚本，SW 保持 `yuc-gl-shell-v79`。
+
+## 110. 数据文件解析 7 份合 1（v2.51.24，2026-11-29）
+
+### 110.1 重复点
+
+读取 `window.GL_XXX = {...};` 的正则解析在 6 个脚本里逐字节相同（`check-version` 的 `windowVar`、`apply-ymgal-aliases` / `match-ymgal-aliases` / `match-ymgal-index` / `prune-vndb-extra-dups` / `match-vndb-offline` 的 `parseWindow`），另有 `fetch-vndb-relations` 的「失败返回 null」变体。
+
+- 新增 `scripts/window-data.mjs`：`parseWindow(raw, name)`（找不到即抛错）与 `readWindowVar(file, name)`（读文件、失败返回 null）。
+- 7 个脚本改为引用；`build-series.mjs` 保留自己的非贪婪版本（错误信息要带文件路径，且语义略不同），不强行合并。
+
+### 110.2 冒烟
+
+全部脚本 `node --check` 通过；实跑结果与改动前一致：`check-version` 44/44、`check-data` 0、离线匹配 517 条未匹配 / 0 命中、月幕索引 31693 / 33730 键、扩展重复 0 条、月幕别名预演 0 条。
+
+### 110.3 验收
+
+`check-version` 44/44、`check-data` 0 问题、`verify` **276/276**；版本 **2.51.24**。只改构建脚本，SW 保持 `yuc-gl-shell-v79`。

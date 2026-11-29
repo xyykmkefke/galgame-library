@@ -7,17 +7,12 @@
 
 import { readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
+import { parseWindow } from './window-data.mjs';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
 const VNDB = path.join(ROOT, 'data', 'vndb.js');
 const EXTRA = path.join(ROOT, 'data', 'vndb-extra.js');
 const APPLY = process.argv.includes('--apply');
-
-function parseWindow(raw, name) {
-  const m = raw.match(new RegExp('window\\.' + name + '\\s*=\\s*([\\[{][\\s\\S]*[\\]}]);'));
-  if (!m) throw new Error('未找到 ' + name);
-  return JSON.parse(m[1]);
-}
 
 const vndb = parseWindow(await readFile(VNDB, 'utf8'), 'GL_VNDB');
 const extra = parseWindow(await readFile(EXTRA, 'utf8'), 'GL_VNDB_EXTRA');

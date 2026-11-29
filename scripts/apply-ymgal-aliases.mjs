@@ -9,6 +9,7 @@
 import { readFile, writeFile } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import path from 'node:path';
+import { parseWindow } from './window-data.mjs';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
 const YMGAL = path.join(ROOT, 'data', 'ymgal.js');
@@ -16,12 +17,6 @@ const MAIN = path.join(ROOT, 'data', 'galgames.js');
 const CACHE = path.join(ROOT, 'data', 'build', 'ymgal-alias.json');
 const MAP_CACHE = path.join(ROOT, 'data', 'build', 'ymgal-map.json');
 const APPLY = process.argv.includes('--apply');
-
-function parseWindow(raw, name) {
-  const m = raw.match(new RegExp('window\\.' + name + '\\s*=\\s*([\\[{][\\s\\S]*[\\]}]);'));
-  if (!m) throw new Error('未找到 ' + name);
-  return JSON.parse(m[1]);
-}
 
 const raw = await readFile(YMGAL, 'utf8');
 const ymgal = JSON.parse(raw.match(/window\.GL_YMGAL\s*=\s*(\{[\s\S]*\});/)[1]);
