@@ -1,7 +1,7 @@
 # Galgame 库 · 落实与交接
 
 - 文档日期：2026-11-26
-- 当前状态：**v2.51.25**（主库 1968 条，其中 205 条非 gal 默认隐藏；`npm run verify` **275/275**，`check-data` **0 问题**）
+- 当前状态：**v2.51.26**（主库 1968 条，其中 205 条非 gal 默认隐藏；`npm run verify` **275/275**，`check-data` **0 问题**）
 - 模板项目：`../番剧`（Bangumi Anime Library v1.6.8）
 - 模板线上：<https://xyykmkefke.github.io/bangumi-anime-library/>
 - 目标版本：v1.0.0（已达成，v1.1.0 增补数据源与交互改进）
@@ -56,8 +56,9 @@
 | v2.51.23 | 标题归一 8 份合 1；离线匹配跳过人工 reject | 见第 109 章 |
 | v2.51.24 | 数据文件解析 7 份合 1（window-data.mjs） | 见第 110 章 |
 | v2.51.25 | 扩展库/新作补 VNDB 时长 273 条，时长筛选覆盖更全 | 见第 111 章 |
+| v2.51.26 | 时长覆盖纳入门禁与 check-data 输出（46 项） | 见第 112 章 |
 
-**当前验收基线：`check-version` 44/44、`check-data` 0 问题、`verify` 276/276。** 改动前先跑这三项确认基线。
+**当前验收基线：`check-version` 46/46、`check-data` 0 问题、`verify` 276/276。** 改动前先跑这三项确认基线。
 
 **已知遗留（第 69.9 节详述）：**
 - 含汉字的 2 个社名（`沥` / `岚娜36号`）仍无拉丁别名（v2.51.21 复核：别名组扩充后其余已覆盖；这两个是单字与带编号的中文社名，读音不唯一，按宁缺勿错不做）
@@ -1058,13 +1059,13 @@ VNDB 匹配规则：把中文名、原名及其副标题前段做归一（NFKC�
 
 | 文件 | 位置 | 当前值 |
 |---|---|---|
-| `package.json` | `version` | 2.51.25 |
-| `package-lock.json` | 顶层 `version` 与 `packages[""].version` **两处** | 2.51.25 |
-| `index.html` | `<meta name="version">` 与页脚 `vN` | 2.51.25 |
-| `README.md` | 「状态：**vN**」 | v2.51.25 |
-| `manifest.webmanifest` | `version` | 2.51.25 |
+| `package.json` | `version` | 2.51.26 |
+| `package-lock.json` | 顶层 `version` 与 `packages[""].version` **两处** | 2.51.26 |
+| `index.html` | `<meta name="version">` 与页脚 `vN` | 2.51.26 |
+| `README.md` | 「状态：**vN**」 | v2.51.26 |
+| `manifest.webmanifest` | `version` | 2.51.26 |
 | `sw.js` | `CACHE = 'yuc-gl-shell-vN'` | v80 |
-| `HANDOVER.md` | 文档头「当前状态」与末节「当前状态」 | v2.51.25 |
+| `HANDOVER.md` | 文档头「当前状态」与末节「当前状态」 | v2.51.26 |
 
 - v2.23.1 之前曾漏更新 `manifest.webmanifest`（停在 2.0.0）与 `package-lock.json`（停在 1.1.0），本次已补齐；两者不影响运行，但会造成 PWA 元数据与依赖锁文件的版本不一致。
 - `manifest.webmanifest` 的 `description` 含作品数（当前 9061），数据规模大幅变化时应同步修改。
@@ -4221,3 +4222,14 @@ README 的 CI 说明还写着「运行 `check-data` 与 `verify`」，实际 CI 
 ### 111.3 验收
 
 `check-version` 44/44、`check-data` 0 问题、`verify` **276/276**；版本 **2.51.25**，SW `yuc-gl-shell-v80`（两份数据文件变化）。
+
+## 112. 时长覆盖纳入门禁（v2.51.26，2026-11-29）
+
+### 112.1 新增
+
+- `check-version`（44 → **46 项**）：README 时长说明里的「扩展库 N 条、新作 M 条已带时长」两个数字，按数据文件现算比对。
+- `check-data` 输出新增两行：`扩展时长：3941/5737（68.7%）`、`新作时长：269/1336（20.1%）`，每次跑数据校验都能看到覆盖变化，便于下次批量补时长后核对。
+
+### 112.2 验收
+
+`check-version` **46/46**、`check-data` 0 问题、`verify` **276/276**；版本 **2.51.26**。只改校验脚本，SW 保持 `yuc-gl-shell-v80`。

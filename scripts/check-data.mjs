@@ -463,6 +463,8 @@ try {
   console.log(`扩展覆盖：日期 ${(ratio(cover.date) * 100).toFixed(1)}% · 评分 ${(ratio(cover.score) * 100).toFixed(1)}% · ` +
     `封面 ${(ratio(cover.img) * 100).toFixed(1)}% · 平台 ${(ratio(cover.pl) * 100).toFixed(1)}% · ` +
     `开发商 ${(ratio(cover.dev) * 100).toFixed(1)}% · 题材 ${(ratio(cover.tg) * 100).toFixed(1)}%`);
+  const extraWithLen = list.filter((x) => Number(x.l) > 0).length;
+  console.log(`扩展时长：${extraWithLen}/${list.length}（${(ratio(extraWithLen) * 100).toFixed(1)}%）`);
   if (list.length < 500) {
     console.log(`FAIL VNDB 日系扩展过少：${list.length} < 500`);
     total += 1;
@@ -722,6 +724,8 @@ try {
     `平台 ${(ratio(cover.pl) * 100).toFixed(1)}% · 开发商 ${(ratio(cover.dev) * 100).toFixed(1)}% · ` +
     `题材 ${(ratio(tgCover) * 100).toFixed(1)}%（新作票数少，标签权重普遍不足，覆盖率天然偏低）`);
   console.log(`新作别名：${withAl} 条有 al（${(ratio(withAl) * 100).toFixed(1)}%）`);
+  const recentWithLen = list.filter((x) => Number(x.l) > 0).length;
+  console.log(`新作时长：${recentWithLen}/${list.length}（${(ratio(recentWithLen) * 100).toFixed(1)}%）`);
   if (list.length < 200) {
     console.log(`FAIL 新作索引过少：${list.length} < 200`);
     total += 1;

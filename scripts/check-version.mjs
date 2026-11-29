@@ -228,6 +228,14 @@ const aliasFacts = aliasLine.match(/(\d+) 条作品带 Bangumi 别名（共 (\d+
 check('README 主库别名作品数', !!aliasFacts && Number(aliasFacts[1]) === mainWithAl, aliasFacts ? fmt(Number(aliasFacts[1]), mainWithAl) : '未找到说明行');
 check('README 主库别名总数', !!aliasFacts && Number(aliasFacts[2]) === mainAliasTotal, aliasFacts ? fmt(Number(aliasFacts[2]), mainAliasTotal) : '未找到说明行');
 
+// ---------- 时长覆盖（README 时长筛选说明里的两个数字） ----------
+const extraWithLen = extra.filter((x) => x.l > 0).length;
+const recentWithLen = recent.filter((x) => x.l > 0).length;
+const lenLine = readme.split('\n').find((l) => l.includes('已带时长')) || '';
+const lenFacts = lenLine.match(/扩展库 (\d+) 条、新作 (\d+) 条已带时长/);
+check('README 扩展库时长数', !!lenFacts && Number(lenFacts[1]) === extraWithLen, lenFacts ? fmt(Number(lenFacts[1]), extraWithLen) : '未找到说明行');
+check('README 新作时长数', !!lenFacts && Number(lenFacts[2]) === recentWithLen, lenFacts ? fmt(Number(lenFacts[2]), recentWithLen) : '未找到说明行');
+
 // ---------- 输出 ----------
 console.log(`版本 ${V} · 作品 ${total}（主库 ${main.length} + 关联 ${bgm.length} + 扩展 ${extra.length} + 新作 ${recent.length}，隐藏 ${hidden}）· 系列 ${series.series}/${series.items}`);
 pass.forEach((p) => console.log('PASS  ' + p));
