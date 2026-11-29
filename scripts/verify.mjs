@@ -1139,6 +1139,12 @@ async function main() {
       return [ids.length, ids.every((id)=>{ const m=map[id]; return m>0 && m<=600; }),
         /ln=short/.test(location.hash), document.getElementById('filterChips').textContent]; })()`);
     check('时长筛选只保留短篇', shortInfo[0] > 0 && shortInfo[1] === true, shortInfo[0] + ' 张');
+    // 短篇结果不能只剩主库：扩展库 1891 条、新作 239 条有短篇时长，
+    // 若页面只读主库映射的时长，这条会失败（v2.51.25 之前正是如此）。
+    const shortSources = await cdp.evaluate(
+      "(() => { const ids=[...document.querySelectorAll('.card')].map((c)=>Number(c.dataset.id));" +
+      " return [ids.length, ids.filter((id)=>id>=1000000).length]; })()");
+    check('短篇筛选覆盖扩展库/新作', shortSources[1] > 0, shortSources[0] + ' 张中 ' + shortSources[1] + ' 张来自扩展/新作');
     check('时长筛选写入 hash 与筛选标签', shortInfo[2] === true && String(shortInfo[3]).includes('时长'), String(shortInfo[3]).slice(0, 24));
 
     await cdp.evaluate("document.querySelector('[data-chip=length]').click()");
