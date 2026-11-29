@@ -27,13 +27,12 @@ const AL_LANGS = new Set(['ja', 'zh-Hans', 'zh-Hant', 'zh']);
 
 import { readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
+import { norm } from './text-key.mjs';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
 const APPLY = process.argv.includes('--apply');
 
-// 与页面搜索同口径：NFKC + 去掉标点与空白后比较；只按「小写+去空格」会把
-// 「G弦上的魔王」与「G弦上的魔王（全角括号）」、或别名与 cn 完全相同的写法当成新写法写进 al。
-const norm = (s) => String(s || '').normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
+// 归一函数统一在 scripts/text-key.mjs：NFKC + 去标点空白，与页面搜索、check-data 同一口径
 
 // 索引：VNDB id -> { a: alttitle, ti: [{ l, t, la }] }
 const rawIdx = JSON.parse(await readFile(path.join(ROOT, 'data', 'build', 'vndb-titles.json'), 'utf8'));

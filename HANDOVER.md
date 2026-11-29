@@ -1,7 +1,7 @@
 # Galgame 库 · 落实与交接
 
 - 文档日期：2026-11-26
-- 当前状态：**v2.51.21**（主库 1968 条，其中 205 条非 gal 默认隐藏；`npm run verify` **275/275**，`check-data` **0 问题**）
+- 当前状态：**v2.51.22**（主库 1968 条，其中 205 条非 gal 默认隐藏；`npm run verify` **275/275**，`check-data` **0 问题**）
 - 模板项目：`../番剧`（Bangumi Anime Library v1.6.8）
 - 模板线上：<https://xyykmkefke.github.io/bangumi-anime-library/>
 - 目标版本：v1.0.0（已达成，v1.1.0 增补数据源与交互改进）
@@ -52,6 +52,7 @@
 | v2.51.19 | 补别名脚本去重修复，清掉扩展/新作 1057 条冗余别名；体积 -31KB | 见第 105 章 |
 | v2.51.20 | 月幕别名同样纳入卫生守卫，清 1 条标点等价别名 | 见第 106 章 |
 | v2.51.21 | 系列别名表纳入守卫；「48 个汉字社名」遗留复核为 2 个 | 见第 107 章 |
+| v2.51.22 | 归一函数抽到 text-key.mjs；补 1 条中文名 | 见第 108 章 |
 
 **当前验收基线：`check-version` 44/44、`check-data` 0 问题、`verify` 276/276。** 改动前先跑这三项确认基线。
 
@@ -1054,13 +1055,13 @@ VNDB 匹配规则：把中文名、原名及其副标题前段做归一（NFKC�
 
 | 文件 | 位置 | 当前值 |
 |---|---|---|
-| `package.json` | `version` | 2.51.21 |
-| `package-lock.json` | 顶层 `version` 与 `packages[""].version` **两处** | 2.51.21 |
-| `index.html` | `<meta name="version">` 与页脚 `vN` | 2.51.21 |
-| `README.md` | 「状态：**vN**」 | v2.51.21 |
-| `manifest.webmanifest` | `version` | 2.51.21 |
-| `sw.js` | `CACHE = 'yuc-gl-shell-vN'` | v78 |
-| `HANDOVER.md` | 文档头「当前状态」与末节「当前状态」 | v2.51.21 |
+| `package.json` | `version` | 2.51.22 |
+| `package-lock.json` | 顶层 `version` 与 `packages[""].version` **两处** | 2.51.22 |
+| `index.html` | `<meta name="version">` 与页脚 `vN` | 2.51.22 |
+| `README.md` | 「状态：**vN**」 | v2.51.22 |
+| `manifest.webmanifest` | `version` | 2.51.22 |
+| `sw.js` | `CACHE = 'yuc-gl-shell-vN'` | v79 |
+| `HANDOVER.md` | 文档头「当前状态」与末节「当前状态」 | v2.51.22 |
 
 - v2.23.1 之前曾漏更新 `manifest.webmanifest`（停在 2.0.0）与 `package-lock.json`（停在 1.1.0），本次已补齐；两者不影响运行，但会造成 PWA 元数据与依赖锁文件的版本不一致。
 - `manifest.webmanifest` 的 `description` 含作品数（当前 9061），数据规模大幅变化时应同步修改。
@@ -4149,3 +4150,21 @@ README 的 CI 说明还写着「运行 `check-data` 与 `verify`」，实际 CI 
 ### 107.3 验收
 
 `check-version` 44/44、`check-data` 0 问题、`verify` **276/276**；版本 **2.51.21**。只改校验脚本与文档，SW 保持 `yuc-gl-shell-v78`。
+
+## 108. 归一函数去重 + 一条中文名补齐（v2.51.22，2026-11-29）
+
+### 108.1 归一函数抽成共享模块
+
+别名归一（NFKC + 小写 + 去全部非字母数字）此前在 `check-data` 里就有三份（主库 `norm`、扩展/新作 `aliasNorm`、月幕 `yNorm`），另外 `fill-extra-aliases`、`enrich-main-bangumi` 各一份。v2.51.18–20 三轮修的正是「一份漏改、另一套脏」的分裂。
+
+- 新增 `scripts/text-key.mjs`：导出 `norm(value)`，是整个别名体系唯一口径。
+- `check-data`（3 处）、`fill-extra-aliases`、`enrich-main-bangumi` 改为 import 同一函数；`fetch-ymgal` 输出过滤用的 `normalizeTitle` 保留（它含更宽的字符类，语义不同）。
+- 行为等价验证：`fill-extra-aliases` 预演仍为「扩展库 0 条 / 新作 0 条」，`check-data` 四套别名卫生均 0 异常。
+
+### 108.2 顺手补 1 条中文名
+
+`enrich-main-bangumi` 预演发现 492255（Muv-Luv Alternative Total Eclipse 帝都燃ゆ）还缺中文名，已补 `Muv-Luv Alternative Total Eclipse：帝都燃烧`。
+
+### 108.3 验收
+
+`check-version` 44/44、`check-data` 0 问题、`verify` **276/276**；体积 3514KB；版本 **2.51.22**，SW `yuc-gl-shell-v79`（主库数据变化）。

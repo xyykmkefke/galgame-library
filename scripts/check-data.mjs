@@ -5,6 +5,7 @@
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { GENRES, suppressRelationalGenres } from './genres.mjs';
+import { norm as aliasKey } from './text-key.mjs';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
 const raw = await readFile(path.join(ROOT, 'data', 'galgames.js'), 'utf8');
@@ -145,7 +146,7 @@ floors.forEach(([name, ratio, min]) => {
 // 别名与标题只差标点/全半角时，搜索上完全冗余（页面本就忽略标点匹配），
 // 但会在详情页当「别名」展示、白占体积。清洗口径与 enrich-main-bangumi 的 cleanAliases 一致。
 {
-  const norm = (s) => String(s || '').normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
+  // 别名归一统一走 text-key.mjs（与页面搜索、其他脚本同一口径）
   const bad = [];
   let withAl = 0;
   let aliasTotal = 0;
@@ -153,10 +154,10 @@ floors.forEach(([name, ratio, min]) => {
     if (!Array.isArray(x.al) || !x.al.length) return;
     withAl += 1;
     aliasTotal += x.al.length;
-    const own = new Set([norm(x.n), norm(x.cn)].filter(Boolean));
+    const own = new Set([aliasKey(x.n), aliasKey(x.cn)].filter(Boolean));
     const seen = new Set();
     x.al.forEach((a) => {
-      const k = norm(a);
+      const k = aliasKey(a);
       if (!k) bad.push(`${x.i}:空别名`);
       else if (own.has(k)) bad.push(`${x.i}:与标题等价 ${a}`);
       else if (seen.has(k)) bad.push(`${x.i}:重复别名 ${a}`);
@@ -174,7 +175,7 @@ floors.forEach(([name, ratio, min]) => {
 // 与主库同一口径：别名不能与标题（含中文名）等价，也不能在条目内重复。
 // 历史 alias 里有一批「中文名原样写回」的冗余写法，fill-extra-aliases 已能清掉，这里防复发。
 try {
-  const aliasNorm = (s) => String(s || '').normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
+  // 归一走 text-key.mjs，避免与主库 / 月幕各写一份
   for (const [label, file, varName] of [
     ['扩展库', 'vndb-extra.js', 'GL_VNDB_EXTRA'],
     ['新作', 'recent-extra.js', 'GL_RECENT'],
@@ -186,10 +187,10 @@ try {
     const abad = [];
     alist.forEach((x) => {
       if (!Array.isArray(x.al) || !x.al.length) return;
-      const own = new Set([aliasNorm(x.n), aliasNorm(x.cn)].filter(Boolean));
+      const own = new Set([aliasKey(x.n), aliasKey(x.cn)].filter(Boolean));
       const seen = new Set();
       x.al.forEach((a) => {
-        const k = aliasNorm(a);
+        const k = aliasKey(a);
         if (!k) abad.push(`${x.vx}:空别名`);
         else if (own.has(k)) abad.push(`${x.vx}:与标题等价 ${a}`);
         else if (seen.has(k)) abad.push(`${x.vx}:重复别名 ${a}`);
@@ -213,14 +214,14 @@ try {
   const ymMatch = ymRaw.match(/window\.GL_YMGAL\s*=\s*(\{[\s\S]*\});/);
   if (!ymMatch) throw new Error('未找到 window.GL_YMGAL');
   const ymap = JSON.parse(ymMatch[1]).map || {};
-  const yNorm = (s) => String(s || '').normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
+  // 归一走 text-key.mjs，与其他三套别名卫生同口径
   const ybad = [];
   Object.entries(ymap).forEach(([id, v]) => {
     if (!Array.isArray(v.al) || !v.al.length) return;
-    const own = new Set([yNorm(v.n), yNorm(v.cn)].filter(Boolean));
+    const own = new Set([aliasKey(v.n), aliasKey(v.cn)].filter(Boolean));
     const seen = new Set();
     v.al.forEach((a) => {
-      const k = yNorm(a);
+      const k = aliasKey(a);
       if (!k) ybad.push(`${id}:空别名`);
       else if (own.has(k)) ybad.push(`${id}:与标题等价 ${a}`);
       else if (seen.has(k)) ybad.push(`${id}:重复别名 ${a}`);
