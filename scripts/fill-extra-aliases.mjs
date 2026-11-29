@@ -31,7 +31,9 @@ import path from 'node:path';
 const ROOT = path.resolve(import.meta.dirname, '..');
 const APPLY = process.argv.includes('--apply');
 
-const norm = (s) => String(s || '').trim().toLowerCase().replace(/\s+/g, '');
+// 与页面搜索同口径：NFKC + 去掉标点与空白后比较；只按「小写+去空格」会把
+// 「G弦上的魔王」与「G弦上的魔王（全角括号）」、或别名与 cn 完全相同的写法当成新写法写进 al。
+const norm = (s) => String(s || '').normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
 
 // 索引：VNDB id -> { a: alttitle, ti: [{ l, t, la }] }
 const rawIdx = JSON.parse(await readFile(path.join(ROOT, 'data', 'build', 'vndb-titles.json'), 'utf8'));
@@ -76,7 +78,8 @@ for (const t of TARGETS) {
     const src = idx.get(t.vndbId(x));
     if (!src) continue;
 
-    const seen = new Set([norm(t.name(x))]);
+    // 自己的标题与中文名都算「已有写法」：否则中文名会作为 al 原样写回，成为与标题等价的冗余别名
+    const seen = new Set([norm(t.name(x)), norm(x.cn)].filter(Boolean));
     const cand = [];
     const push = (v) => {
       const s = String(v || '').trim();
@@ -100,13 +103,18 @@ for (const t of TARGETS) {
       .forEach((z) => push(z.la));
     if (x.cn) push(x.cn);
 
-    if (cand.length === before) {
-      if (x.al && x.al.length) already += 1;
+    // 与现有 al 逐项比较：只看「有没有新增」会漏掉「该删的没删」——
+    // 旧版 norm 不认标点，历史 al 里存着一批与标题等价的写法，必须能被这次运行清掉。
+    const prev = Array.isArray(x.al) ? x.al : [];
+    const same = prev.length === cand.length && prev.every((v, i) => v === cand[i]);
+    if (same) {
+      if (prev.length) already += 1;
       continue;
     }
-    x.al = cand;
+    if (cand.length) x.al = cand;
+    else delete x.al;
     changed += 1;
-    added += cand.length - before;
+    added += Math.max(0, cand.length - before);
   }
 
   console.log(`${t.file}：${list.length} 条，本次补 ${changed} 条 / 新增 ${added} 个写法（已有 al ${already} 条）`);

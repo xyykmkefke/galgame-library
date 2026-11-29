@@ -170,6 +170,43 @@ floors.forEach(([name, ratio, min]) => {
   }
 }
 
+// ---------- 扩展库 / 新作别名卫生 ----------
+// 与主库同一口径：别名不能与标题（含中文名）等价，也不能在条目内重复。
+// 历史 alias 里有一批「中文名原样写回」的冗余写法，fill-extra-aliases 已能清掉，这里防复发。
+try {
+  const aliasNorm = (s) => String(s || '').normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
+  for (const [label, file, varName] of [
+    ['扩展库', 'vndb-extra.js', 'GL_VNDB_EXTRA'],
+    ['新作', 'recent-extra.js', 'GL_RECENT'],
+  ]) {
+    const araw = await readFile(path.join(ROOT, 'data', file), 'utf8');
+    const am = araw.match(new RegExp('window\\.' + varName + '\\s*=\\s*(\\{[\\s\\S]*\\});'));
+    if (!am) throw new Error('未找到 ' + varName);
+    const alist = JSON.parse(am[1]).list || [];
+    const abad = [];
+    alist.forEach((x) => {
+      if (!Array.isArray(x.al) || !x.al.length) return;
+      const own = new Set([aliasNorm(x.n), aliasNorm(x.cn)].filter(Boolean));
+      const seen = new Set();
+      x.al.forEach((a) => {
+        const k = aliasNorm(a);
+        if (!k) abad.push(`${x.vx}:空别名`);
+        else if (own.has(k)) abad.push(`${x.vx}:与标题等价 ${a}`);
+        else if (seen.has(k)) abad.push(`${x.vx}:重复别名 ${a}`);
+        seen.add(k);
+      });
+    });
+    console.log(`${label}别名卫生：异常 ${abad.length} 条`);
+    if (abad.length) {
+      console.log(`FAIL ${label}别名异常：${abad.slice(0, 5).join(', ')}`);
+      total += abad.length;
+    }
+  }
+} catch (err) {
+  console.log(`FAIL 扩展别名卫生不可用：${err.message}`);
+  total += 1;
+}
+
 // ---------- 第二数据源（VNDB） ----------
 const mainVx = new Set();
 try {
