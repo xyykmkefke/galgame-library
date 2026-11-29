@@ -225,6 +225,14 @@ const dFacts = dLine.match(/汇总 (\d+) 个开发商[\s\S]*?默认列出 2 部�
 check('README 开发商总数', !!dFacts && Number(dFacts[1]) === devTotal, dFacts ? fmt(Number(dFacts[1]), devTotal) : '未找到说明行');
 check('README 开发商≥2 部', !!dFacts && Number(dFacts[2]) === devGe2, dFacts ? fmt(Number(dFacts[2]), devGe2) : '未找到说明行');
 
+// ---------- 主库别名规模 ----------
+const mainWithAl = main.filter((x) => Array.isArray(x.al) && x.al.length).length;
+const mainAliasTotal = main.reduce((n, x) => n + (Array.isArray(x.al) ? x.al.length : 0), 0);
+const aliasLine = readme.split('\n').find((l) => l.includes('条作品带 Bangumi 别名')) || '';
+const aliasFacts = aliasLine.match(/(\d+) 条作品带 Bangumi 别名（共 (\d+) 条）/);
+check('README 主库别名作品数', !!aliasFacts && Number(aliasFacts[1]) === mainWithAl, aliasFacts ? fmt(Number(aliasFacts[1]), mainWithAl) : '未找到说明行');
+check('README 主库别名总数', !!aliasFacts && Number(aliasFacts[2]) === mainAliasTotal, aliasFacts ? fmt(Number(aliasFacts[2]), mainAliasTotal) : '未找到说明行');
+
 // ---------- 输出 ----------
 console.log(`版本 ${V} · 作品 ${total}（主库 ${main.length} + 关联 ${bgm.length} + 扩展 ${extra.length} + 新作 ${recent.length}，隐藏 ${hidden}）· 系列 ${series.series}/${series.items}`);
 pass.forEach((p) => console.log('PASS  ' + p));

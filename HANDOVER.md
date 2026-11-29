@@ -1,7 +1,7 @@
 # Galgame 库 · 落实与交接
 
 - 文档日期：2026-11-26
-- 当前状态：**v2.51.17**（主库 1968 条，其中 205 条非 gal 默认隐藏；`npm run verify` **275/275**，`check-data` **0 问题**）
+- 当前状态：**v2.51.18**（主库 1968 条，其中 205 条非 gal 默认隐藏；`npm run verify` **275/275**，`check-data` **0 问题**）
 - 模板项目：`../番剧`（Bangumi Anime Library v1.6.8）
 - 模板线上：<https://xyykmkefke.github.io/bangumi-anime-library/>
 - 目标版本：v1.0.0（已达成，v1.1.0 增补数据源与交互改进）
@@ -48,8 +48,9 @@
 | v2.51.15 | 文档里的 `npm run` 命令纳入门禁（40 项），CI 说明补 check-version | 见第 101 章 |
 | v2.51.16 | 开发商面板计数纳入门禁（42 项），修正总数 2755→2756 | 见第 102 章 |
 | v2.51.17 | 旧别名深链兼容断言（verify 276），遗留项复核 | 见第 103 章 |
+| v2.51.18 | 清洗与标题等价的别名 32 条；别名卫生与规模门禁（44 项） | 见第 104 章 |
 
-**当前验收基线：`check-version` 42/42、`check-data` 0 问题、`verify` 276/276。** 改动前先跑这三项确认基线。
+**当前验收基线：`check-version` 44/44、`check-data` 0 问题、`verify` 276/276。** 改动前先跑这三项确认基线。
 
 **已知遗留（第 69.9 节详述）：**
 - 含汉字的 48 个社名仍无拉丁别名（读音不唯一，需人工整理）
@@ -1050,13 +1051,13 @@ VNDB 匹配规则：把中文名、原名及其副标题前段做归一（NFKC�
 
 | 文件 | 位置 | 当前值 |
 |---|---|---|
-| `package.json` | `version` | 2.51.17 |
-| `package-lock.json` | 顶层 `version` 与 `packages[""].version` **两处** | 2.51.17 |
-| `index.html` | `<meta name="version">` 与页脚 `vN` | 2.51.17 |
-| `README.md` | 「状态：**vN**」 | v2.51.17 |
-| `manifest.webmanifest` | `version` | 2.51.17 |
-| `sw.js` | `CACHE = 'yuc-gl-shell-vN'` | v75 |
-| `HANDOVER.md` | 文档头「当前状态」与末节「当前状态」 | v2.51.17 |
+| `package.json` | `version` | 2.51.18 |
+| `package-lock.json` | 顶层 `version` 与 `packages[""].version` **两处** | 2.51.18 |
+| `index.html` | `<meta name="version">` 与页脚 `vN` | 2.51.18 |
+| `README.md` | 「状态：**vN**」 | v2.51.18 |
+| `manifest.webmanifest` | `version` | 2.51.18 |
+| `sw.js` | `CACHE = 'yuc-gl-shell-vN'` | v76 |
+| `HANDOVER.md` | 文档头「当前状态」与末节「当前状态」 | v2.51.18 |
 
 - v2.23.1 之前曾漏更新 `manifest.webmanifest`（停在 2.0.0）与 `package-lock.json`（停在 1.1.0），本次已补齐；两者不影响运行，但会造成 PWA 元数据与依赖锁文件的版本不一致。
 - `manifest.webmanifest` 的 `description` 含作品数（当前 9061），数据规模大幅变化时应同步修改。
@@ -4070,3 +4071,22 @@ README 的 CI 说明还写着「运行 `check-data` 与 `verify`」，实际 CI 
 ### 103.3 验收
 
 `check-version` 42/42、`check-data` 0 问题、`verify` **276/276**；版本 **2.51.17**。只改验收脚本与文档，SW 保持 `yuc-gl-shell-v75`。
+
+## 104. 与标题等价的别名清洗（v2.51.18，2026-11-29）
+
+### 104.1 问题
+
+主库 `al` 里有一批「别名与标题只差标点 / 全半角」的条目：`Link！Like！ラブライブ！` 对 `Link!Like!ラブライブ！`、`拣·爱` 对 `拣爱`、`刻痕 -零-` 对 `刻痕零`。页面搜索本就忽略标点，这些写法在搜索上完全冗余，却会在详情页当别名展示、白占体积。
+
+根因：`enrich-main-bangumi.mjs` 的 `cleanAliases()` 只按「小写 + 去空白」去重，没有按标点归一。
+
+### 104.2 修法
+
+- `cleanAliases()` 改成 NFKC + 去掉全部非字母数字（与页面搜索同口径），重新抓取时不会再写入等价别名。
+- 存量清洗：主库与 `enrich-main.json` 快照同步删除 **24 条作品 / 32 条写法**；快照一致性守卫保证两边同步。主库别名 885/1507 → **878/1475**，README 同步。
+- `check-data` 新增「主库别名卫生」：空别名、与标题等价、条目内重复，任一命中即 FAIL（当前 878 条作品 / 1475 条写法，异常 0）。
+- `check-version` 新增两项门禁（别名作品数 / 写法总数），42 → **44 项**。
+
+### 104.3 验收
+
+`check-version` **44/44**、`check-data` 0 问题、`verify` **276/276**；体积 3546 → **3545KB**；版本 **2.51.18**，SW `yuc-gl-shell-v76`（数据文件变化）。

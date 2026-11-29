@@ -141,6 +141,35 @@ floors.forEach(([name, ratio, min]) => {
   }
 });
 
+// ---------- 主库别名卫生 ----------
+// 别名与标题只差标点/全半角时，搜索上完全冗余（页面本就忽略标点匹配），
+// 但会在详情页当「别名」展示、白占体积。清洗口径与 enrich-main-bangumi 的 cleanAliases 一致。
+{
+  const norm = (s) => String(s || '').normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
+  const bad = [];
+  let withAl = 0;
+  let aliasTotal = 0;
+  data.forEach((x) => {
+    if (!Array.isArray(x.al) || !x.al.length) return;
+    withAl += 1;
+    aliasTotal += x.al.length;
+    const own = new Set([norm(x.n), norm(x.cn)].filter(Boolean));
+    const seen = new Set();
+    x.al.forEach((a) => {
+      const k = norm(a);
+      if (!k) bad.push(`${x.i}:空别名`);
+      else if (own.has(k)) bad.push(`${x.i}:与标题等价 ${a}`);
+      else if (seen.has(k)) bad.push(`${x.i}:重复别名 ${a}`);
+      seen.add(k);
+    });
+  });
+  console.log(`主库别名：${withAl} 条作品带别名（共 ${aliasTotal} 条），异常 ${bad.length} 条`);
+  if (bad.length) {
+    console.log(`FAIL 主库别名异常：${bad.slice(0, 5).join(', ')}`);
+    total += bad.length;
+  }
+}
+
 // ---------- 第二数据源（VNDB） ----------
 const mainVx = new Set();
 try {

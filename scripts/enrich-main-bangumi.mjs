@@ -52,12 +52,15 @@ function namesOf(value) {
 
 // 别名最多保留 5 个，去掉与中文名 / 原名重复或过长的项
 function cleanAliases(list, x) {
-  const own = new Set([x.cn, x.n, x.py].map((v) => String(v || '').toLowerCase().replace(/\s+/g, '')).filter(Boolean));
+  // 与页面搜索同一口径：NFKC + 去掉全部标点与空白后再比较，
+  // 否则「Link！Like！」与「Link!Like!」会被当成两条不同写法写进 al。
+  const normAlias = (v) => String(v || '').normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
+  const own = new Set([x.cn, x.n, x.py].map(normAlias).filter(Boolean));
   const out = [];
   (list || []).forEach((raw) => {
     const name = String(raw || '').trim();
     if (!name || name.length > 40) return;
-    const key = name.toLowerCase().replace(/\s+/g, '');
+    const key = normAlias(name);
     if (!key || own.has(key)) return;
     own.add(key);
     out.push(name);
