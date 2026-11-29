@@ -289,6 +289,17 @@ async function main() {
     if (!v || !v.g || !idSet.has(id)) return;
     const item = Object.assign({}, v);
     delete item.nad;
+    // 写出前再过滤一遍：别名不能与本条标题 / 中文名只差标点，也不能条目内重复
+    if (Array.isArray(item.al)) {
+      const own = new Set([normalizeTitle(item.n), normalizeTitle(item.cn)].filter(Boolean));
+      const seenAl = new Set();
+      item.al = item.al.filter((a) => {
+        const k = normalizeTitle(a);
+        if (!k || own.has(k) || seenAl.has(k)) return false;
+        seenAl.add(k);
+        return true;
+      });
+    }
     if (!Array.isArray(item.al) || !item.al.length) delete item.al;
     map[id] = item;
   });

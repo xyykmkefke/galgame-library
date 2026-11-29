@@ -207,6 +207,36 @@ try {
   total += 1;
 }
 
+// ---------- 月幕别名卫生 ----------
+try {
+  const ymRaw = await readFile(path.join(ROOT, 'data', 'ymgal.js'), 'utf8');
+  const ymMatch = ymRaw.match(/window\.GL_YMGAL\s*=\s*(\{[\s\S]*\});/);
+  if (!ymMatch) throw new Error('未找到 window.GL_YMGAL');
+  const ymap = JSON.parse(ymMatch[1]).map || {};
+  const yNorm = (s) => String(s || '').normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
+  const ybad = [];
+  Object.entries(ymap).forEach(([id, v]) => {
+    if (!Array.isArray(v.al) || !v.al.length) return;
+    const own = new Set([yNorm(v.n), yNorm(v.cn)].filter(Boolean));
+    const seen = new Set();
+    v.al.forEach((a) => {
+      const k = yNorm(a);
+      if (!k) ybad.push(`${id}:空别名`);
+      else if (own.has(k)) ybad.push(`${id}:与标题等价 ${a}`);
+      else if (seen.has(k)) ybad.push(`${id}:重复别名 ${a}`);
+      seen.add(k);
+    });
+  });
+  console.log(`月幕别名卫生：异常 ${ybad.length} 条`);
+  if (ybad.length) {
+    console.log(`FAIL 月幕别名异常：${ybad.slice(0, 5).join(', ')}`);
+    total += ybad.length;
+  }
+} catch (err) {
+  console.log(`FAIL 月幕别名卫生不可用：${err.message}`);
+  total += 1;
+}
+
 // ---------- 第二数据源（VNDB） ----------
 const mainVx = new Set();
 try {

@@ -1,7 +1,7 @@
 # Galgame 库 · 落实与交接
 
 - 文档日期：2026-11-26
-- 当前状态：**v2.51.19**（主库 1968 条，其中 205 条非 gal 默认隐藏；`npm run verify` **275/275**，`check-data` **0 问题**）
+- 当前状态：**v2.51.20**（主库 1968 条，其中 205 条非 gal 默认隐藏；`npm run verify` **275/275**，`check-data` **0 问题**）
 - 模板项目：`../番剧`（Bangumi Anime Library v1.6.8）
 - 模板线上：<https://xyykmkefke.github.io/bangumi-anime-library/>
 - 目标版本：v1.0.0（已达成，v1.1.0 增补数据源与交互改进）
@@ -50,6 +50,7 @@
 | v2.51.17 | 旧别名深链兼容断言（verify 276），遗留项复核 | 见第 103 章 |
 | v2.51.18 | 清洗与标题等价的别名 32 条；别名卫生与规模门禁（44 项） | 见第 104 章 |
 | v2.51.19 | 补别名脚本去重修复，清掉扩展/新作 1057 条冗余别名；体积 -31KB | 见第 105 章 |
+| v2.51.20 | 月幕别名同样纳入卫生守卫，清 1 条标点等价别名 | 见第 106 章 |
 
 **当前验收基线：`check-version` 44/44、`check-data` 0 问题、`verify` 276/276。** 改动前先跑这三项确认基线。
 
@@ -1052,13 +1053,13 @@ VNDB 匹配规则：把中文名、原名及其副标题前段做归一（NFKC�
 
 | 文件 | 位置 | 当前值 |
 |---|---|---|
-| `package.json` | `version` | 2.51.19 |
-| `package-lock.json` | 顶层 `version` 与 `packages[""].version` **两处** | 2.51.19 |
-| `index.html` | `<meta name="version">` 与页脚 `vN` | 2.51.19 |
-| `README.md` | 「状态：**vN**」 | v2.51.19 |
-| `manifest.webmanifest` | `version` | 2.51.19 |
-| `sw.js` | `CACHE = 'yuc-gl-shell-vN'` | v77 |
-| `HANDOVER.md` | 文档头「当前状态」与末节「当前状态」 | v2.51.19 |
+| `package.json` | `version` | 2.51.20 |
+| `package-lock.json` | 顶层 `version` 与 `packages[""].version` **两处** | 2.51.20 |
+| `index.html` | `<meta name="version">` 与页脚 `vN` | 2.51.20 |
+| `README.md` | 「状态：**vN**」 | v2.51.20 |
+| `manifest.webmanifest` | `version` | 2.51.20 |
+| `sw.js` | `CACHE = 'yuc-gl-shell-vN'` | v78 |
+| `HANDOVER.md` | 文档头「当前状态」与末节「当前状态」 | v2.51.20 |
 
 - v2.23.1 之前曾漏更新 `manifest.webmanifest`（停在 2.0.0）与 `package-lock.json`（停在 1.1.0），本次已补齐；两者不影响运行，但会造成 PWA 元数据与依赖锁文件的版本不一致。
 - `manifest.webmanifest` 的 `description` 含作品数（当前 9061），数据规模大幅变化时应同步修改。
@@ -4115,3 +4116,19 @@ README 的 CI 说明还写着「运行 `check-data` 与 `verify`」，实际 CI 
 ### 105.3 验收
 
 `check-version` **44/44**、`check-data` 0 问题、`verify` **276/276**；版本 **2.51.19**，SW `yuc-gl-shell-v77`（数据文件变化）。
+
+## 106. 月幕别名卫生（v2.51.20，2026-11-29）
+
+### 106.1 发现
+
+三套别名（主库 / 扩展库 / 新作）上轮已清洗并加了守卫，剩下月幕 `ymgal.js` 没查。审计出 1 条：`樱之杜†净梦者2` 与本条中文名 `樱之杜净梦者2` 只差 `†`，属于标点等价的冗余别名。
+
+### 106.2 修法
+
+- 数据与构建缓存（`data/build/ymgal-map.json`）同步删除该别名。
+- `fetch-ymgal.mjs` 写出前统一过滤：别名不能与标题 / 中文名只差标点，也不能条目内重复（此前只在抓详情时过滤，缓存回写会绕过）。
+- `check-data` 新增「月幕别名卫生」，与主库 / 扩展 / 新作三条口径一致。
+
+### 106.3 验收
+
+三套别名卫生均 0 异常；`check-version` 44/44、`check-data` 0 问题、`verify` **276/276**；体积 3514KB；版本 **2.51.20**，SW `yuc-gl-shell-v78`（月幕数据变化）。
