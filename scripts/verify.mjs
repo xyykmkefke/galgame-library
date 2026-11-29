@@ -1247,6 +1247,23 @@ async function main() {
       check('开发商深链冷启动不丢失筛选', false, '未找到仅在扩展库出现的开发商');
     }
 
+    // 旧深链可能带着别名写法（v2.24.1 开发商归一之前的 URL）。applyStateMap 里那行
+    // `DEV_ALIAS_MAP[map.dv] || map.dv` 就是为它们保留的兼容层，这里把它钉住：
+    // 别名写法进入后必须落到规范名上，而不是被判「不存在」而清空。
+    const devAliasPair = await cdp.evaluate(
+      "(() => { const M=(window.GL_DEV_ALIAS&&window.GL_DEV_ALIAS.map)||{};" +
+      " const have=new Set(); (window.GL_DATA||[]).forEach((x)=>(x.dev||[]).forEach((d)=>have.add(d)));" +
+      " for (const a of Object.keys(M)) { const c=M[a]; if (a!==c && have.has(c)) return [a,c]; }" +
+      " return null; })()");
+    if (devAliasPair) {
+      const aliasCold = await coldDeep(`tab=all&y=all&f=all&dv=${encodeURIComponent(devAliasPair[0])}`);
+      check('开发商深链支持旧别名写法',
+        aliasCold.chips.includes(devAliasPair[1]) && aliasCold.n > 0,
+        `${devAliasPair[0]} → ${devAliasPair[1]}（${aliasCold.n} 张）`);
+    } else {
+      check('开发商深链支持旧别名写法', false, '未找到别名与规范名并存的样本');
+    }
+
     const deepSeries = await cdp.evaluate(
       "(() => { const n=(window.GL_SERIES||{}).n||[]; const m=(window.GL_SERIES||{}).m||{};" +
       " const d=window.GL_DATA||[]; const cut=1968;" +
