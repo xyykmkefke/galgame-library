@@ -16,6 +16,7 @@ import { readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { mapVndbGenres } from './vndb-genre-map.mjs';
 import { titleKey } from './text-key.mjs';
+import { sleep, chunk } from './util.mjs';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
 const OUT_FILE = path.join(ROOT, 'data', 'vndb-extra.js');
@@ -45,7 +46,6 @@ const RELATION_TYPES = new Set(['seq', 'preq', 'set', 'alt', 'side', 'par', 'ser
 // 对中文用户是纯噪声。两条产出路径（重建 / 离线补齐）用同一份白名单才不会互相打架。
 const AL_LANGS = new Set(['ja', 'zh-Hans', 'zh-Hant', 'zh']);
 
-const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 // 非 gal 黑名单（按 VNDB id）；缺失时返回空集，不阻塞抓取
 async function loadBlockSet() {
@@ -328,12 +328,6 @@ async function queryByProducers(ids, page) {
   throw new Error('请求失败');
 }
 
-
-function chunk(list, size) {
-  const out = [];
-  for (let i = 0; i < list.length; i += size) out.push(list.slice(i, i + size));
-  return out;
-}
 
 // 用 OR 组合批量查 id，避免逐条请求消耗限流额度
 async function queryIds(ids, fields) {

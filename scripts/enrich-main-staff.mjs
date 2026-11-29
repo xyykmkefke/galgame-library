@@ -9,6 +9,7 @@
 
 import { readFile, writeFile, mkdir } from 'node:fs/promises';
 import path from 'node:path';
+import { sleep } from './util.mjs';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
 const MAIN = path.join(ROOT, 'data', 'galgames.js');
@@ -22,7 +23,6 @@ const BATCH = 10;
 const DELAY = 1600;
 const ROLE_FIELD = { scenario: 'sc', art: 'ar', music: 'mu' };
 
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 async function queryStaff(ids) {
   for (let attempt = 1; attempt <= 3; attempt += 1) {

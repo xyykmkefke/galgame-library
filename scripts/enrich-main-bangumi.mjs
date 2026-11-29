@@ -13,6 +13,7 @@
 import { readFile, writeFile, mkdir } from 'node:fs/promises';
 import path from 'node:path';
 import { norm } from './text-key.mjs';
+import { sleep } from './util.mjs';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
 const MAIN = path.join(ROOT, 'data', 'galgames.js');
@@ -28,7 +29,6 @@ const FIELD_ARG = (process.argv.find((a) => a.startsWith('--fields=')) || '').sl
 const FIELDS = new Set((FIELD_ARG || 'dev,sc,ar,mu,cn').split(',').map((s) => s.trim()).filter(Boolean));
 const ALLOWED = new Set(['dev', 'sc', 'ar', 'mu', 'cn']);
 
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 function cleanDev(raw) {
   return String(raw || '').trim()

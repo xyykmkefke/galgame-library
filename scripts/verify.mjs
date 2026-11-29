@@ -10,6 +10,7 @@ import { spawn, spawnSync } from 'node:child_process';
 import path from 'node:path';
 import os from 'node:os';
 import vm from 'node:vm';
+import { sleep } from './util.mjs';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
 const BASE_PORT = 8792;
@@ -46,7 +47,6 @@ const MIME = {
   '.ico': 'image/x-icon',
 };
 
-const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 // 在页面里求值时复用的「制作人员字段解码」片段。
 // sc/ar/mu 有两种存法：主库是「、」分隔字符串，扩展库（v2.40.0 起）是词典 id 数组。

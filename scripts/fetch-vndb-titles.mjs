@@ -9,6 +9,7 @@
 import { readFile, writeFile } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import path from 'node:path';
+import { sleep } from './util.mjs';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
 const OUT = path.join(ROOT, 'data', 'build', 'vndb-titles.json');
@@ -20,7 +21,6 @@ const DELAY_MS = 1600;
 const PAGE = 100;
 const FIELDS = 'id,title,alttitle,titles.title,titles.latin,titles.lang,aliases,released,rating,votecount,developers.name';
 
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 let data = { meta: { generatedAt: '', lastId: 0, count: 0 }, list: [] };
 if (!REFRESH && existsSync(OUT)) {

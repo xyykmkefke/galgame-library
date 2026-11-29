@@ -14,6 +14,7 @@
 import { readFile, writeFile, mkdir, access } from 'node:fs/promises';
 import path from 'node:path';
 import { titleKey } from './text-key.mjs';
+import { sleep } from './util.mjs';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
 const BUILD_DIR = path.join(ROOT, 'data', 'build');
@@ -27,7 +28,6 @@ const PRUNE = process.argv.includes('--prune');
 const LIMIT = Number((process.argv.find((a) => a.startsWith('--limit=')) || '').slice(8)) || 700;
 const DELAY_MS = 800;
 
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 // 标题归一：全角转半角、去空格与标点、小写；保留中日英文字符与数字
 function titleKeys(item) {

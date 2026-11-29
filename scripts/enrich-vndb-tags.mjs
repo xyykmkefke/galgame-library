@@ -4,6 +4,7 @@
 import { readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { mapVndbGenres, genreFromTitle } from './vndb-genre-map.mjs';
+import { sleep } from './util.mjs';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
 const FILE = path.join(ROOT, 'data', 'vndb-extra.js');
@@ -12,7 +13,6 @@ const UA = 'galgame-library/2.0 (https://github.com/xyykmkefke/galgame-library)'
 const BATCH = 50;
 const DELAY_MS = 1600;
 
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 async function queryTags(ids) {
   for (let attempt = 1; attempt <= 3; attempt += 1) {

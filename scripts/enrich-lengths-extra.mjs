@@ -13,6 +13,7 @@ import { readFile, writeFile } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import path from 'node:path';
 import { parseWindow } from './window-data.mjs';
+import { sleep, chunk } from './util.mjs';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
 const EXTRA = path.join(ROOT, 'data', 'vndb-extra.js');
@@ -22,13 +23,6 @@ const UA = 'galgame-library/2.0 (https://github.com/xyykmkefke/galgame-library)'
 const APPLY = process.argv.includes('--apply');
 const BATCH = 50;
 const DELAY_MS = 1600;
-
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-function chunk(list, size) {
-  const out = [];
-  for (let i = 0; i < list.length; i += size) out.push(list.slice(i, i + size));
-  return out;
-}
 
 const extraRaw = await readFile(EXTRA, 'utf8');
 const extra = parseWindow(extraRaw, 'GL_VNDB_EXTRA');

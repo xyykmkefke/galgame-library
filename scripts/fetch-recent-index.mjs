@@ -15,6 +15,7 @@
 import { readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { mapVndbGenres, genreFromTitle } from './vndb-genre-map.mjs';
+import { sleep } from './util.mjs';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
 const OUT_FILE = path.join(ROOT, 'data', 'recent-extra.js');
@@ -30,7 +31,6 @@ const DELAY_MS = 1200;
 // 只取必要字段：精简体积。tags 只用于映射成 tg 数组后丢弃，不落库
 const FIELDS = 'id,title,alttitle,titles.title,titles.lang,image.url,released,rating,votecount,developers.name,platforms,tags.name,tags.rating,tags.spoiler';
 
-const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 const PLATFORM = {
   win: 'PC', lin: 'Linux', mac: 'macOS', ios: 'iOS', and: 'Android', web: 'Web', dos: 'DOS',

@@ -13,6 +13,7 @@ import { existsSync } from 'node:fs';
 import path from 'node:path';
 import { titleKey } from './text-key.mjs';
 import { parseWindow } from './window-data.mjs';
+import { sleep } from './util.mjs';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
 const API = 'https://www.ymgal.games';
@@ -24,7 +25,6 @@ const DELAY_MS = 800;
 const REFRESH = process.argv.includes('--refresh');
 const LIMIT = Number((process.argv.find((a) => a.startsWith('--limit=')) || '').slice(8)) || 0;
 
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 function yearOf(value) {
   const m = String(value || '').match(/^(\d{4})/);

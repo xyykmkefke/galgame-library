@@ -12,6 +12,7 @@ import { readFile, writeFile } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import path from 'node:path';
 import { titleKey } from './text-key.mjs';
+import { sleep } from './util.mjs';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
 const MAIN = path.join(ROOT, 'data', 'galgames.js');
@@ -28,7 +29,6 @@ const DELAY = Number((process.argv.find((a) => a.startsWith('--delay=')) || '').
 const MAX_KEYS = 5;
 const FIELDS = 'id,title,alttitle,titles.title,titles.latin,titles.lang,aliases,rating,votecount,released,developers.name';
 
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 function yearOf(value) {
   const m = String(value || '').match(/^(\d{4})/);

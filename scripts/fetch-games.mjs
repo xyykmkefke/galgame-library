@@ -15,6 +15,7 @@ import path from 'node:path';
 import { initials } from './build-pinyin.mjs';
 import { genreIdsFromNames, rawTagNames, tagVotes, suppressRelationalGenres } from './genres.mjs';
 import { fillGenres, tagNamesOf } from './genre-fill.mjs';
+import { sleep } from './util.mjs';
 
 const BASE = 'https://bgmapi.anibt.net';
 const START_YEAR = 1980;
@@ -38,7 +39,6 @@ const buildDir = path.join(rootDir, 'data', 'build');
 const outFile = path.join(rootDir, 'data', 'galgames.js');
 const OTOME_FILE = path.join(rootDir, 'data', 'blocklist-otome.json');
 
-const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 // 乙女向主库黑名单：已确认的 Bangumi id，抓取时直接跳过
 async function loadOtomeMainIds() {

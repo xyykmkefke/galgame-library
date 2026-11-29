@@ -8,6 +8,7 @@
 
 import { readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
+import { sleep, chunk } from './util.mjs';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
 const VNDB = path.join(ROOT, 'data', 'vndb.js');
@@ -18,13 +19,6 @@ const REFRESH = process.argv.includes('--refresh');
 const BATCH = 50;
 const DELAY_MS = 1600;
 
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-
-function chunk(list, size) {
-  const out = [];
-  for (let i = 0; i < list.length; i += size) out.push(list.slice(i, i + size));
-  return out;
-}
 
 const raw = await readFile(VNDB, 'utf8');
 const vndb = JSON.parse(raw.match(/window\.GL_VNDB\s*=\s*(\{[\s\S]*\});/)[1]);

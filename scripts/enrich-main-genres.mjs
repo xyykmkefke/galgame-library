@@ -10,6 +10,7 @@
 import { readFile, writeFile, mkdir } from 'node:fs/promises';
 import path from 'node:path';
 import { mapVndbGenres } from './vndb-genre-map.mjs';
+import { sleep } from './util.mjs';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
 const MAIN = path.join(ROOT, 'data', 'galgames.js');
@@ -23,7 +24,6 @@ const SKIP = new Set((process.argv.find((a) => a.startsWith('--skip=')) || '').s
 const BATCH = 10;
 const DELAY = 2000;
 
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 const raw = await readFile(MAIN, 'utf8');
 const meta = JSON.parse(raw.match(/window\.GL_META\s*=\s*(\{[\s\S]*?\});/)[1]);

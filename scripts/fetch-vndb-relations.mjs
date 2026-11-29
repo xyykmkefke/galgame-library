@@ -13,6 +13,7 @@
 import { readFile, writeFile, rename } from 'node:fs/promises';
 import path from 'node:path';
 import { readWindowVar } from './window-data.mjs';
+import { sleep, chunk } from './util.mjs';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
 const OUT_FILE = path.join(ROOT, 'data', 'build', 'vndb-relations.json');
@@ -29,13 +30,6 @@ const DELAY_MS = Number((args.find((a) => a.startsWith('--delay=')) || '').slice
 // 与 fetch-vndb-extra.mjs 保持一致：只保留官方作品关系，跳过 char（共用角色）与 fan（同人）
 const RELATION_TYPES = new Set(['seq', 'preq', 'set', 'alt', 'side', 'par', 'ser', 'sub', 'orig']);
 
-const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
-
-function chunk(list, size) {
-  const out = [];
-  for (let i = 0; i < list.length; i += size) out.push(list.slice(i, i + size));
-  return out;
-}
 
 // 收集库内全部 VNDB id：主库匹配映射 + 日系扩展
 async function collectIds() {

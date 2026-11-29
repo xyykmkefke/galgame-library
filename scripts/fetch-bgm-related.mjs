@@ -12,6 +12,7 @@ import path from 'node:path';
 import { initials } from './build-pinyin.mjs';
 import { genreIdsFromNames, rawTagNames } from './genres.mjs';
 import { titleKey } from './text-key.mjs';
+import { sleep } from './util.mjs';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
 const OUT_FILE = path.join(ROOT, 'data', 'bgm-extra.js');
@@ -29,7 +30,6 @@ const SCAN_OUT = path.join(ROOT, 'data', 'build', 'bgm-related-scan.json');
 const CONCURRENCY = Number((process.argv.find((a) => a.startsWith('--concurrency=')) || '').slice(14)) || 4;
 const DELAY_MS = 250;
 
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 // 关联条目里混有同系列 RPG / ACT / 手游，必须按类型与恋爱标签双重过滤
 const GT_ALLOW = /ADV|AVG|アドベンチャー|ノベル|ビジュアルノベル|Visual Novel|视觉小说/i;

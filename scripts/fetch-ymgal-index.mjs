@@ -11,6 +11,7 @@
 import { readFile, writeFile } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import path from 'node:path';
+import { sleep } from './util.mjs';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
 const OUT = path.join(ROOT, 'data', 'build', 'ymgal-index.json');
@@ -22,7 +23,6 @@ const LIMIT = Number((process.argv.find((a) => a.startsWith('--limit=')) || '').
 const PAGE_SIZE = 20;
 const DELAY_MS = 800;
 
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 let token = '';
 let tokenExpireAt = 0;
