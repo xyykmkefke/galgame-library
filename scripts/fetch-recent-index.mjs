@@ -3,6 +3,7 @@
 //   node scripts/fetch-recent-index.mjs            默认 dry-run，只统计不写文件
 //   node scripts/fetch-recent-index.mjs --apply    写 data/recent-extra.js
 //   node scripts/fetch-recent-index.mjs --from=2025-01-01 --apply
+//   --force 跳过「结果比现有少 10% 以上就拒绝写入」的缩水保护（确认是上游真实下架时才用）
 //
 // 背景：vndb-extra.js 按全局 votecount 降序取前 3000 条，新作票数天然低会被老作挤出。
 // 实测收录率 2015 年 61% → 2026 年 27%，本脚本专门补 2025 年后的缺口。
@@ -24,6 +25,7 @@ const UA = 'galgame-library/2.0 (https://github.com/xyykmkefke/galgame-library)'
 
 const FROM = (process.argv.find((a) => a.startsWith('--from=')) || '').slice(7) || '2025-01-01';
 const APPLY = process.argv.includes('--apply');
+const FORCE = process.argv.includes('--force');
 const PAGE_SIZE = 100;
 const MAX_PAGE = 200;
 const DELAY_MS = 1200;
@@ -161,10 +163,21 @@ async function loadBlocklist() {
   for (const file of ['blocklist.json', 'blocklist-otome.json']) {
     try {
       const data = JSON.parse(await readFile(path.join(ROOT, 'data', file), 'utf8'));
-      (data.items || data.vndb || []).forEach((x) => { if (x.vx) set.add(String(x.vx)); });
+      (data.items || data.vndb || []).forEach((x) => { if (x.vx) set.add(x.vx); });
     } catch { /* 缺失跳过 */ }
   }
   return set;
+}
+
+// 现有索引条数：写入前用来判断本次抓取是否异常缩水
+async function loadCurrentCount() {
+  try {
+    const src = await readFile(OUT_FILE, 'utf8');
+    const m = src.match(/window\.GL_RECENT\s*=\s*(\{[\s\S]*\});/);
+    return m ? (JSON.parse(m[1]).list || []).length : 0;
+  } catch {
+    return 0;
+  }
 }
 
 async function main() {
@@ -232,6 +245,21 @@ async function main() {
     console.log('dry-run 结束，未写文件。加 --apply 写入 data/recent-extra.js');
     return;
   }
+
+  // 写入保护：上游分页异常/临时故障会让抓取提前结束，不能把缩水结果直接落库。
+  // 空结果一律拒绝；比现有少 10% 以上需 --force 明确确认。
+  const prevCount = await loadCurrentCount();
+  if (!list.length) {
+    console.log(`拒绝写入：抓取结果为空（现有 ${prevCount} 条），data/recent-extra.js 未改动`);
+    process.exit(1);
+  }
+  const floor = Math.floor(prevCount * 0.9);
+  if (!FORCE && prevCount && list.length < floor) {
+    console.log(`拒绝写入：本次 ${list.length} 条，比现有 ${prevCount} 条少 ${prevCount - list.length} 条（低于 90%）。`);
+    console.log('若确认是上游真实下架，加 --force 重跑；否则先排查抓取是否被截断。');
+    process.exit(1);
+  }
+
   await writeFile(OUT_FILE, body, 'utf8');
   console.log(`已写入 ${OUT_FILE}`);
 }
