@@ -1,7 +1,7 @@
 # Galgame 库 · 落实与交接
 
 - 文档日期：2026-11-26
-- 当前状态：**v2.51.28**（主库 1968 条，其中 205 条非 gal 默认隐藏；`npm run verify` **275/275**，`check-data` **0 问题**）
+- 当前状态：**v2.51.29**（主库 1968 条，其中 205 条非 gal 默认隐藏；`npm run verify` **275/275**，`check-data` **0 问题**）
 - 模板项目：`../番剧`（Bangumi Anime Library v1.6.8）
 - 模板线上：<https://xyykmkefke.github.io/bangumi-anime-library/>
 - 目标版本：v1.0.0（已达成，v1.1.0 增补数据源与交互改进）
@@ -59,6 +59,7 @@
 | v2.51.26 | 时长覆盖纳入门禁与 check-data 输出（46 项） | 见第 112 章 |
 | v2.51.27 | CI 工作流纳入门禁（48 项），清理未用 import | 见第 113 章 |
 | v2.51.28 | 验收新增「短篇筛选覆盖扩展/新作」断言（verify 277） | 见第 114 章 |
+| v2.51.29 | 新作索引例行刷新 +3（1336→1339），补全字段同步 | 见第 116 章 |
 
 **当前验收基线：`check-version` 48/48、`check-data` 0 问题、`verify` 277/277。** 改动前先跑这三项确认基线。
 
@@ -1061,16 +1062,16 @@ VNDB 匹配规则：把中文名、原名及其副标题前段做归一（NFKC�
 
 | 文件 | 位置 | 当前值 |
 |---|---|---|
-| `package.json` | `version` | 2.51.28 |
-| `package-lock.json` | 顶层 `version` 与 `packages[""].version` **两处** | 2.51.28 |
-| `index.html` | `<meta name="version">` 与页脚 `vN` | 2.51.28 |
-| `README.md` | 「状态：**vN**」 | v2.51.28 |
-| `manifest.webmanifest` | `version` | 2.51.28 |
-| `sw.js` | `CACHE = 'yuc-gl-shell-vN'` | v80 |
-| `HANDOVER.md` | 文档头「当前状态」与末节「当前状态」 | v2.51.28 |
+| `package.json` | `version` | 2.51.29 |
+| `package-lock.json` | 顶层 `version` 与 `packages[""].version` **两处** | 2.51.29 |
+| `index.html` | `<meta name="version">` 与页脚 `vN` | 2.51.29 |
+| `README.md` | 「状态：**vN**」 | v2.51.29 |
+| `manifest.webmanifest` | `version` | 2.51.29 |
+| `sw.js` | `CACHE = 'yuc-gl-shell-vN'` | v81 |
+| `HANDOVER.md` | 文档头「当前状态」与末节「当前状态」 | v2.51.29 |
 
 - v2.23.1 之前曾漏更新 `manifest.webmanifest`（停在 2.0.0）与 `package-lock.json`（停在 1.1.0），本次已补齐；两者不影响运行，但会造成 PWA 元数据与依赖锁文件的版本不一致。
-- `manifest.webmanifest` 的 `description` 含作品数（当前 9061），数据规模大幅变化时应同步修改。
+- `manifest.webmanifest` 的 `description` 含作品数（当前 9064），数据规模大幅变化时应同步修改。
 - 有数据文件变化时必须升级 `sw.js` 缓存名（vN+1）；仅改文档或元数据可不升。`verify.mjs` 的缓存断言从 `sw.js` 动态读取，升级后无需改测试。
 
 ### 43.2 发布流程
@@ -4279,3 +4280,15 @@ v2.51.25 给扩展库/新作补了时长，但验收里没有一条断言能证�
 ### 115.3 验收
 
 `check-version` 48/48、`check-data` 0 问题、`verify` **277/277**（版本仍为 2.51.28）。
+
+## 116. 新作索引例行刷新 +3（v2.51.29，2026-11-29）
+
+### 116.1 刷新
+
+- `fetch-recent-index --apply`：原始 2100 条、保留 **1339** 条（原 1336，+3，均为 2026 年新作）。
+- 重建会清空 `al` / `py` / `l`，按既定三步补齐：`fill-extra-aliases --apply`（别名）、`build-pinyin`（拼音，主库顺带更新 1 条——492255 补中文名后 py 变化）、`enrich-lengths-extra --apply`（新作时长 269 条，3 条新作 VNDB 未标时长）。
+- 全库 9061 → **9064**（默认可见 8859）；开发商 2757 / ≥2 部 1091；平台覆盖 8827；体积 3516 → **3517KB**。README、manifest、index 描述与门禁数字全部同步。
+
+### 116.2 验收
+
+`check-version` 48/48、`check-data` 0 问题、`verify` 277/277；版本 **2.51.29**，SW `yuc-gl-shell-v81`（数据文件变化）。
