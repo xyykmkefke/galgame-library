@@ -2,7 +2,8 @@
 // 用法：node scripts/check-version.mjs
 //
 // 覆盖：package / package-lock（两处）/ index.html（meta + 页脚）/ manifest / sw 缓存名 /
-//       README 状态行 / HANDOVER 文档头与 43.1 版本表 / 描述里的作品数与系列数。
+//       README 状态行 / HANDOVER 文档头与 43.1 版本表 / 描述里的作品数与系列数 /
+//       SW 预缓存清单（data/*.js 与 index.html 引用）/ npm script 目标文件。
 
 import { readFile, readdir, access } from 'node:fs/promises';
 import path from 'node:path';
@@ -263,6 +264,19 @@ const htmlData = [...new Set([...html.matchAll(/data\/([a-z0-9-]+\.js)/g)].map((
 const htmlMissing = htmlData.filter((f) => !swData.includes(f));
 check('index.html 引用的数据文件均已预缓存', htmlMissing.length === 0,
   htmlMissing.length ? htmlMissing.join(', ') : htmlData.length + ' 个');
+
+// ---------- npm script 目标文件存在 ----------
+// 文档命令已核对过 package.json，但 package.json 指向的脚本被改名/删除时，
+// 只有真正执行那一刻才会报错。这里逐条核对 node 脚本目标。
+const nodeScripts = Object.entries(pkg.scripts || {})
+  .map(([name, cmd]) => [name, (String(cmd).match(/^node\s+(\S+)/) || [])[1]])
+  .filter(([, file]) => file);
+const missingScripts = [];
+for (const [name, file] of nodeScripts) {
+  try { await access(path.join(ROOT, file)); } catch { missingScripts.push(`${name}→${file}`); }
+}
+check('npm script 目标文件存在', missingScripts.length === 0,
+  missingScripts.length ? missingScripts.join(', ') : nodeScripts.length + ' 个');
 
 // ---------- 输出 ----------
 console.log(`版本 ${V} · 作品 ${total}（主库 ${main.length} + 关联 ${bgm.length} + 扩展 ${extra.length} + 新作 ${recent.length}，隐藏 ${hidden}）· 系列 ${series.series}/${series.items}`);
