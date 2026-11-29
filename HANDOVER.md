@@ -4353,3 +4353,23 @@ v2.51.25 给扩展库/新作补了时长，但验收里没有一条断言能证�
 ### 119.4 验收
 
 `check-version` 48/48、`check-data` 0 问题、`verify` 277/277（版本仍为 2.51.29）。
+
+## 120. 内部：重建后三步补字段登记为 npm script 并写进 README（无版本变更）
+
+### 120.1 为什么改
+
+`fetch-recent-index --apply` 会清空派生字段 `py` / `al` / `l`，补它们的三步此前散落在 HANDOVER 各章里，README 只写了前两步，第三步 `enrich-lengths-extra` 完全没提——而这正是 §118 新增时长底线要拦的漏步。工具再全，用法不在文档里等于没有。
+
+### 120.2 改动
+
+- `package.json` 把 `fill-extra-aliases`、`enrich-lengths-extra` 登记为 npm script（此前只能 `node scripts/...` 调用）。
+- README 的新作索引块改为明确的三步顺序：`build-pinyin`（py）→ `fill-extra-aliases -- --apply`（al）→ `enrich-lengths-extra -- --apply`（l），并注明对应 check-data 底线；`--apply` 行补充「比现有少 10% 会拒绝、确认上游下架才加 `--force`」。
+- 实测：`npm run fill-extra-aliases` 预演正常（vndb-extra 5737 / recent 1339，本次补 0）；`enrich-lengths-extra` 只改调用方式，`node --check` 通过。
+
+### 120.3 为什么不是新版本
+
+按版本纪律：只改开发工具入口与文档措辞，不改数据、前端行为与站点对外约定，**不升版本号、不动 SW 缓存名**。
+
+### 120.4 验收
+
+`check-version` 48/48、`check-data` 0 问题、`verify` 277/277（版本仍为 2.51.29）。

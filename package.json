@@ -42,6 +42,8 @@
     "check-version": "node scripts/check-version.mjs",
     "verify": "node scripts/verify.mjs",
     "fetch-recent-index": "node scripts/fetch-recent-index.mjs",
+    "fill-extra-aliases": "node scripts/fill-extra-aliases.mjs",
+    "enrich-lengths-extra": "node scripts/enrich-lengths-extra.mjs",
     "fill-title-alias": "node scripts/fill-title-alias.mjs",
     "scan-dev-dups": "node scripts/scan-dev-dups.mjs",
     "merge-dev-dups": "node scripts/merge-dev-dups.mjs"

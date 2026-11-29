@@ -58,9 +58,10 @@ npm run fetch-vndb          # 补充 VNDB（默认热度前 350 条，增量）
 npm run fetch-vndb-extra    # 抓取 VNDB 日系扩展（默认 3000 条 + 关系 + 开发商，整包重抓）
 node scripts/fetch-vndb-extra.mjs --limit=6000 --popularity-only   # 只补热度页，保留现有关系 / 开发商条目
 npm run fetch-recent-index                       # 预演 2025+ 新作索引（不写文件）
-npm run fetch-recent-index -- --apply             # 写入 data/recent-extra.js
-npm run build-pinyin                              # 重建后刷新 py 字段
-node scripts/fill-extra-aliases.mjs --apply       # 重建后补 al（否则别名清零，check-data 会拦）
+npm run fetch-recent-index -- --apply             # 写入（比现有少 10% 会拒绝，确认上游下架才加 --force）
+npm run build-pinyin                              # 重建后第 1 步：补 py
+npm run fill-extra-aliases -- --apply             # 重建后第 2 步：补 al（check-data 有 85% 底线）
+npm run enrich-lengths-extra -- --apply           # 重建后第 3 步：补 l（check-data 有覆盖率底线）
 node scripts/fetch-recent-index.mjs --from=2024-01-01 --apply  # 改起始日期
 npm run fetch-vndb-relations # 保存库内 VNDB 官方关系边表（构建缓存，供裁剪与系列聚合复用）
 npm run fetch-vndb-titles     # 抓 VNDB 全量标题索引（68k 部，构建缓存，可增量续抓）
