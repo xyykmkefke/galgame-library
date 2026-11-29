@@ -1,7 +1,7 @@
 # Galgame 库 · 落实与交接
 
 - 文档日期：2026-11-26
-- 当前状态：**v2.51.24**（主库 1968 条，其中 205 条非 gal 默认隐藏；`npm run verify` **275/275**，`check-data` **0 问题**）
+- 当前状态：**v2.51.25**（主库 1968 条，其中 205 条非 gal 默认隐藏；`npm run verify` **275/275**，`check-data` **0 问题**）
 - 模板项目：`../番剧`（Bangumi Anime Library v1.6.8）
 - 模板线上：<https://xyykmkefke.github.io/bangumi-anime-library/>
 - 目标版本：v1.0.0（已达成，v1.1.0 增补数据源与交互改进）
@@ -55,6 +55,7 @@
 | v2.51.22 | 归一函数抽到 text-key.mjs；补 1 条中文名 | 见第 108 章 |
 | v2.51.23 | 标题归一 8 份合 1；离线匹配跳过人工 reject | 见第 109 章 |
 | v2.51.24 | 数据文件解析 7 份合 1（window-data.mjs） | 见第 110 章 |
+| v2.51.25 | 扩展库/新作补 VNDB 时长 273 条，时长筛选覆盖更全 | 见第 111 章 |
 
 **当前验收基线：`check-version` 44/44、`check-data` 0 问题、`verify` 276/276。** 改动前先跑这三项确认基线。
 
@@ -1057,13 +1058,13 @@ VNDB 匹配规则：把中文名、原名及其副标题前段做归一（NFKC�
 
 | 文件 | 位置 | 当前值 |
 |---|---|---|
-| `package.json` | `version` | 2.51.24 |
-| `package-lock.json` | 顶层 `version` 与 `packages[""].version` **两处** | 2.51.24 |
-| `index.html` | `<meta name="version">` 与页脚 `vN` | 2.51.24 |
-| `README.md` | 「状态：**vN**」 | v2.51.24 |
-| `manifest.webmanifest` | `version` | 2.51.24 |
-| `sw.js` | `CACHE = 'yuc-gl-shell-vN'` | v79 |
-| `HANDOVER.md` | 文档头「当前状态」与末节「当前状态」 | v2.51.24 |
+| `package.json` | `version` | 2.51.25 |
+| `package-lock.json` | 顶层 `version` 与 `packages[""].version` **两处** | 2.51.25 |
+| `index.html` | `<meta name="version">` 与页脚 `vN` | 2.51.25 |
+| `README.md` | 「状态：**vN**」 | v2.51.25 |
+| `manifest.webmanifest` | `version` | 2.51.25 |
+| `sw.js` | `CACHE = 'yuc-gl-shell-vN'` | v80 |
+| `HANDOVER.md` | 文档头「当前状态」与末节「当前状态」 | v2.51.25 |
 
 - v2.23.1 之前曾漏更新 `manifest.webmanifest`（停在 2.0.0）与 `package-lock.json`（停在 1.1.0），本次已补齐；两者不影响运行，但会造成 PWA 元数据与依赖锁文件的版本不一致。
 - `manifest.webmanifest` 的 `description` 含作品数（当前 9061），数据规模大幅变化时应同步修改。
@@ -4204,3 +4205,19 @@ README 的 CI 说明还写着「运行 `check-data` 与 `verify`」，实际 CI 
 ### 110.3 验收
 
 `check-version` 44/44、`check-data` 0 问题、`verify` **276/276**；版本 **2.51.24**。只改构建脚本，SW 保持 `yuc-gl-shell-v79`。
+
+## 111. 扩展库与新作补时长（v2.51.25，2026-11-29）
+
+### 111.1 问题
+
+时长筛选与「我的时长」只覆盖主库映射（`vndb.map[].l`）。扩展库 1800 条、新作索引 1336 条从未取过 `length_minutes`——新作更是 0 条有时长，选了「短篇 / 中篇 / 长篇」它们全部消失。
+
+### 111.2 修法
+
+- 新增 `scripts/enrich-lengths-extra.mjs`：按 50 个 id 一批查 `/vn` 的 `length_minutes`（1.6s 间隔、429 退避），默认预演，`--apply` 写回 `vndb-extra.js` 与 `recent-extra.js`，meta 记 `lengthFilledAt / lengthFilled`。
+- 结果：扩展库补 4 条（3941 / 5737 有时长，68.7%）、新作补 269 条（269 / 1336，20.1%）；VNDB 本身未标注 2863 条（多为同人/短篇新作，属上游缺数据）。
+- 体积 3514 → **3516KB**；README 的时长筛选说明补上覆盖范围。
+
+### 111.3 验收
+
+`check-version` 44/44、`check-data` 0 问题、`verify` **276/276**；版本 **2.51.25**，SW `yuc-gl-shell-v80`（两份数据文件变化）。
