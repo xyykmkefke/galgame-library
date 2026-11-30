@@ -18,6 +18,12 @@ if (!match) {
 const data = JSON.parse(match[1]);
 
 const GENRE_IDS = new Set(GENRES.map((g) => g.id));
+
+// 发售日合理区间：上游偶有年份打错（1900 / 2100 之类），格式合法但明显不合理。
+// 主库最早 1985、新作最晚 2027，留足余量：1980-01-01 ~ 2030-12-31。
+const DATE_MIN = '1980-01-01';
+const DATE_MAX = '2030-12-31';
+const dateOutOfRange = (d) => !!d && (d < DATE_MIN || d > DATE_MAX);
 const label = {
   duplicate: '重复 ID',
   date: '非法日期',
@@ -45,6 +51,7 @@ data.forEach((x, idx) => {
 
   const d = String(x.d || '');
   if (d && !/^\d{4}-\d{2}-\d{2}$/.test(d)) issues.date.push(`${x.i}:${d}`);
+  else if (dateOutOfRange(d)) issues.date.push(`${x.i}:${d}(越界)`);
 
   if (x.s != null && (Number(x.s) < 0 || Number(x.s) > 10)) issues.score.push(`${x.i}:${x.s}`);
 
@@ -340,6 +347,7 @@ try {
     if (!String(x.n || '').trim() && !String(x.cn || '').trim()) bad.push(`${at}:缺少标题`);
     if (x.d) {
       if (!/^\d{4}-\d{2}-\d{2}$/.test(String(x.d))) bad.push(`${at}:日期 ${x.d}`);
+      else if (dateOutOfRange(String(x.d))) bad.push(`${at}:日期越界 ${x.d}`);
       else cover.date += 1;
     }
     if (Number(x.s) > 0 && Number(x.s) <= 10) cover.score += 1;
@@ -424,6 +432,7 @@ try {
     if (!String(x.n || '').trim()) bad.push(`${at}:缺少标题`);
     if (x.d) {
       if (!/^\d{4}-\d{2}-\d{2}$/.test(String(x.d))) bad.push(`${at}:日期 ${x.d}`);
+      else if (dateOutOfRange(String(x.d))) bad.push(`${at}:日期越界 ${x.d}`);
       else cover.date += 1;
     }
     if (!(Number(x.s) > 0 && Number(x.s) <= 10)) bad.push(`${at}:评分 ${x.s}`);
@@ -699,6 +708,7 @@ try {
     const ds = String(x.d || '');
     if (/^\d{4}-\d{2}-\d{2}$/.test(ds) || /^\d{4}$/.test(ds)) {
       if (ds.slice(0, 4) < sinceYear) bad.push(`${at}:早于 ${since} 的日期 ${ds}`);
+      else if (ds.slice(0, 4) > DATE_MAX.slice(0, 4)) bad.push(`${at}:日期越界 ${ds}`);
       else cover.date += 1;
     } else {
       bad.push(`${at}:日期 ${x.d}`);

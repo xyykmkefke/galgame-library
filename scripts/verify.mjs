@@ -822,6 +822,25 @@ async function main() {
       const b=document.getElementById('browseAllBtn');
       return [!!(e && !e.hidden), b ? b.textContent.trim() : ''];
     })()`);
+    // Esc 清空搜索：焦点在搜索框、有输入时按 Esc 应清空并恢复列表
+    await cdp.evaluate("document.querySelector('[data-tab=\"all\"]').click()");
+    await sleep(200);
+    await typeSearch('时空轮回');
+    const escSearch = await cdp.evaluate(`(() => {
+      const el = document.getElementById('search');
+      el.focus();
+      el.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}));
+      return null;
+    })()`);
+    await sleep(400);
+    const escSearchState = await cdp.evaluate(`(() => {
+      const e = document.getElementById('empty');
+      return [document.getElementById('search').value, document.querySelectorAll('.card').length, e ? e.hidden : true];
+    })()`);
+    check('Esc 清空搜索并恢复列表',
+      escSearch === null && escSearchState[0] === '' && escSearchState[1] > 0 && escSearchState[2] === true,
+      JSON.stringify(escSearchState));
+
     check('我的 tab 空收藏时给出「去全部 Galgame」出口',
       emptyMine[0] === true && /去全部/.test(emptyMine[1]),
       `empty=${emptyMine[0]} 按钮=${emptyMine[1] || '无'}`);
@@ -3323,7 +3342,25 @@ async function main() {
       typeof shareInfo[0] === 'string' && shareInfo[0] === shareInfo[1] &&
       /[#&]d=1126(&|$)/.test(shareInfo[0]) && /已复制分享链接/.test(shareToast),
       String(shareInfo[0]).slice(0, 70) + ' · toast=' + shareToast);
-    await cdp.evaluate("document.getElementById('modalClose').click()");
+
+    // Esc 关闭详情后焦点要回到列表（卡片链接，卡片不在窗口时是网格容器），不能落在 body。
+    // 深链冷启动时扩展库异步到达会再渲染一次，关闭当帧的焦点会被清掉——修复靠 render 末尾的 pendingFocus 兜底。
+    const escCardId = await cdp.evaluate("document.querySelector('#grid .card').getAttribute('data-id')");
+    await cdp.send('Page.navigate', { url: `http://127.0.0.1:${PORT}/?foc=${Date.now()}#d=${escCardId}` });
+    await waitFor("document.getElementById('modal').hidden === false", 12000);
+    await waitFor("document.querySelectorAll('.card').length > 0", 12000);
+    await cdp.evaluate("document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}))");
+    await sleep(600);
+    const escDetail = await cdp.evaluate(`(() => {
+      const a = document.activeElement;
+      const card = a && a.closest ? a.closest('.card') : null;
+      return [document.getElementById('modal').hidden, a ? a.className : '', a ? a.id : '',
+        card ? card.getAttribute('data-id') : '', location.hash.indexOf('d=') >= 0];
+    })()`);
+    const escFocusOk = escDetail[0] === true && escDetail[4] === false &&
+      ((/card-link/.test(escDetail[1]) && escDetail[3] === escCardId) || escDetail[2] === 'grid');
+    check('Esc 关闭详情后焦点回到列表（卡片链接或网格）', !!escCardId && escFocusOk,
+      `${escCardId} → ${JSON.stringify(escDetail)}`);
 
     // ---------- v1.2 发现 / 统计 / 安装引导 ----------
     const vndbInfo = await cdp.evaluate(

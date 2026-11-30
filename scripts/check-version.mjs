@@ -6,7 +6,7 @@
 //       README 新作源与扩展源段落（分流数 / 最终数 / 题材覆盖率）/
 //       HANDOVER 基线里的 check-version 项数自校验 /
 //       verify 项数三处一致 / SW 预缓存清单（data/*.js 与 index.html 引用）/ 图标引用存在并预缓存 /
-//       npm script 目标文件 / npm script 反向写入 README / CI 工作流含 check-version、check-data、verify 三道门禁。
+//       npm script 目标文件 / npm script 反向写入 README / index.html 体积预算 / CI 工作流含三道门禁。
 
 import { readFile, readdir, access } from 'node:fs/promises';
 import path from 'node:path';
@@ -45,6 +45,10 @@ check('package-lock packages[""] 版本', String(lock.packages?.['']?.version) =
   `${lock.packages?.['']?.version} != ${V}`);
 
 const html = await read('index.html');
+// 应用壳体积预算：index.html 是首屏唯一阻塞资源，内联样式/脚本一涨就是整页变大。
+// 现约 341KB 原文 / 93KB gzip；超 400KB 视为回归（拆文件或删冗余再发版）。
+const htmlBytes = Buffer.byteLength(html, 'utf8');
+check('index.html 体积预算 <400KB', htmlBytes < 400 * 1024, (htmlBytes / 1024).toFixed(0) + 'KB');
 const metaV = (html.match(/<meta\s+name="version"\s+content="([^"]+)"/) || [])[1];
 check('index.html <meta name="version">', metaV === V, `${metaV} != ${V}`);
 const footV = (html.match(/id="appVersion"[^>]*>v([\d.]+)</) || [])[1];

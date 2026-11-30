@@ -20,7 +20,7 @@
 <link rel="dns-prefetch" href="https://gcore.jsdelivr.net">
 <link rel="dns-prefetch" href="https://cdn.jsdelivr.net">
 <meta name="theme-color" content="#0a0b0d">
-<meta name="version" content="2.51.30">
+<meta name="version" content="2.51.31">
 <link rel="preload" as="script" href="data/galgames.js" fetchpriority="high">
 <link rel="preload" as="script" href="data/vndb.js">
 <link rel="preload" as="script" href="data/ymgal.js">
@@ -2783,7 +2783,7 @@
 </main>
 
 <footer class="wrap">
-  数据来源 <a href="https://bgm.tv" target="_blank" rel="noreferrer">Bangumi 番组计划</a> · <a href="https://vndb.org" target="_blank" rel="noreferrer">VNDB</a> · <a href="https://www.ymgal.games" target="_blank" rel="noreferrer">月幕 Galgame</a> · 通过镜像接口生成 · 封面版权归原作者所有 · <button class="footer-link" id="statsLink" type="button">数据统计</button> · 数据更新于 <span id="dataUpdated" title="Bangumi 数据快照生成时间">—</span> · <span title="项目版本" id="appVersion">v2.51.30</span>
+  数据来源 <a href="https://bgm.tv" target="_blank" rel="noreferrer">Bangumi 番组计划</a> · <a href="https://vndb.org" target="_blank" rel="noreferrer">VNDB</a> · <a href="https://www.ymgal.games" target="_blank" rel="noreferrer">月幕 Galgame</a> · 通过镜像接口生成 · 封面版权归原作者所有 · <button class="footer-link" id="statsLink" type="button">数据统计</button> · 数据更新于 <span id="dataUpdated" title="Bangumi 数据快照生成时间">—</span> · <span title="项目版本" id="appVersion">v2.51.31</span>
 </footer>
 
 <div class="modal" id="modal" hidden>
@@ -5633,6 +5633,14 @@
       firstImgs[bi].setAttribute('fetchpriority', 'high');
     }
     updateLoadMore(list.length, shown.length, !grouped && !board);
+    // 关闭详情后的补聚焦：只在焦点确实丢到 body 时动作，正常浏览不打扰。
+    if (pendingFocusId && document.activeElement === document.body) {
+      var pfCard = gridEl.querySelector('.card[data-id="' + pendingFocusId + '"]');
+      var pfLink = pfCard ? pfCard.querySelector('.card-link') : null;
+      var pfTarget = pfLink || gridEl;
+      if (pfLink) pfLink.tabIndex = 0;
+      if (pfTarget && pfTarget.focus) pfTarget.focus();
+    }
     emptyEl.hidden = list.length > 0;
     emptyActions = [];
     if (!list.length) {
@@ -5698,6 +5706,9 @@
   var pendingDetail = null;
   // 筛选条件里「依赖全库才能判定有效性」的待恢复项，定义见 fullReady 声明处。
   var lastModalFocus = null;
+  // 关闭详情后要在「下一次 render 之后」再把焦点还给卡片：深链冷启动时扩展库异步到达会再渲染一次，
+  // 关闭当帧设置的焦点会被随后的 render 重建网格清掉（见 HANDOVER §149）。
+  var pendingFocusId = null;
 
   // 题材重叠数：详情推荐优先展示同题材作品
   function genreOverlap(a, b) {
@@ -5970,11 +5981,18 @@
     modalEl.hidden = true;
     modalId = null;
     writeHash();
-    // Esc / 关闭后把焦点还给触发卡片，键盘用户不丢失位置
+    // Esc / 关闭后把焦点还给触发卡片，键盘用户不丢失位置。
+    // 卡片本体是 <article>、不可聚焦，兜底取里面的 .card-link；卡片不在渲染窗口时退到网格容器。
+    // 同时登记 pendingFocusId：之后的 render（深链冷启动时扩展库到达会再渲染）末尾会再兜一次。
+    pendingFocusId = id || null;
     if (!back || !document.contains(back) || back.offsetParent === null) {
-      back = id ? gridEl.querySelector('.card[data-id="' + id + '"]') : null;
+      var cardEl = id ? gridEl.querySelector('.card[data-id="' + id + '"]') : null;
+      back = cardEl ? (cardEl.querySelector('.card-link') || cardEl) : gridEl;
     }
-    if (back && back.focus) back.focus();
+    if (back && back.focus) {
+      if (back.classList && back.classList.contains('card-link')) back.tabIndex = 0;
+      back.focus();
+    }
   }
 
   // 在当前筛选结果中前后移动，详情内连续浏览
@@ -7950,6 +7968,10 @@
     if (card) openDetail(String(card.dataset.continueId));
   });
 
+  // pendingFocusId 只是「一次性」兜底：用户任何键盘/指针操作后不再干预焦点
+  ['pointerdown', 'keydown'].forEach(function (evt) {
+    document.addEventListener(evt, function () { pendingFocusId = null; }, true);
+  });
   $('modalClose').addEventListener('click', closeDetail);
   document.querySelector('.modal-mask').addEventListener('click', closeDetail);
   $('detailSimilar').addEventListener('click', function (e) {
