@@ -87,10 +87,6 @@ export function suppressRelationalGenres(ids = [], gameType = '', title = '') {
   });
 }
 
-export function genreIdsOf(metaTags, tags) {
-  return genreIdsFromNames(rawTagNames(metaTags, tags));
-}
-
 // 入选白名单：即使 galgame 票数低，只要命中这些标签就保留（视觉小说/百合/BL/拔作）
 export const GAL_WHITELIST = /^(视觉小说|百合|BL|拔作|ビジュアルノベル|yuri|ボーイズラブ)$/i;
 

@@ -72,15 +72,3 @@ export const PLATFORM_ALIAS = {
   文曲星: ['文曲星', 'Wenquxing'],
 };
 
-// 别名到标准名的反查（构建期用）
-export const PLATFORM_LOOKUP = (() => {
-  const m = new Map();
-  Object.entries(PLATFORM_ALIAS).forEach(([std, list]) => {
-    list.forEach((alias) => {
-      const key = String(alias).trim().toLowerCase();
-      if (!key) return;
-      if (!m.has(key)) m.set(key, std);
-    });
-  });
-  return m;
-})();
