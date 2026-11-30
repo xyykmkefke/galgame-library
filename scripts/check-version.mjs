@@ -6,7 +6,7 @@
 //       README 新作源与扩展源段落（分流数 / 最终数 / 题材覆盖率）/
 //       HANDOVER 基线里的 check-version 项数自校验 /
 //       verify 项数三处一致 / SW 预缓存清单（data/*.js 与 index.html 引用）/ 图标引用存在并预缓存 /
-//       npm script 目标文件 / npm script 反向写入 README / index.html 体积预算 / CI 工作流含三道门禁。
+//       npm script 目标文件 / npm script 反向写入 README / index.html 体积预算 / 站点地址四处一致 / CI 工作流含三道门禁。
 
 import { readFile, readdir, access } from 'node:fs/promises';
 import path from 'node:path';
@@ -310,6 +310,20 @@ check('CI 含版本门禁', ciCommands.includes('check-version'));
 // verify 在 CI 里是直接跑 `node scripts/verify.mjs --keep`，不走 npm script，需单独匹配。
 check('CI 含数据校验', ciCommands.includes('check-data'));
 check('CI 含浏览器验收', /npm run verify|node scripts\/verify\.mjs/.test(ciRaw));
+
+// ---------- 站点地址四处一致（canonical / og:url / sitemap loc / robots Sitemap） ----------
+// 换仓库名或迁域名时这几处最容易漏改：canonical 与 og:url 影响分享与收录，sitemap/robots 影响抓取。
+const SITE_URL = 'https://xyykmkefke.github.io/galgame-library/';
+const siteRefs = {
+  canonical: (html.match(/<link rel="canonical" href="([^"]+)"/) || [])[1] || '',
+  'og:url': (html.match(/<meta property="og:url" content="([^"]+)"/) || [])[1] || '',
+  'sitemap loc': ((await read('sitemap.xml')).match(/<loc>([^<]+)<\/loc>/) || [])[1] || '',
+  'robots Sitemap': ((await read('robots.txt')).match(/Sitemap:\s*(\S+)/) || [])[1] || '',
+};
+const siteOk = (v) => v === SITE_URL || v === SITE_URL + 'sitemap.xml';
+const siteBad = Object.entries(siteRefs).filter(([, v]) => !siteOk(v)).map(([k, v]) => `${k} ${v || '缺失'}`);
+check('站点地址四处一致', siteBad.length === 0,
+  siteBad.length ? siteBad.join(' / ') + ` != ${SITE_URL}` : SITE_URL);
 
 // ---------- SW 预缓存清单：与磁盘 / index.html 引用三方一致 ----------
 // 少一个数据文件 → 断网时该数据源整个缺失；多一个（文件已删）→ install 阶段 404，SW 根本装不上。

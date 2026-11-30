@@ -332,7 +332,15 @@ async function main() {
         await sleep(120);
       }
       return false;
+    }
+    // 数据就绪必须「一等到底」：超时就抛错，别让后面的筛选/下拉断言在未就绪页面上
+    // 产生一串「平台只剩 all / 开发商 0 个 / 题材只有 1 项」的假失败（2026-11-30 实测过一次）。
+    const waitReady = async () => {
+      if (!(await waitFor("window.__FULL_DATA_READY === true", 25000))) {
+        throw new Error('页面数据 25s 内未就绪（__FULL_DATA_READY 未置位），后续断言不再执行');
+      }
     };
+;
 
     const shot = async (name) => {
       const res = await cdp.send('Page.captureScreenshot', { format: 'png' });
@@ -344,7 +352,7 @@ async function main() {
     });
     await cdp.send('Page.navigate', { url: `http://127.0.0.1:${PORT}/` });
     await waitFor("document.querySelectorAll('.card').length > 0", 15000);
-    await waitFor("window.__FULL_DATA_READY === true", 20000);
+    await waitReady();
 
     // ---------- 数据与首屏 ----------
     const total = await cdp.evaluate('(window.GL_DATA || []).filter((x) => x.k !== "off").length');
@@ -1992,6 +2000,32 @@ async function main() {
     const undone = await cdp.evaluate("JSON.parse(localStorage.getItem('yuc_gl_mine_v1'))['" + targetId + "'].s");
     check('撤销批量操作恢复原状态', undoBtn && undone === 'doing', String(undone));
 
+    // 批量模式：多选计数与「取消」退出。计数错会让用户以为没选上；取消失效会卡在批量态。
+    // 每选一张后界面会重绘（选中态要刷新），节点会失效 —— 必须逐次重新查询，不能一次拿两个节点连点。
+    await cdp.evaluate("(() => { if (document.getElementById('bulkBar').hidden) document.getElementById('bulkBtn').click(); return null; })()");
+    await sleep(200);
+    await cdp.evaluate("document.querySelector('.card [data-act=\"select\"]').click()");
+    await sleep(250);
+    await cdp.evaluate("(() => { const b = [...document.querySelectorAll('.card [data-act=\"select\"]')].find((x) => x.getAttribute('aria-pressed') !== 'true'); if (b) b.click(); return null; })()");
+    await sleep(250);
+    const bulkState = await cdp.evaluate(`(() => {
+      const boxes = [...document.querySelectorAll('.card [data-act="select"]')];
+      return [document.getElementById('bulkCount').textContent.trim(),
+        boxes.length, boxes.filter((b) => b.getAttribute('aria-pressed') === 'true').length];
+    })()`);
+    // 这套验收的收藏只有 1 条（上面刚加入），所以只能选 1 张；这里守「计数 == 实际选中数」而非固定 2。
+    const bulkCountNum = Number((/已选\s*(\d+)\s*部/.exec(bulkState[0]) || [])[1]);
+    check('批量计数与实际选中数一致',
+      bulkState[1] >= 1 && bulkCountNum === bulkState[2] && bulkCountNum >= 1, JSON.stringify(bulkState));
+    const bulkCancel = await cdp.evaluate(`(() => {
+      const btn = document.querySelector('[data-bulk="cancel"]');
+      if (btn) btn.click();
+      return [document.getElementById('bulkBar').hidden,
+        document.querySelectorAll('.card.selected').length];
+    })()`);
+    check('批量「取消」退出并清空选中',
+      bulkCancel[0] === true && bulkCancel[1] === 0, JSON.stringify(bulkCancel));
+
     // ---------- 存储写入失败时必须如实告知（不能报成功） ----------
     // 缺陷形态（2026-11-28 实测）：7 处调用点写成 `saveMine(); toast('已标记为…')`，
     // 两次 toast 在同一个任务里，浏览器连一帧都来不及绘制 —— 失败提示**一次都没显示过**，
@@ -2507,7 +2541,7 @@ async function main() {
       return { real: real, all: Object.keys(m) };
     })()`);
     await cdp.send('Page.navigate', { url: `http://127.0.0.1:${PORT}/?ghost=${Date.now()}#tab=mine` });
-    await waitFor("window.__FULL_DATA_READY === true", 20000);
+    await waitReady();
     await sleep(700);
     await cdp.evaluate("(() => { const t=[...document.querySelectorAll('.tab')].find(b=>b.dataset.tab==='mine'); if(t) t.click(); })()");
     await sleep(600);
@@ -2545,7 +2579,7 @@ async function main() {
       localStorage.setItem('yuc_gl_deleted_v1', '{}');
     })()`);
     await cdp.send('Page.navigate', { url: `http://127.0.0.1:${PORT}/?ghost2=${Date.now()}#tab=mine` });
-    await waitFor("window.__FULL_DATA_READY === true", 20000);
+    await waitReady();
     await sleep(700);
     await cdp.evaluate("(() => { const t=[...document.querySelectorAll('.tab')].find(b=>b.dataset.tab==='mine'); if(t) t.click(); })()");
     await sleep(600);
@@ -2592,7 +2626,7 @@ async function main() {
       localStorage.setItem('yuc_gl_deleted_v1', '{}');
     })()`);
     await cdp.send('Page.navigate', { url: `http://127.0.0.1:${PORT}/?undo=${Date.now()}#tab=mine` });
-    await waitFor("window.__FULL_DATA_READY === true", 20000);
+    await waitReady();
     await sleep(700);
     // 导航会重置页面全局：confirm 必须在这之后重新打桩。
     // 无头浏览器里没打桩的原生 confirm() 会永久阻塞，整轮卡死（实测卡了 9 分钟才手动停掉）。
@@ -2660,7 +2694,7 @@ async function main() {
       localStorage.setItem('yuc_gl_deleted_v1', '{}');
     })()`);
     await cdp.send('Page.navigate', { url: `http://127.0.0.1:${PORT}/?restore=${Date.now()}#tab=mine` });
-    await waitFor("window.__FULL_DATA_READY === true", 20000);
+    await waitReady();
     await sleep(700);
     await cdp.evaluate("(() => { const t=[...document.querySelectorAll('.tab')].find(b=>b.dataset.tab==='mine'); if(t) t.click(); })()");
     await sleep(600);
@@ -2716,7 +2750,7 @@ async function main() {
     await cdp.evaluate("localStorage.setItem('yuc_gl_deleted_v1', '{}'); 'ok'");
     await cdp.send('Page.navigate', { url: `http://127.0.0.1:${PORT}/?tomb=${Date.now()}` });
     await waitFor("document.querySelectorAll('.card').length > 0", 15000);
-    await waitFor("window.__FULL_DATA_READY === true", 20000);
+    await waitReady();
     const tombScenario = await cdp.evaluate(`(() => {
       const mine = JSON.parse(localStorage.getItem('yuc_gl_mine_v1') || '{}');
       const keep = Object.keys(mine)[0] || '';
@@ -2769,7 +2803,7 @@ async function main() {
     })()`);
     await cdp.send('Page.navigate', { url: `http://127.0.0.1:${PORT}/?sync=${Date.now()}` });
     await waitFor("document.querySelectorAll('.card').length > 0", 15000);
-    await waitFor("window.__FULL_DATA_READY === true", 20000);
+    await waitReady();
 
     const clickSync = async (gistId) => {
       await cdp.evaluate(`(() => {
@@ -3045,7 +3079,7 @@ async function main() {
     });
     await cdp.send('Page.navigate', { url: `http://127.0.0.1:${PORT}/?online=${Date.now()}` });
     await waitFor("document.querySelectorAll('.card').length > 0", 15000);
-    await waitFor("window.__FULL_DATA_READY === true", 20000);
+    await waitReady();
 
     // ---------- 扩展库部分失败：能加载的必须合并进去 ----------
     //
@@ -3062,7 +3096,7 @@ async function main() {
     await cdp.send('Network.enable');
     await cdp.send('Network.setBlockedURLs', { urls: ['*vndb-extra.js*'] });
     await cdp.send('Page.navigate', { url: `http://127.0.0.1:${PORT}/?partial=${Date.now()}` });
-    await waitFor("window.__FULL_DATA_READY === true", 20000);
+    await waitReady();
     // 等扩展库加载流程收尾（三个请求各自 resolve/reject 后才合并）
     await waitFor(
       "document.getElementById('extraStatus') && !document.getElementById('extraStatus').hidden",
@@ -3144,7 +3178,7 @@ async function main() {
     );
     await cdp.send('Network.setBlockedURLs', { urls: [] });
     await cdp.send('Page.navigate', { url: `http://127.0.0.1:${PORT}/?restored=${Date.now()}` });
-    await waitFor("window.__FULL_DATA_READY === true", 20000);
+    await waitReady();
     await waitFor("document.querySelectorAll('.card').length > 0", 15000);
     // 反方向：完整态必须不残留标注。
     // 上面三条只守「不全时要标注」，一条 `return {complete:false,...}` 的 dataScope
@@ -3218,7 +3252,7 @@ async function main() {
     await cdp.evaluate("localStorage.clear()");
     await cdp.send('Page.navigate', { url: `http://127.0.0.1:${PORT}/?impEarly=${Date.now()}` });
     await waitFor("document.querySelectorAll('.card').length > 0", 20000);
-    await waitFor("window.__FULL_DATA_READY === true", 20000);
+    await waitReady();
     const earlyImport = await cdp.evaluate(`(() => {
       const payload = JSON.stringify({
         app: 'yuc-galgame-list', version: 1,
@@ -3645,7 +3679,7 @@ async function main() {
     })()`);
     await cdp.send('Page.navigate', { url: `http://127.0.0.1:${PORT}/?play=${Date.now()}` });
     await waitFor("document.querySelectorAll('.card').length > 0", 15000);
-    await waitFor("window.__FULL_DATA_READY === true", 20000);
+    await waitReady();
     await cdp.evaluate("document.dispatchEvent(new KeyboardEvent('keydown',{key:'i',bubbles:true}))");
     await sleep(250);
     const playSec = await cdp.evaluate(`(() => {
@@ -3678,7 +3712,7 @@ async function main() {
     })()`);
     await cdp.send('Page.navigate', { url: `http://127.0.0.1:${PORT}/?tl=${Date.now()}` });
     await waitFor("document.querySelectorAll('.card').length > 0", 15000);
-    await waitFor("window.__FULL_DATA_READY === true", 20000);
+    await waitReady();
     await cdp.evaluate("document.getElementById('moreBtn').click()");
     await sleep(150);
     await cdp.evaluate("document.querySelector('[data-more=\"timeline\"]').click()");
