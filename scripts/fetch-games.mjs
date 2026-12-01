@@ -604,7 +604,7 @@ async function main() {
     const items = snap.items || {};
     const fields = Array.isArray(snap.fields) && snap.fields.length
       ? snap.fields
-      : ['al', 'dev', 'sc', 'ar', 'mu'];
+      : ['cn', 'al', 'dev', 'sc', 'ar', 'mu'];
     for (const x of all) {
       const rec = items[String(x.i)];
       if (!rec) continue;
@@ -632,6 +632,16 @@ async function main() {
     console.log(`补全快照：${Object.keys(items).length} 条，实际补回 ${enrichApplied} 条`);
   } catch { /* 快照可选：首次跑或还没生成时跳过 */ }
 
+  // py 统一按现行规则重算：桶缓存里的 py 是旧版本脚本算的（假名标题被 KANA 守卫
+  // 清空之前留下的碎片值），直接沿用会让「重建」与 build-pinyin 的结果互相打架。
+  // 放在快照叠加之后，因为补全能补出 cn，而 py 依赖 cn。
+  let pyFixed = 0;
+  all.forEach((x) => {
+    const py = initials(x.cn || x.n);
+    if (x.py !== py) { x.py = py; pyFixed += 1; }
+  });
+  if (pyFixed) console.log(`拼音按现行规则重算：${pyFixed} 条与缓存值不同`);
+
   // 主库非 gal 标记：只加 k="off"，不删条目，保证重抓后仍默认隐藏
   let nonGal = new Set();
   try {
@@ -648,8 +658,24 @@ async function main() {
     });
   }
 
+  // 先读现有文件：缩水保护、无变化跳过、以及 meta 里的补全来源字段（genreFilled /
+  // bgmDetailFilled / ymDevFilled 等由 enrich 脚本写入）都要用到。重建只负责抓取侧的
+  // 元信息，整份重写会把那些来源字段一起抹掉——和 v2.31.0 丢补全字段是同一类问题。
+  let prevCount = 0;
+  let prevData = null;
+  let prevMeta = null;
+  try {
+    const prevRaw = await readFile(outFile, 'utf8');
+    const mData = prevRaw.match(/window\.GL_DATA\s*=\s*(\[[\s\S]*\]);/);
+    const mMeta = prevRaw.match(/window\.GL_META\s*=\s*(\{[\s\S]*?\});/);
+    prevData = mData ? JSON.parse(mData[1]) : null;
+    prevMeta = mMeta ? JSON.parse(mMeta[1]) : null;
+    prevCount = Array.isArray(prevData) ? prevData.length : 0;
+  } catch { /* 首次生成 */ }
+
   const dates = all.map((x) => x.d).filter(Boolean).sort();
   const meta = {
+    ...(prevMeta || {}),
     generatedAt: new Date().toISOString(),
     count: all.length,
     minDate: dates[0] || '',
@@ -659,13 +685,16 @@ async function main() {
   };
 
   // 缩水保护：桶抓取失败 / 上游分页截断都会让重建结果变小，而写完即覆盖主库（补全字段靠快照叠回）。
-  let prevCount = 0;
-  try {
-    const prevRaw = await readFile(outFile, 'utf8');
-    const prev = JSON.parse(prevRaw.match(/window\.GL_DATA\s*=\s*(\[[\s\S]*\]);/)[1]);
-    prevCount = Array.isArray(prev) ? prev.length : 0;
-  } catch { /* 首次生成 */ }
+  // 无变化不写盘：缓存全命中的例行重跑除 generatedAt 外都不该变，否则每次都制造假 diff、逼着升 SW。
   if (shrinkBlocked('主库', prevCount, all.length, FORCE)) return;
+  if (prevData) {
+    const strip = (m) => { const o = { ...(m || {}) }; delete o.generatedAt; return o; };
+    if (JSON.stringify(prevData) === JSON.stringify(all) &&
+        JSON.stringify(strip(prevMeta)) === JSON.stringify(strip(meta))) {
+      console.log(`主库无变化，未写入（${all.length} 条）`);
+      return;
+    }
+  }
   const content = `// 由 scripts/fetch-games.mjs 生成，请勿手动修改\nwindow.GL_META = ${JSON.stringify(meta)};\nwindow.GL_DATA = ${JSON.stringify(all)};\n`;
   await writeFile(outFile, content, 'utf8');
 

@@ -27,6 +27,7 @@ const OUT = path.join(ROOT, 'data', 'enrich-main.json');
 const APPLY = process.argv.includes('--apply');
 
 // 这四类字段由 enrich 脚本补充，且无法从 bangumi 抓取桶里重新得到：
+//   cn  中文名      ← enrich-main-bangumi / fetch-ymgal（中文名只在部分条目上能补到，抓取侧没有）
 //   al  别名        ← enrich-main-bangumi / fetch-ymgal（extensionName）
 //   dev 开发商      ← enrich-main-bangumi / fill-main-devs
 //   sc/ar/mu 制作人员 ← enrich-main-bangumi / enrich-main-staff
@@ -34,7 +35,7 @@ const APPLY = process.argv.includes('--apply');
 // tg 题材也在快照里，但要区别对待：fetch-games.mjs 已经内置三级回退，
 // 大部分题材能自己算出来。只有少数条目（早期标签被上游改掉、旧版映射残留）
 // 算不出来，快照只在这些条目的 tg 为空时兜底，有值的以本次计算结果为准。
-const ENRICHED = ['al', 'dev', 'sc', 'ar', 'mu', 'tg'];
+const ENRICHED = ['cn', 'al', 'dev', 'sc', 'ar', 'mu', 'tg'];
 
 const raw = await readFile(MAIN, 'utf8');
 const all = parseWindow(raw, 'GL_DATA');

@@ -1096,7 +1096,7 @@ try {
   const snapItems = snap.items || {};
   const snapFields = Array.isArray(snap.fields) && snap.fields.length
     ? snap.fields
-    : ['al', 'dev', 'sc', 'ar', 'mu', 'tg'];
+    : ['cn', 'al', 'dev', 'sc', 'ar', 'mu', 'tg'];
   const hasVal = (v) => (Array.isArray(v) ? v.length > 0 : v !== undefined && v !== null && String(v).trim() !== '');
   // 与 fetch-games.mjs 同款：快照里存的是「过完抑制」的题材，比对前主库侧也要过一遍
   const curVal = (x, f) => (f === 'tg' && Array.isArray(x[f]) ? suppressRelationalGenres(x[f], x.gt || '', x.cn || x.n || '') : x[f]);

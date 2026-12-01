@@ -5178,3 +5178,35 @@ Edge 158 起，`msedge.exe` 的 launcher 会立刻 `exit 0`，把真正的浏览
 只改构建脚本与门禁，线上数据与页面行为不变；按版本纪律不升版本、不升 SW。距 v2.51.33（22:30）仅 10 分钟，本轮**不发版**。
 
 `check-version` **67/67**、`check-data` **0 问题**（9072 条 / 3519KB）。
+
+## 156. 内部：重建不再丢 cn / meta 来源字段，py 统一重算，`fetch-games` 无变化不写盘（无版本变更）
+
+### 156.1 发现（四个，都是「整份重写」的静默损失）
+
+本轮处理遗留项⑥的后续（`fetch-games` 每次重建都换 `generatedAt`、制造假 diff），用两次跑法复现，并逐字段对比重建前后的主库：
+
+1. **补全快照没存 `cn`**：`snapshot-enrich` 的 `ENRICHED` 只有 `al/dev/sc/ar/mu/tg`。实测重建把 `492255`（マブラヴ オルタネイティヴ トータル・イクリプス 帝都燃ゆ）的中文名「Muv-Luv Alternative Total Eclipse：帝都燃烧」清空——这条 cn 是 `enrich-main-bangumi` 补的，抓取桶里没有。只丢 1 条是因为刚好只有它靠补全拿到 cn，机制上任何「补全来的 cn」都会丢。
+2. **meta 来源字段被抹掉**：重建后的 `GL_META` 从 10 个键掉到 6 个，`genreFilled` / `bgmDetailFilled` / `ymDevFilled` / `keywordGenreFilled`（补全脚本写的来源与时间）整段消失。与 v2.31.0 丢 877 条别名同类：重建只该覆盖它自己算得出的事实。
+3. **重建会把 214 条旧 py 带回来**：桶缓存里的 `py` 是旧版本脚本按 `name_cn / infobox / name` 算的，含假名标题被现行 KANA 守卫清空之前留下的值。`build-pinyin` 已把这些条目清成空串，重建却从缓存原样搬回——「重建」与「补拼音」会互相打架，且这一次是重建把现行策略撤销掉。
+4. `fetch-games` 每次重建都刷新 `generatedAt`，即使数据逐字节相同。
+
+### 156.2 改法
+
+- `snapshot-enrich`：`ENRICHED` 加 `cn`（与 `al/dev/...` 同属「抓取侧拿不到、只能靠补全」的字段）；`fetch-games` 与 `check-data` 的兜底字段清单同步加 `cn`。
+- `fetch-games`：先读现有 `GL_META`，新 meta 用 `{...prevMeta, ...本次值}` 合并，只覆盖自己算得出的键，来源字段原样保留。
+- `fetch-games`：快照叠加之后按 `initials(cn || n)` 对全部条目重算 `py`（快照可能补出 cn，而 py 依赖 cn），重建结果与 `build-pinyin` 口径一致。
+- `fetch-games`：新增「无变化不写盘」——`GL_DATA` 与 meta（除 `generatedAt`）都与现有文件一致时不重写。
+
+### 156.3 验收
+
+- 快照重建：`snapshot-enrich --apply` 1925 条 × 6 字段 → **1962 条 × 7 字段**（`cn 1419`）；`check-data` 的「补全快照一致：1962 条 × 7 字段，异常 0」与快照新鲜度都通过。
+- 重建无损：`fetch-games` 实跑（网络请求 0 次）后与 HEAD 逐字段对比 **0 差异**（修复前是 `py` 214 条 + `cn` 1 条）；`492255` 的 cn 仍在；`GL_META` 仍是 10 个键。
+- py 口径统一：重建时打印「拼音按现行规则重算：214 条与缓存值不同」，结果与 `build-pinyin` 一致（主库拼音仍是 1709/1968）。
+- 无变化不写盘：连跑两次，第一次写盘、第二次打印「主库无变化，未写入（1968 条）」，`sha1` 不变。
+- 测试产物（`data/galgames.js`）已 `git checkout` 还原，本轮不动线上数据。
+
+### 156.4 为什么不是新版本
+
+只改构建脚本、快照与门禁兜底清单，`data/galgames.js` 与线上页面都没变；按版本纪律不升版本、不升 SW。距 v2.51.33（22:30）不足 2 小时，本轮**不发版**。
+
+`check-version` **67/67**、`check-data` **0 问题**（9072 条 / 3519KB）。
