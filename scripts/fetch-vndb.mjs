@@ -3,6 +3,7 @@
 //   node scripts/fetch-vndb.mjs               增量：已匹配的条目直接复用缓存
 //   node scripts/fetch-vndb.mjs --limit=350   只补充热度前 N 条（默认 350）
 //   node scripts/fetch-vndb.mjs --refresh     忽略缓存重新匹配
+//   node scripts/fetch-vndb.mjs --force       越过缩水保护（映射数比现有少 ≥10% 时仍写盘）
 //
 // 匹配策略偏保守：只接受「标题归一后完全相等」的候选，优先发售年相差最小、投票数最高的结果，
 // 避免把《CLANNAD》错配到同社的《Kanon》。匹配结果写入 data/vndb.js，运行时不改主数据结构，
@@ -13,7 +14,7 @@
 import { readFile, writeFile, mkdir, access } from 'node:fs/promises';
 import path from 'node:path';
 import { titleKey } from './text-key.mjs';
-import { sleep } from './util.mjs';
+import { sleep, shrinkBlocked } from './util.mjs';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
 const BUILD_DIR = path.join(ROOT, 'data', 'build');
@@ -23,6 +24,7 @@ const API = 'https://api.vndb.org/kana/vn';
 const UA = 'galgame-library/2.0 (https://github.com/xyykmkefke/galgame-library)';
 const REFRESH = process.argv.includes('--refresh');
 const PRUNE = process.argv.includes('--prune');
+const FORCE = process.argv.includes('--force');
 const LIMIT = Number((process.argv.find((a) => a.startsWith('--limit=')) || '').slice(8)) || 350;
 const DELAY_MS = 1600;
 const FIELDS = 'id,title,alttitle,titles.title,titles.latin,titles.lang,aliases,rating,votecount,length_minutes,released,developers.name';
@@ -173,22 +175,9 @@ async function main() {
 
   await writeFile(CACHE_FILE, JSON.stringify(cache), 'utf8');
 
-  const idSet = new Set(data.map((x) => String(x.i)));
-  const map = {};
-  Object.keys(cache).forEach((id) => {
-    const v = cache[id];
-    if (v && v.v && idSet.has(id)) map[id] = v;
-  });
-
-  const meta = {
-    generatedAt: new Date().toISOString(),
-    source: 'vndb',
-    total: data.length,
-    tried: Object.keys(cache).length,
-    matched: Object.keys(map).length,
-  };
-  // 缩水保护 + 无变化不写盘：map 只由「缓存 ∩ 现有主库」算出，映射数掉 ≥10% 视为主库或缓存异常；
-  // 除生成时间外都没变时也不该重写（否则每次例行重跑都制造 diff、逼着升 SW）。
+  // 先读现有映射再构建：本脚本的缓存只覆盖它自己匹配过的条目，
+  // 重匹配（apply-vndb-rematch）/ 离线标题索引 / 人工修正写进来的映射不在缓存里，
+  // 整份重建会把它们当「未匹配」抹掉（2026-12-01 实测会从 1263 掉到 816）。
   let prevMap = null;
   let prevMeta = null;
   try {
@@ -197,6 +186,31 @@ async function main() {
     prevMap = prev.map || {};
     prevMeta = prev.meta || {};
   } catch { /* 首次生成 */ }
+
+  const idSet = new Set(data.map((x) => String(x.i)));
+  const map = {};
+  // 现有映射先按主库 id 过滤保留（主库已删的条目照旧剔除），再用本脚本缓存覆盖/补充。
+  if (prevMap) {
+    Object.keys(prevMap).forEach((id) => {
+      const v = prevMap[id];
+      if (v && v.v && idSet.has(id)) map[id] = v;
+    });
+  }
+  Object.keys(cache).forEach((id) => {
+    const v = cache[id];
+    if (v && v.v && idSet.has(id)) map[id] = v;
+  });
+
+  const meta = {
+    ...(prevMeta || {}),
+    generatedAt: new Date().toISOString(),
+    source: 'vndb',
+    total: data.length,
+    tried: Object.keys(cache).length,
+    matched: Object.keys(map).length,
+  };
+  // 缩水保护 + 无变化不写盘：映射数掉 ≥10% 视为主库或缓存异常；
+  // 除生成时间外都没变时也不该重写（否则每次例行重跑都制造 diff、逼着升 SW）。
   if (prevMap && shrinkBlocked('VNDB 映射', Object.keys(prevMap).length, Object.keys(map).length, FORCE)) {
     process.exitCode = 1;
     return;

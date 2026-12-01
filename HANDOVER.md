@@ -65,7 +65,7 @@
 | v2.51.32 | 新作索引例行刷新 +1（1340→1341），三步补齐字段同步 | 见第 153 章 |
 | v2.51.33 | 新作索引例行刷新 +6（1341→1347），三步补齐字段同步 | 见第 154 章 |
 
-**当前验收基线：`check-version` 66/66、`check-data` 0 问题、`verify` 295/295。** 改动前先跑这三项确认基线。
+**当前验收基线：`check-version` 67/67、`check-data` 0 问题、`verify` 295/295。** 改动前先跑这三项确认基线。
 
 **已知遗留（第 69.9 节详述）：**
 - 含汉字的 2 个社名（`沥` / `岚娜36号`）仍无拉丁别名（v2.51.21 复核：别名组扩充后其余已覆盖；这两个是单字与带编号的中文社名，读音不唯一，按宁缺勿错不做）
@@ -5149,3 +5149,32 @@ v2.51.29 把新作索引从 1336 刷新到 **1339**（抓取 2100、跳过 761�
 ### 154.6 顺带修：`verify` 误判「浏览器启动后退出」
 
 Edge 158 起，`msedge.exe` 的 launcher 会立刻 `exit 0`，把真正的浏览器交给 `--user-data-dir` 实例继续跑；`getDebugPage()` 原来一见 `proc.exitCode !== null` 就判死，导致整轮验收在「无法连接调试端口 9338」处直接失败（本轮首次运行复现，连跑两次一致）。改为进程退出后仍给 CDP **15s** 宽限，宽限内连得上就继续，连不上才报错并带上退出码；真崩溃时最多多等 15s，不会白等满 60s。`killBrowserTree()` 早就按 profile 目录名兜底杀 launcher 模式，清理无变化。修后 `verify` **295/295**。
+
+## 155. 内部：缩水保护接线补齐 + 映射合并（无版本变更）
+
+### 155.1 发现
+
+巡检按遗留项⑥回看 `fetch-vndb`，发现 §143（`6e205db`）给四个脚本接缩水保护时，`fetch-games` 与 `fetch-vndb` **只加了调用、没加 import 和 `FORCE`**：
+
+- `node scripts/fetch-vndb.mjs --prune` 直接在 `shrinkBlocked is not defined` 处抛错（ReferenceError），发生在写完 `data/vndb.js` 之前；
+- `fetch-games` 同一处调用（`shrinkBlocked('主库', …)`）同样缺接线，一轮完整抓取会在落盘前崩掉、整轮白做。
+
+`node --check` 只能查语法，查不出未定义标识符；`check-data` / `verify` 也不会跑到这条路径，所以两版都没暴露。
+
+### 155.2 更深一层：即使接上 import，`fetch-vndb` 也会毁数据
+
+`fetch-vndb` 的映射原本只由「自己的缓存 ∩ 主库」重建。但 `data/vndb.js` 里 1263 条映射有 **447 条**来自 `apply-vndb-rematch`（A5 重匹配 375）/ 离线标题索引（93）/ 人工修正，这些不在 fetch 缓存里。实测重建结果只有 **816** 条——缩水保护正确地拒写了（`拒写 VNDB 映射：本次 816，现有 1263`），但也说明脚本的写盘路径一直不可用。
+
+改为：**先保留现有映射（按主库 id 过滤，主库已删的照旧剔除），再用本次缓存覆盖/补充**；meta 用 `Object.assign` 保留 `rematchAt / offlineAt / correctedAt` 等来源字段。与 `apply-vndb-rematch` 的合并语义一致。
+
+### 155.3 验收
+
+- 正向：`fetch-games` 实跑（缓存命中，网络请求 0 次）重建 1968 条、正常写盘；测试产物已 `git checkout` 还原。
+- 正向：`fetch-vndb --prune`（不发网络请求）保留 **1263** 条映射，7 条上游评分/标题微更新（`total` 1972 → 1968、`tried` 1840 → 1890 随主库同步）；因是测试跑，`data/vndb.js` 已还原，改动留到下次真实增量。
+- 新门禁：`shrinkBlocked()` 的每个调用点都必须 `import` 自己并定义 `const FORCE`，`check-version` **66 → 67** 项；负向删掉 `fetch-vndb` 的 import 即报 `FAIL shrinkBlocked 调用点已接线：fetch-vndb.mjs`，还原后 67/67。
+
+### 155.4 为什么不是新版本
+
+只改构建脚本与门禁，线上数据与页面行为不变；按版本纪律不升版本、不升 SW。距 v2.51.33（22:30）仅 10 分钟，本轮**不发版**。
+
+`check-version` **67/67**、`check-data` **0 问题**（9072 条 / 3519KB）。

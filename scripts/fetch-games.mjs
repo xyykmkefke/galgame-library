@@ -3,6 +3,7 @@
 //   node scripts/fetch-games.mjs            增量：已有桶缓存直接复用
 //   node scripts/fetch-games.mjs --refresh  清空缓存重抓
 //   node scripts/fetch-games.mjs --tags=galgame,视觉小说   指定标签（默认见 TAGS）
+//   node scripts/fetch-games.mjs --force    越过缩水保护（结果比现有少 ≥10% 时仍写盘）
 //
 // 镜像单次搜索 offset 上限为 1000（offset >= 1000 返回空数组），所以不能按 total 一路翻页，
 // 必须按发售年份分桶，每桶内部翻页；末尾再用 heat / rank / score 三个排序各取前 1000 条兜底，
@@ -15,7 +16,7 @@ import path from 'node:path';
 import { initials } from './build-pinyin.mjs';
 import { genreIdsFromNames, rawTagNames, tagVotes, suppressRelationalGenres } from './genres.mjs';
 import { fillGenres, tagNamesOf } from './genre-fill.mjs';
-import { sleep } from './util.mjs';
+import { sleep, shrinkBlocked } from './util.mjs';
 
 const BASE = 'https://bgmapi.anibt.net';
 const START_YEAR = 1980;
@@ -25,6 +26,7 @@ const OFFSET_LIMIT = 1000;
 const DELAY_MS = 800;
 const USER_AGENT = 'yuc-galgame-list/1.0';
 const REFRESH = process.argv.includes('--refresh');
+const FORCE = process.argv.includes('--force');
 
 const tagArg = (process.argv.find((a) => a.startsWith('--tags=')) || '').slice(7);
 // 默认只收日系 galgame 相关标签：ADV 覆盖大量非 gal 的冒险 / 解谜游戏，不纳入

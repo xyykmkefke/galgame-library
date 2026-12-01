@@ -376,6 +376,22 @@ for (const [name, file] of nodeScripts) {
 check('npm script 目标文件存在', missingScripts.length === 0,
   missingScripts.length ? missingScripts.join(', ') : nodeScripts.length + ' 个');
 
+// ---------- 缩水保护接线完整 ----------
+// shrinkBlocked() 是 util.mjs 的导出；脚本要调用它必须自己 import 并定义 FORCE。
+// 2026-12-01 实测 fetch-games / fetch-vndb 两处调用都没接上（缺 import 与 --force）：
+// 平时不走写盘路径发现不了，一跑就在写完数据之前 ReferenceError，整轮抓取白做。
+const shrinkUnwired = [];
+for (const f of (await readdir(path.join(ROOT, 'scripts'))).filter((n) => n.endsWith('.mjs'))) {
+  const src = await read(path.join('scripts', f));
+  if (src.includes('export function shrinkBlocked')) continue;
+  if (!src.includes('shrinkBlocked(')) continue;
+  const wired = /import\s*\{[^}]*\bshrinkBlocked\b[^}]*\}\s*from\s*'\.\/util\.mjs'/.test(src)
+    && /const FORCE\s*=\s*process\.argv\.includes\('--force'\)/.test(src);
+  if (!wired) shrinkUnwired.push(f);
+}
+check('shrinkBlocked 调用点已接线（import + FORCE）', shrinkUnwired.length === 0,
+  shrinkUnwired.length ? shrinkUnwired.join(', ') : '全部已接');
+
 // ---------- 自校验：HANDOVER 基线里的 check-version 项数必须等于实际项数 ----------
 // 加/删一项就得同步改基线行，否则文档会像 §124 的 verify 项数那样静默漂移；
 // 这条把「本脚本一共几项」变成可自证的：totalCount = 已有项 + 本条自己。
