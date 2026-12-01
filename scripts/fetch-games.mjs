@@ -686,11 +686,18 @@ async function main() {
 
   // 缩水保护：桶抓取失败 / 上游分页截断都会让重建结果变小，而写完即覆盖主库（补全字段靠快照叠回）。
   // 无变化不写盘：缓存全命中的例行重跑除 generatedAt 外都不该变，否则每次都制造假 diff、逼着升 SW。
+  // 比较必须与键顺序无关：快照回灌会在条目末尾追加缺失字段（如 tg），字段值相同但 JSON 顺序不同，
+  // 直接 stringify 比较会误判成「有变化」并重写整份文件（2026-12-02 实测 1 条即触发）。
   if (shrinkBlocked('主库', prevCount, all.length, FORCE)) return;
+  const canon = (v) => JSON.stringify(v, (k, val) => (
+    val && typeof val === 'object' && !Array.isArray(val)
+      ? Object.fromEntries(Object.keys(val).sort().map((kk) => [kk, val[kk]]))
+      : val
+  ));
   if (prevData) {
     const strip = (m) => { const o = { ...(m || {}) }; delete o.generatedAt; return o; };
-    if (JSON.stringify(prevData) === JSON.stringify(all) &&
-        JSON.stringify(strip(prevMeta)) === JSON.stringify(strip(meta))) {
+    if (canon(prevData) === canon(all) &&
+        canon(strip(prevMeta)) === canon(strip(meta))) {
       console.log(`主库无变化，未写入（${all.length} 条）`);
       return;
     }
