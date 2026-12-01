@@ -7,6 +7,7 @@ import path from 'node:path';
 import { GENRES, suppressRelationalGenres } from './genres.mjs';
 import { norm as aliasKey } from './text-key.mjs';
 import { parseWindow } from './window-data.mjs';
+import { initials } from './build-pinyin.mjs';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
 const raw = await readFile(path.join(ROOT, 'data', 'galgames.js'), 'utf8');
@@ -1143,6 +1144,31 @@ try {
 } catch (err) {
   console.log(`FAIL 补全快照不可用：${err.message}`);
   total += 1;
+}
+
+// ---------- 拼音一致性：py 必须等于 initials(cn || n) ----------
+// 覆盖数够不代表值对：cn 是补全脚本后补的、py 还是旧的；或重建从桶缓存把旧 py 搬回来，
+// 都会让拼音首字母搜到错的东西，而「覆盖率 ≥ 底线」这类断言完全看不见。
+// 三块库用同一条规则，必须与 build-pinyin.mjs 完全一致。
+{
+  const blocks = [
+    ['主库', data],
+    ['扩展库', parseWindow(await readFile(path.join(ROOT, 'data', 'vndb-extra.js'), 'utf8'), 'GL_VNDB_EXTRA').list],
+    ['新作', parseWindow(await readFile(path.join(ROOT, 'data', 'recent-extra.js'), 'utf8'), 'GL_RECENT').list],
+  ];
+  const bad = [];
+  blocks.forEach(([label, list]) => {
+    (list || []).forEach((x) => {
+      const want = initials(x.cn || x.n || '');
+      if ((x.py || '') !== want) bad.push(`${label}:${x.i}:${x.py || '空'}→${want || '空'}`);
+    });
+  });
+  if (bad.length) {
+    console.log(`FAIL 拼音与标题不一致：${bad.length} 条（${bad.slice(0, 5).join(', ')}）（运行 npm run build-pinyin）`);
+    total += bad.length;
+  } else {
+    console.log(`PASS 拼音与标题一致：${blocks.reduce((n, [, l]) => n + (l || []).length, 0)} 条`);
+  }
 }
 
 // ---------- 体积预算 ----------
