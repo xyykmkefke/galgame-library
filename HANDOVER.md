@@ -5210,3 +5210,28 @@ Edge 158 起，`msedge.exe` 的 launcher 会立刻 `exit 0`，把真正的浏览
 只改构建脚本、快照与门禁兜底清单，`data/galgames.js` 与线上页面都没变；按版本纪律不升版本、不升 SW。距 v2.51.33（22:30）不足 2 小时，本轮**不发版**。
 
 `check-version` **67/67**、`check-data` **0 问题**（9072 条 / 3519KB）。
+
+## 157. 内部：`GL_META` 解析收敛到 `parseMeta`（无版本变更）
+
+### 157.1 为什么改
+
+`GL_META` 与 `GL_DATA` 在 `data/galgames.js` 里前后相邻，`parseWindow` 的贪婪匹配会跨过两个变量，所以 META 一直用单独的非贪婪正则。这段 8 字符的正则此前在 **9 个脚本里逐字节重复**（`build-pinyin` / `enrich-main-bangumi` / `enrich-main-genres` / `enrich-main-genres-keywords` / `enrich-main-staff` / `fill-main-devs` / `fill-main-devs-ymgal` / `fix-main-genre-tags` / `mark-non-gal`），HANDOVER §130–132 的解析合并也因此把 META 排除在外。
+
+### 157.2 改法
+
+- `scripts/window-data.mjs` 新增 `parseMeta(raw)`：同一条非贪婪正则，未找到时抛「未找到 GL_META」。
+- 9 个脚本改为 `parseMeta(src|raw)`，删掉各自的 `metaMatch` 与重复的「未找到」判断；`mark-non-gal` 的手写 `metaMatch + throw` 一并收敛。
+- `fetch-games` 保留自己的 null 容忍读法（它要在首次生成时静默跳过），`remove-otome` 的通用 `load(file, name)` 不动。
+
+### 157.3 验收
+
+- 9 个脚本逐一 `node --check` 通过。
+- 改前/改后各跑一遍全部 dry-run，`diff -r` **逐字节相同**：
+  `build-pinyin`（主库 0 更新 / 扩展 0 / 新作 0）、`enrich-main-bangumi`（需抓取 0）、`enrich-main-genres`（可补 0）、`enrich-main-genres-keywords`（可补 0）、`enrich-main-staff`（可补 0）、`fill-main-devs`（可补 0）、`fill-main-devs-ymgal`（可补 0）、`fix-main-genre-tags`（无需修正）、`mark-non-gal`（将标记 0）。
+- 过程中曾把 `parseWindow` 的 `new RegExp(...)` 行误替换成 META 正则（`parseWindow` 变成只认 GL_META），被 dry-run 的 `未找到 GL_VNDB` 立刻打红，已复原并重跑全部输出一致。
+
+### 157.4 为什么不是新版本
+
+只改构建脚本、不碰数据与页面；不升版本、不升 SW。距 v2.51.33（22:30）不足 2 小时，本轮**不发版**（新作索引已有 +1 待刷，连同下一轮足量改动一起发）。
+
+`check-version` **67/67**、`check-data` **0 问题**（9072 条 / 3519KB）。

@@ -14,7 +14,7 @@ import { readFile, writeFile } from 'node:fs/promises';
 import { readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { GENRES, suppressRelationalGenres } from './genres.mjs';
-import { parseWindow } from './window-data.mjs';
+import { parseWindow, parseMeta } from './window-data.mjs';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
 const MAIN = path.join(ROOT, 'data', 'galgames.js');
@@ -87,7 +87,7 @@ function loadBuckets() {
 
 const { rt, gt } = loadBuckets();
 const raw = await readFile(MAIN, 'utf8');
-const meta = JSON.parse(raw.match(/window\.GL_META\s*=\s*(\{[\s\S]*?\});/)[1]);
+const meta = parseMeta(raw);
 const all = parseWindow(raw, 'GL_DATA');
 const order = GENRES.map((g) => g.id);
 

@@ -14,7 +14,7 @@ import { readFile, writeFile, mkdir } from 'node:fs/promises';
 import path from 'node:path';
 import { norm } from './text-key.mjs';
 import { sleep } from './util.mjs';
-import { parseWindow } from './window-data.mjs';
+import { parseWindow, parseMeta } from './window-data.mjs';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
 const MAIN = path.join(ROOT, 'data', 'galgames.js');
@@ -117,7 +117,7 @@ async function fetchDetail(id) {
 }
 
 const raw = await readFile(MAIN, 'utf8');
-const meta = JSON.parse(raw.match(/window\.GL_META\s*=\s*(\{[\s\S]*?\});/)[1]);
+const meta = parseMeta(raw);
 const all = parseWindow(raw, 'GL_DATA');
 
 const missing = (x, field) => {

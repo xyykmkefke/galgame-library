@@ -9,7 +9,7 @@
 
 import { readFile, writeFile, rename } from 'node:fs/promises';
 import path from 'node:path';
-import { parseWindow } from './window-data.mjs';
+import { parseWindow, parseMeta } from './window-data.mjs';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
 const FILE = path.join(ROOT, 'data', 'galgames.js');
@@ -25,10 +25,8 @@ if (!ids.size) {
 }
 
 const raw = await readFile(FILE, 'utf8');
-// GL_META 后面紧跟 GL_DATA，贪婪匹配会跨过两个变量，故 META 仍用非贪婪；DATA 用统一解析
-const metaMatch = raw.match(/window\.GL_META\s*=\s*(\{[\s\S]*?\});/);
-if (!metaMatch) throw new Error('未找到 window.GL_META');
-const meta = JSON.parse(metaMatch[1]);
+// GL_META 后面紧跟 GL_DATA，贪婪匹配会跨过两个变量，故 META 用非贪婪（parseMeta）；DATA 用统一解析
+const meta = parseMeta(raw);
 const all = parseWindow(raw, 'GL_DATA');
 
 let changed = 0;

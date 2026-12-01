@@ -11,6 +11,14 @@ export function parseWindow(raw, name) {
   return JSON.parse(m[1]);
 }
 
+// GL_META 与 GL_DATA 在同一个文件里前后相邻，贪婪匹配会跨过两个变量，所以 META 必须非贪婪。
+// 这段正则在 9 个脚本里逐字节重复过，统一到这里。
+export function parseMeta(raw) {
+  const m = raw.match(/window\.GL_META\s*=\s*(\{[\s\S]*?\});/);
+  if (!m) throw new Error('未找到 GL_META');
+  return JSON.parse(m[1]);
+}
+
 export async function readWindowVar(file, name) {
   try {
     return parseWindow(await readFile(file, 'utf8'), name);

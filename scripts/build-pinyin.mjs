@@ -11,6 +11,7 @@ import { readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { pinyin } from 'pinyin-pro';
+import { parseMeta } from './window-data.mjs';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
 const FULL_FILE = path.join(ROOT, 'data', 'galgames.js');
@@ -62,11 +63,10 @@ async function writeArrFile(file, marker, head, list, tail, meta) {
 // 主库：GL_META + GL_DATA 两个赋值，GL_DATA 是数组
 export async function addPinyinMain() {
   const src = await readFile(FULL_FILE, 'utf8');
-  const metaMatch = src.match(/window\.GL_META\s*=\s*(\{[\s\S]*?\});/);
+  const meta = parseMeta(src);
   const open = src.indexOf('[', src.indexOf('window.GL_DATA'));
   const close = src.lastIndexOf(']');
-  if (!metaMatch || open < 0 || close < 0) throw new Error('无法解析 data/galgames.js');
-  const meta = JSON.parse(metaMatch[1]);
+  if (open < 0 || close < 0) throw new Error('无法解析 data/galgames.js');
   const all = JSON.parse(src.slice(open, close + 1));
   let changed = 0;
   all.forEach((x) => {
