@@ -155,13 +155,18 @@ async function pickFreePort(base) {
   throw new Error(`CDP 端口 ${base}~${base + 11} 都被占用`);
 }
 
-// CI runner 首次启动浏览器可能超过 15s（冷 profile、慢盘），等待窗口放宽到 60s；
-// 浏览器进程提前退出则立即报错，避免白等。
+// CI runner 首次启动浏览器可能超过 15s（冷 profile、慢盘），等待窗口放宽到 60s。
+// 进程退出不立即判失败：Edge 158 起 launcher 会立刻 exit 0，把真正的浏览器交给
+// --user-data-dir 指向的实例继续跑（实测 CDP 在 1s 内可用）。逐 pid 判死会把这种
+// 正常启动误报成「启动后退出」。改为退出后给 CDP 15s 宽限，宽限内仍连不上才报错；
+// 若浏览器真崩了，最多多等 15s，不会白等满 60s。
 async function getDebugPage(proc) {
   const deadline = Date.now() + 60000;
+  let exitedAt = 0;
   while (Date.now() < deadline) {
-    if (proc && proc.exitCode !== null) {
-      throw new Error(`浏览器启动后退出（exit ${proc.exitCode}），无法连接调试端口 ${CDP_PORT}`);
+    if (proc && proc.exitCode !== null && !exitedAt) exitedAt = Date.now();
+    if (exitedAt && Date.now() - exitedAt > 15000) {
+      throw new Error(`浏览器启动后退出（exit ${proc.exitCode}），15s 内未能连接调试端口 ${CDP_PORT}`);
     }
     try {
       const res = await fetch(`http://127.0.0.1:${CDP_PORT}/json`);
