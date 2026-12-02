@@ -7,7 +7,7 @@
 //   node scripts/gh-push.mjs ... --dry-run                     只打印计划，不调用写接口
 // 约定：先本地 commit，再运行；发布模式要求工作区干净，且同版本标签不存在。
 import { execFileSync } from 'node:child_process';
-import { readFileSync, writeFileSync, mkdtempSync } from 'node:fs';
+import { readFileSync, writeFileSync, mkdtempSync, mkdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
@@ -15,7 +15,8 @@ const REPO = 'xyykmkefke/galgame-library';
 // 相对定位仓库根目录，不再硬编码绝对路径（迁移前后均可运行）
 const ROOT = path.resolve(import.meta.dirname, '..');
 const TAG = 'v' + JSON.parse(readFileSync(path.join(ROOT, 'package.json'), 'utf8')).version;
-const tmp = mkdtempSync(path.join(tmpdir(), 'gh-push-'));
+mkdirSync(path.join(ROOT, '.loop', 'tmp'), { recursive: true });
+const tmp = mkdtempSync(path.join(ROOT, '.loop', 'tmp', 'gh-push-'));
 
 function fail(message) {
   console.error('\n[gh-push] ' + message);

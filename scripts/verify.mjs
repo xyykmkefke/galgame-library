@@ -8,9 +8,11 @@ import { readFile, rm, writeFile, mkdir } from 'node:fs/promises';
 import { existsSync, readFileSync } from 'node:fs';
 import { spawn, spawnSync } from 'node:child_process';
 import path from 'node:path';
-import os from 'node:os';
 import vm from 'node:vm';
 import { sleep } from './util.mjs';
+
+import { profileDir } from './profile-dir.mjs';
+import { acquireBrowserLock } from './browser-lock.mjs';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
 const BASE_PORT = 8792;
@@ -264,7 +266,7 @@ async function main() {
   // rm 抛 EBUSY（实测 ...\galgame-verify-profile\Functional SAN Data），整轮直接失败。
   // 而且这里原本是 try 之外的裸 await，一旦抛错 finally 根本不执行，
   // 浏览器进程和端口全部泄漏，下一次运行继续撞——三个问题互相放大。
-  const profile = path.join(os.tmpdir(), 'galgame-verify-profile-' + process.pid + '-' + Date.now());
+  const profile = profileDir('galgame-verify-profile-' + process.pid + '-' + Date.now());
   const shots = path.join(ROOT, '.verify');
   await rm(shots, { recursive: true, force: true });
   await mkdir(shots, { recursive: true });
@@ -278,6 +280,7 @@ async function main() {
   let ws = null;
 
   try {
+await acquireBrowserLock({ label: 'galgame-verify' });
     child = spawn(
       browser,
       [
