@@ -122,7 +122,7 @@ for (const item of queue) {
   let best = null;
   for (const kw of kws) {
     const list = await search(kw);
-    const want = new Set(kws.map(normalizeTitle));
+    const want = new Set(kws.map(titleKey));
     want.add(titleKey(item.n));
     want.add(titleKey(item.cn));
     (list || []).forEach((c) => {

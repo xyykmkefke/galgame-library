@@ -165,7 +165,7 @@ async function fetchDetail(gid) {
 
 // 取详情里的别名，去掉与原名 / 中文名重复的项，最多保留 5 个
 function aliasNames(game, baseNames) {
-  const seen = new Set((baseNames || []).map(normalizeTitle).filter(Boolean));
+  const seen = new Set((baseNames || []).map(titleKey).filter(Boolean));
   const out = [];
   ((game && game.extensionName) || []).forEach((e) => {
     const name = String((e && e.name) || '').trim();
