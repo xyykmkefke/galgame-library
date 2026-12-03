@@ -117,7 +117,9 @@ self.addEventListener('fetch', function (e) {
   var url = new URL(req.url);
 
   // 全库数据走 jsDelivr：缓存优先，离线时也能打开
-  if (url.hostname.indexOf('jsdelivr.net') >= 0) {
+  // 主机名必须精确匹配：indexOf('jsdelivr.net') 会命中 notjsdelivr.net、jsdelivr.net.evil.tld，
+  // 而该分支在任何同源校验之前、且无条件写缓存，属潜在的缓存投毒面。
+  if (url.hostname === 'jsdelivr.net' || url.hostname.endsWith('.jsdelivr.net')) {
     e.respondWith(
       caches.match(req).then(function (hit) {
         var net = fetch(req).then(function (res) {
