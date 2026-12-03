@@ -425,6 +425,9 @@ async function main() {
   const otomeMain = await loadOtomeMainIds();
   let fetched = 0;
   let thresholdSkipped = 0;
+  // 桶抓取失败且无旧缓存可回退的个数：--refresh 会先删光本脚本桶缓存，
+  // 单个年份桶通常只占全库 3–7%，全局 10% 缩水保护拦不住，必须单独 fail-closed。
+  let bucketFailed = 0;
 
   for (const tag of TAGS) {
     const slug = tagSlug(tag);
@@ -453,6 +456,7 @@ async function main() {
               items = JSON.parse(await readFile(cacheFile, 'utf8'));
               console.warn(`    ${cacheKey} 使用旧缓存`);
             } else {
+              bucketFailed += 1;
               continue;
             }
           }
@@ -691,6 +695,11 @@ async function main() {
       // 否则 prevCount=0 让缩水保护失效，一次不完整抓取就能直接覆盖。
       throw new Error(`现有主库不可读（${err.message}）；请先恢复 data/galgames.js 再重跑`);
     }
+  }
+
+  if (bucketFailed > 0) {
+    // 缺桶主库会比正常数据少一整年的条目，而比例可能不足 10%：直接中止，不写盘。
+    throw new Error(`${bucketFailed} 个桶抓取失败且无旧缓存，本次不写主库（先修复网络/限流后重跑）`);
   }
 
   const dates = all.map((x) => x.d).filter(Boolean).sort();

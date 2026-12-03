@@ -110,7 +110,9 @@ async function query(title) {
       await sleep(attempt * 3000);
     }
   }
-  return [];
+  // 429 连续耗尽后不能返回 []：调用方会把空结果当成「确实不匹配」写进 cache，
+  // 该条只在 retryPool 才可能重试且 failed 不增。抛错交给调用方计 failed。
+  throw new Error('VNDB 搜索失败：429 限流重试耗尽');
 }
 
 async function exists(file) {
@@ -180,12 +182,18 @@ async function main() {
   // 整份重建会把它们当「未匹配」抹掉（2026-12-01 实测会从 1263 掉到 816）。
   let prevMap = null;
   let prevMeta = null;
-  try {
-    const prevRaw = await readFile(OUT_FILE, 'utf8');
-    const prev = JSON.parse(prevRaw.match(/window\.GL_VNDB\s*=\s*(\{[\s\S]*\});/)[1]);
-    prevMap = prev.map || {};
-    prevMeta = prev.meta || {};
-  } catch { /* 首次生成 */ }
+  if (await exists(OUT_FILE)) {
+    try {
+      const prevRaw = await readFile(OUT_FILE, 'utf8');
+      const prev = JSON.parse(prevRaw.match(/window\.GL_VNDB\s*=\s*(\{[\s\S]*\});/)[1]);
+      prevMap = prev.map || {};
+      prevMeta = prev.meta || {};
+    } catch (err) {
+      // 文件存在但读不出来（多是上次写盘中断留下截断文件）：不能当成首次生成，
+      // 否则既跳过缩水保护，又会只从本脚本缓存重建映射（1263→816 会重演）。
+      throw new Error(`现有 VNDB 映射不可读（${err.message}）；请先恢复 data/vndb.js 再重跑`);
+    }
+  }
 
   const idSet = new Set(data.map((x) => String(x.i)));
   const map = {};

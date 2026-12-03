@@ -367,7 +367,12 @@ async function guardShrink(nextCount, label) {
   try {
     const raw = await readFile(OUT_FILE, 'utf8');
     prevCount = JSON.parse(raw.match(/window\.GL_VNDB_EXTRA\s*=\s*(\{[\s\S]*\});/)[1]).list.length;
-  } catch { /* 首次生成 */ }
+  } catch (err) {
+    if (err.code !== 'ENOENT') {
+      // 文件存在但解析失败（截断/手工改坏）不能当首次生成：prevCount=0 会让缩水保护失效。
+      throw new Error(`现有扩展库不可读（${err.message}）；请先恢复 data/vndb-extra.js 再重跑`);
+    }
+  }
   const blocked = shrinkBlocked(label, prevCount, nextCount, FORCE);
   if (blocked) process.exitCode = 1; // 拒写不等于成功：CI/外层脚本要能看出这次没有写盘
   return blocked;
