@@ -90,9 +90,10 @@ function mapEntry(src, length) {
 removed.forEach((id) => { delete vndb.map[id]; });
 Object.entries(replaceMap).forEach(([id, fix]) => {
   const prev = vndb.map[id];
-  if (!prev) return;
+  // 修正表可以给「当前未映射」的条目指定目标：此前要求 prev 存在，replace 会被静默跳过，
+  // 随后 check-data 报「修正未应用」。
   // 修正表不记录时长；缺省时沿用 enrich-vndb-lengths 已补的值，别每次 apply 都清零
-  vndb.map[id] = mapEntry(fix, fix.l != null ? fix.l : prev.l);
+  vndb.map[id] = mapEntry(fix, fix.l != null ? fix.l : (prev && prev.l) || 0);
 });
 
 added.forEach(({ id, hit }) => {
@@ -101,6 +102,8 @@ added.forEach(({ id, hit }) => {
 
 // 人工 accept 最后落地：即使探测/离线先写入，也以修正表为准
 Object.entries(acceptMap).forEach(([id, fix]) => {
+  // 主库已移除的条目不能再写入，否则 check-data 报孤儿映射
+  if (!visibleIds.has(id)) return;
   const prev = vndb.map[id];
   if (prev && prev.v === fix.v) return;
   vndb.map[id] = mapEntry(fix, fix.l != null ? fix.l : (prev && prev.l) || 0);

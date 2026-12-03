@@ -48,13 +48,18 @@ index.list.forEach((y, i) => {
 });
 console.log(`月幕索引：${index.list.length} 部（${index.meta.lastPage || '?'}/${index.meta.pages || '?'} 页），${byKey.size} 个标题键`);
 
-// 月幕 gid 独占：同一个月幕条目不能同时贴到两条主库记录上。
-// VNDB 离线匹配有 usedVndb 保护，月幕这条链此前没有（现有数据已有 14 组重复 gid）。
-const usedG = new Set(Object.values(ymgal.map || {}).map((x) => Number(x.g)).filter(Boolean));
-Object.values(cache).forEach((h) => { if (h && h.ok && h.g) usedG.add(Number(h.g)); });
-
 const targets = main.filter((x) => x.k !== 'off' && !(ymgal.map && ymgal.map[String(x.i)]));
 console.log(`月幕未匹配可见条目 ${targets.length} 条`);
+
+// 月幕 gid 独占：同一个月幕条目不能同时贴到两条主库记录上。
+// VNDB 离线匹配有 usedVndb 保护，月幕这条链此前没有（现有数据已有 14 组重复 gid）。
+// 注意：本次 targets 自己的旧缓存命中不能算「已占用」——否则 --refresh 会被自己的旧 gid 挡住。
+const targetIds = new Set(targets.map((x) => String(x.i)));
+const usedG = new Set(Object.values(ymgal.map || {}).map((x) => Number(x.g)).filter(Boolean));
+Object.entries(cache).forEach(([id, h]) => {
+  if (targetIds.has(id)) return;
+  if (h && h.ok && h.g) usedG.add(Number(h.g));
+});
 
 const proposals = [];
 const ambiguous = [];
@@ -133,6 +138,14 @@ proposals.forEach((p) => {
     at,
   };
 });
+// --refresh 要能纠正旧命中：本次没再命中的 target，旧 ok 记录必须清掉，
+// 否则旧 gid 永远留在缓存里、还被当作「已占用」。
+if (REFRESH) {
+  const proposed = new Set(proposals.map((p) => String(p.id)));
+  targetIds.forEach((id) => {
+    if (!proposed.has(id) && cache[id] && cache[id].ok) delete cache[id];
+  });
+}
 await writeFileAtomic(OUT, JSON.stringify(cache), 'utf8');
 
 console.log(`离线命中 ${proposals.length} 条（歧义 ${ambiguous.length} 条未采纳）`);

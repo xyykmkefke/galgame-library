@@ -20,12 +20,13 @@ import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { suppressRelationalGenres } from './genres.mjs';
 import { parseWindow } from './window-data.mjs';
-import { writeFileAtomic } from './util.mjs';
+import { writeFileAtomic, shrinkBlocked } from './util.mjs';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
 const MAIN = path.join(ROOT, 'data', 'galgames.js');
 const OUT = path.join(ROOT, 'data', 'enrich-main.json');
 const APPLY = process.argv.includes('--apply');
+const FORCE = process.argv.includes('--force');
 
 // 这四类字段由 enrich 脚本补充，且无法从 bangumi 抓取桶里重新得到：
 //   cn  中文名      ← enrich-main-bangumi / fetch-ymgal（中文名只在部分条目上能补到，抓取侧没有）
@@ -87,13 +88,21 @@ const payload = {
   items: out,
 };
 // 内容没变就不写盘：updatedAt 只是运行日期，例行重跑会制造无意义 diff 与 SW 升级
+let prevCount = 0;
 try {
   const prev = JSON.parse(await readFile(OUT, 'utf8'));
+  prevCount = Object.keys(prev.items || {}).length;
   if (JSON.stringify(prev.items) === JSON.stringify(payload.items) &&
       JSON.stringify(prev.fields) === JSON.stringify(payload.fields)) {
     console.log('\n快照无变化，未写入');
     process.exit(0);
   }
 } catch { /* 首次生成或旧文件不可读，直接写 */ }
+// 快照是全量覆盖：主库变小（部分重建/人工删条目）时同步缩小会把老快照里的补全
+// 永久抹掉，之后重建再也叠不回来。与 fetch-* 同口径，缩水 ≥10% 拒写。
+if (shrinkBlocked('补全快照', prevCount, Object.keys(out).length, FORCE)) {
+  process.exitCode = 1;
+  process.exit(1);
+}
 await writeFileAtomic(OUT, JSON.stringify(payload), 'utf8');
 console.log(`\n已写入 ${OUT}（${Object.keys(out).length} 条）`);

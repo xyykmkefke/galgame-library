@@ -91,10 +91,13 @@ async function main() {
   const vmap = (vndb && vndb.map) || {};
   const items = [];
   let blockedCount = 0;
+  let blocklistSkips = 0;
   const push = (item) => {
     if (!item.n && !item.cn) return;
     if (item.k === 'off') { blockedCount += 1; return; }
-    if (blocked(item, rules)) { blockedCount += 1; return; }
+    // blocklist 命中与 k=off 分开计数：check-data 用 meta.blocked 与主库 k=off 数比对，
+    // 混在一起会在启用 series-blocklist.json 后必然 FAIL。
+    if (blocked(item, rules)) { blocklistSkips += 1; return; }
     items.push(item);
   };
 
@@ -317,6 +320,7 @@ async function main() {
     alias: Object.keys(alias).length,
     aliasSplit,
     blocked: blockedCount,
+    blocklisted: blocklistSkips,
     strongEdges: edgeCount,
     fingerprint: 'sha1:' + inputHash.digest('hex'),
   };

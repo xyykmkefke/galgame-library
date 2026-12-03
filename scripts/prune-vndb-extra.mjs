@@ -34,6 +34,7 @@ const arg = (name, fallback = '') => {
 const policyName = arg('policy', 'conservative');
 const policy = POLICY[policyName];
 const apply = process.argv.includes('--apply');
+const FORCE = process.argv.includes('--force');
 
 if (!policy) {
   console.error(`未知策略：${policyName}，可选 ${Object.keys(POLICY).join(' / ')}`);
@@ -76,6 +77,17 @@ if (policyName !== 'graph') {
   if (!rel || typeof rel !== 'object' || !rel.edges || typeof rel.edges !== 'object') {
     console.error(`VNDB 关系图格式不正确（缺少 edges 对象）：${REL_FILE}`);
     process.exit(1);
+  }
+  // 关系缓存可能只抓了一部分（--limit 试跑或中断）：未处理种子的边缺失，
+  // 按不完整图裁剪会把系列成员当成孤立点误删。必须要求全覆盖。
+  const processedCount = Array.isArray(rel.processed) ? rel.processed.length : 0;
+  const seedCount = Number(rel.seeds) || 0;
+  if (seedCount > processedCount) {
+    console.error(`VNDB 关系图不完整：已处理 ${processedCount} / 种子 ${seedCount}（${REL_FILE}）`);
+    if (!FORCE) {
+      console.error('按不完整图裁剪会误删系列成员；补抓关系或加 --force 明确越过。');
+      process.exit(1);
+    }
   }
   const anchors = new Set(
     Object.values(mainData && mainData.map ? mainData.map : {})
