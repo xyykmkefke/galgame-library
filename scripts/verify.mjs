@@ -341,6 +341,13 @@ await acquireBrowserLock({ label: 'galgame-verify' });
       }
       return false;
     }
+    // 关键步骤（打开详情等）必须「等不到就失败」：只 await 不检查返回值时，
+    // 超时后仍会读上一次残留的 DOM，断言照样 PASS。
+    const requireWaitFor = async (expression, ms = 8000) => {
+      if (!(await waitFor(expression, ms))) {
+        throw new Error('等待超时：' + String(expression).slice(0, 80));
+      }
+    }
     // 数据就绪必须「一等到底」：超时就抛错，别让后面的筛选/下拉断言在未就绪页面上
     // 产生一串「平台只剩 all / 开发商 0 个 / 题材只有 1 项」的假失败（2026-11-30 实测过一次）。
     const waitReady = async () => {
@@ -457,8 +464,14 @@ await acquireBrowserLock({ label: 'galgame-verify' });
     const cards = await cdp.evaluate("document.querySelectorAll('.card').length");
     check('首屏分批渲染 240 张卡片', cards === 240, cards + ' 张');
 
-    const coverFallback = await cdp.evaluate("document.querySelectorAll('.cover img[data-fb]').length");
-    check('封面支持月幕主图兜底', coverFallback > 0, coverFallback + ' 张');
+    // 只数 data-fb 属性等于只验证「标记渲染出来了」，真正兜底在 img 的 onerror 里。
+    // 派发一次 error 事件，断言 src 换成备用地址且 data-fb 被删除；删掉 onerror 分支就会 FAIL。
+    const coverFallback = await cdp.evaluate(
+      "(() => { const img=document.querySelector('.cover img[data-fb]'); if(!img) return { ok:false, why:'无候选' };" +
+      " const fb=img.dataset.fb; const want=new URL(fb, location.href).href;" +
+      " img.dispatchEvent(new Event('error'));" +
+      " return { ok: img.src === want && !img.getAttribute('data-fb'), fb: String(fb).slice(0, 60) }; })()");
+    check('封面加载失败会切到月幕主图兜底', coverFallback.ok === true, coverFallback.fb || coverFallback.why);
 
     const pyReady = await cdp.evaluate('!!(window.GL_DATA || []).find((x) => x.py)');
     check('数据包含拼音首字母字段', pyReady === true);
@@ -1276,23 +1289,34 @@ await acquireBrowserLock({ label: 'galgame-verify' });
         s.dispatchEvent(new Event('change',{bubbles:true})); })()`);
       await sleep(300);
     };
+    // 结果栏的 resultCount 是完整过滤结果数（不受首屏 240 上限影响），
+    // 用它和卡片数对账才能区分「筛选没重绘」和「筛选结果恰好 240」。
+    const filterState = async () => cdp.evaluate(
+      "(() => ({ cards: document.querySelectorAll('.card').length," +
+      " count: Number(document.getElementById('resultCount').textContent) }))()");
+    const totalAll = (await filterState()).count;
     await setSelect('platform', 'Android');
-    const androidInfo = await cdp.evaluate(
-      "(() => ({ n: document.querySelectorAll('.card').length, text: document.getElementById('resultbar').textContent }))()");
-    check('平台筛选生效', androidInfo.n > 0 && androidInfo.n < 800, androidInfo.n + ' 张');
+    const androidInfo = await filterState();
+    check('平台筛选生效',
+      androidInfo.count > 0 && androidInfo.count < totalAll && androidInfo.cards === Math.min(androidInfo.count, 240),
+      androidInfo.count + ' 条 / ' + androidInfo.cards + ' 张');
     await setSelect('platform', 'all');
 
     await cdp.evaluate("(() => { const el=document.getElementById('developer'); el.value='Key'; el.dispatchEvent(new Event('change',{bubbles:true})); })()");
     await sleep(300);
     const devInfo = await cdp.evaluate(
-      "(() => [document.querySelectorAll('.card').length, [...document.querySelectorAll('.card .meta')].every((m)=>/Key/.test(m.textContent))])()");
-    check('开发商筛选生效', devInfo[0] > 0 && devInfo[0] < 240, devInfo[0] + ' 张');
+      "(() => ({ cards: document.querySelectorAll('.card').length," +
+      " count: Number(document.getElementById('resultCount').textContent) }))()");
+    // 不校验 meta 含 Key：多开发商作品的 meta 只显示 dev[0]，按 Key 过滤后它未必排第一。
+    check('开发商筛选生效', devInfo.count > 0 && devInfo.count < 240 && devInfo.cards === devInfo.count,
+      devInfo.count + ' 条 / ' + devInfo.cards + ' 张');
 
     await cdp.evaluate("(() => { const el=document.getElementById('developer'); el.value=''; el.dispatchEvent(new Event('change',{bubbles:true})); })()");
     await sleep(300);
     await setSelect('genre', 'yur');
-    const genreN = await cdp.evaluate("document.querySelectorAll('.card').length");
-    check('题材筛选生效', genreN > 0 && genreN < 400, genreN + ' 张');
+    const genreInfo = await filterState();
+    check('题材筛选生效', genreInfo.count > 0 && genreInfo.count < 240 && genreInfo.cards === genreInfo.count,
+      genreInfo.count + ' 条 / ' + genreInfo.cards + ' 张');
     await setSelect('genre', 'all');
 
     const otoOpt = await cdp.evaluate("!!document.querySelector('#genre option[value=\"oto\"]')");
@@ -1483,7 +1507,7 @@ await acquireBrowserLock({ label: 'galgame-verify' });
 
     // ---------- 详情 ----------
     await cdp.evaluate("document.querySelector('.card .card-link').click()");
-    await waitFor("document.getElementById('modal').hidden === false");
+    await requireWaitFor("document.getElementById('modal').hidden === false");
     const detailMeta = await cdp.evaluate("document.getElementById('detailMeta').textContent");
     check('详情展示平台/开发/发行/剧本', ['平台', '开发', '发行', '剧本'].every((k) => detailMeta.includes(k)), detailMeta.slice(0, 60));
     const simN = await cdp.evaluate("document.querySelectorAll('.sim-card').length");
@@ -1491,10 +1515,16 @@ await acquireBrowserLock({ label: 'galgame-verify' });
     const navInfo = await cdp.evaluate(
       "(() => [document.getElementById('detailNav').hidden, document.getElementById('detailNext').disabled])()");
     check('详情上一部/下一部可用', navInfo[0] === false && navInfo[1] === false, String(navInfo));
+    const detailBefore = await cdp.evaluate("(() => [location.hash, document.getElementById('modalTitle').textContent])()");
     await cdp.evaluate("document.getElementById('detailNext').click()");
     await sleep(300);
-    const changed = await cdp.evaluate("location.hash.includes('d=')");
-    check('详情内可切到下一部并更新 hash', changed === true);
+    const detailAfter = await cdp.evaluate(
+      "(() => [location.hash, document.getElementById('modalTitle').textContent, document.getElementById('modal').hidden])()");
+    // 打开详情这一步本身就会把 d= 写进 hash，只查 location.hash.includes('d=') 恒真：
+    // 即使 detailNext 完全没反应也会通过。必须比较点击前后的 d。
+    check('详情内可切到下一部并更新 hash',
+      detailAfter[0] !== detailBefore[0] && /(?:^|[#&])d=\d+/.test(detailAfter[0]) && detailAfter[2] === false,
+      detailBefore[0].slice(0, 40) + ' → ' + detailAfter[0].slice(0, 40));
     await shot('desktop-detail');
     await cdp.evaluate("document.getElementById('modalClose').click()");
     await sleep(200);
@@ -1503,7 +1533,7 @@ await acquireBrowserLock({ label: 'galgame-verify' });
     const richId = await cdp.evaluate(
       "(() => { const x=(window.GL_DATA||[]).find((x)=>x.dev&&x.dev.length&&x.pl&&x.pl.length); return x ? String(x.i) : ''; })()");
     await cdp.evaluate(`location.hash = '#d=${richId}'`);
-    await waitFor("document.getElementById('modal').hidden === false");
+    await requireWaitFor("document.getElementById('modal').hidden === false");
     const detailLinks = await cdp.evaluate(
       "(() => ({ pl: document.querySelectorAll('#detailMeta [data-jump-type]').length, dev: document.querySelectorAll('#detailMeta [data-jump-dev]').length }))()");
     check('详情平台与开发商逐项可点', detailLinks.pl >= 1, JSON.stringify(detailLinks));
@@ -1522,7 +1552,7 @@ await acquireBrowserLock({ label: 'galgame-verify' });
     const staffId = await cdp.evaluate(
       "(() => { " + STAFF_JS + " const x=(window.GL_DATA||[]).find((x)=>staffOf(x,'sc').length); return x ? String(x.i) : ''; })()");
     await cdp.evaluate(`location.hash = '#d=${staffId}'`);
-    await waitFor("document.getElementById('modal').hidden === false");
+    await requireWaitFor("document.getElementById('modal').hidden === false");
     const staffLinks = await cdp.evaluate("document.querySelectorAll('#detailMeta [data-jump-staff]').length");
     check('详情剧本与制作人员可点', staffLinks >= 1, staffLinks + ' 个');
     const staffJump = await cdp.evaluate(
@@ -3529,28 +3559,25 @@ await acquireBrowserLock({ label: 'galgame-verify' });
     check('未发售作品在卡片上有标识', upcoming.cards > 0 && upcoming.badges === upcoming.cards,
       upcoming.badges + ' 个标识 / ' + upcoming.cards + ' 张卡片');
 
+    // 在 2027 年视图下验证隐藏未发售：该年条目全部未发售，开启后应为 0 张。
+    // 原做法回到「全部」再点开关，但默认排序把未发售排到 240 张之后，
+    // 点击前 up 本来就是 0（beforeHide 算了没用），删掉过滤逻辑也能通过。
+    const upBefore = await cdp.evaluate(
+      "(() => [document.querySelectorAll('.card').length, document.querySelectorAll('.card .badge.upcoming').length])()");
+    await cdp.evaluate("document.getElementById('hideUpcomingBtn').click()");
+    await sleep(500);
+    const upAfter = await cdp.evaluate(
+      "(() => [document.querySelectorAll('.card').length, document.getElementById('hideUpcomingBtn').getAttribute('aria-pressed')])()");
+    check('隐藏未发售开启后不再出现未发售作品',
+      upBefore[1] > 0 && upAfter[0] === 0 && upAfter[1] === 'true',
+      '开启前 ' + upBefore[0] + ' 张（未发售 ' + upBefore[1] + '）/ 开启后 ' + upAfter[0] + ' 张');
+    await cdp.evaluate("document.getElementById('hideUpcomingBtn').click()");
+    await sleep(300);
+
     await cdp.evaluate("(() => { location.hash='#tab=all&rn=0'; })()");
     await sleep(400);
     await cdp.evaluate("document.getElementById('recentBtn').click()");
     await sleep(500);
-    const beforeHide = await cdp.evaluate("document.querySelectorAll('.card').length");
-    await cdp.evaluate("document.getElementById('hideUpcomingBtn').click()");
-    await sleep(500);
-    const afterHide = await cdp.evaluate(
-      "(() => { const cards=[...document.querySelectorAll('.card')]; " +
-      "const byId=new Map((window.GL_DATA||[]).map((x)=>[String(x.i),x])); " +
-      "const d=new Date(); const t=d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'); " +
-      "const norm=(v)=>String(v).length===4?v+'-01-01':String(v); " +
-      "const up=cards.filter((c)=>{const x=byId.get(String(c.dataset.id))||{};return norm(x.d||'')>t;}).length; " +
-      "return { cards: cards.length, up, pressed: document.getElementById('hideUpcomingBtn').getAttribute('aria-pressed') }; })()");
-    check('隐藏未发售开启后不再出现未发售作品',
-      afterHide.up === 0 && afterHide.pressed === 'true',
-      '剩余 ' + afterHide.cards + ' 张 / 未发售 ' + afterHide.up);
-    // 注意：默认排序下未发售作品本就在 583 位之后，首屏 240 张不含它们，
-    // 所以这里只校验「开关生效 + 徽章存在」，不校验数量减少
-    await cdp.evaluate("document.getElementById('hideUpcomingBtn').click()");
-    await sleep(300);
-
     await cdp.evaluate("document.getElementById('recentBtn').click()");
     await sleep(400);
     const sortRestored = await cdp.evaluate("document.getElementById('sort').value");
