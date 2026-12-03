@@ -1,10 +1,10 @@
 // 为现有 VNDB 扩展补充题材：只重抓没有 tg 的条目标签，不重新跑整条抓取链
 // 用法：node scripts/enrich-vndb-tags.mjs
 
-import { readFile, writeFile } from 'node:fs/promises';
+import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { mapVndbGenres, genreFromTitle } from './vndb-genre-map.mjs';
-import { sleep } from './util.mjs';
+import { sleep, writeFileAtomic } from './util.mjs';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
 const FILE = path.join(ROOT, 'data', 'vndb-extra.js');
@@ -95,7 +95,7 @@ async function main() {
   };
   const content = '// 由 scripts/fetch-vndb-extra.mjs 生成，请勿手动修改\n' +
     'window.GL_VNDB_EXTRA = ' + JSON.stringify(data) + ';\n';
-  await writeFile(FILE, content, 'utf8');
+  await writeFileAtomic(FILE, content, 'utf8');
   console.log(`完成：标签补 ${tagAdded}，标题补 ${titleAdded}，仍无题材 ${still} / ${list.length}`);
 }
 

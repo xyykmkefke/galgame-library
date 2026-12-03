@@ -7,9 +7,9 @@
 //
 // 缓存：data/build/main-vndb-staff.json（按 Bangumi id 保存 VNDB staff 原始数组）
 
-import { readFile, writeFile, mkdir } from 'node:fs/promises';
+import { readFile, mkdir } from 'node:fs/promises';
 import path from 'node:path';
-import { sleep } from './util.mjs';
+import { sleep, writeFileAtomic } from './util.mjs';
 import { parseWindow, parseMeta } from './window-data.mjs';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
@@ -103,7 +103,7 @@ for (let i = 0; i < ids.length; i += BATCH) {
     cache[String(owner.i)] = { v: vid, staff: byId.get(vid) || [] };
   });
   fetched += chunk.length;
-  await writeFile(CACHE, JSON.stringify(cache), 'utf8');
+  await writeFileAtomic(CACHE, JSON.stringify(cache), 'utf8');
   console.log(`  已抓取 ${fetched}/${ids.length}`);
   if (i + BATCH < ids.length) await sleep(DELAY);
 }
@@ -151,5 +151,5 @@ const content = '// 由 scripts/fetch-games.mjs 生成，请勿手动修改\n' +
   `window.GL_META = ${JSON.stringify(meta)};\n` +
   `window.GL_DATA = ${JSON.stringify(all)};\n`;
 await mkdir(path.dirname(CACHE), { recursive: true });
-await writeFile(MAIN, content, 'utf8');
+await writeFileAtomic(MAIN, content, 'utf8');
 console.log(`\n已写回：${changes.length} 条`);

@@ -10,10 +10,10 @@
 //
 // 缓存：data/build/bgm-details.json（按 Bangumi id 保存 name_cn 与 infobox 子集）
 
-import { readFile, writeFile, mkdir } from 'node:fs/promises';
+import { readFile, mkdir } from 'node:fs/promises';
 import path from 'node:path';
 import { norm } from './text-key.mjs';
-import { sleep } from './util.mjs';
+import { sleep, writeFileAtomic } from './util.mjs';
 import { parseWindow, parseMeta } from './window-data.mjs';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
@@ -174,7 +174,7 @@ async function worker() {
     fetched += 1;
     if (!detail.ok) failed += 1;
     if (fetched % 25 === 0) {
-      await writeFile(CACHE, JSON.stringify(cache), 'utf8');
+      await writeFileAtomic(CACHE, JSON.stringify(cache), 'utf8');
       console.log(`  抓取 ${fetched}/${pending.length}，失败 ${failed}`);
     }
     await sleep(DELAY);
@@ -182,7 +182,7 @@ async function worker() {
 }
 await Promise.all(Array.from({ length: CONCURRENCY }, () => worker()));
 await mkdir(path.dirname(CACHE), { recursive: true });
-await writeFile(CACHE, JSON.stringify(cache), 'utf8');
+await writeFileAtomic(CACHE, JSON.stringify(cache), 'utf8');
 
 for (const x of targets) {
   const d = cache[String(x.i)];
@@ -246,5 +246,5 @@ meta.bgmDetailFilled = {
 const content = '// 由 scripts/fetch-games.mjs 生成，请勿手动修改\n' +
   `window.GL_META = ${JSON.stringify(meta)};\n` +
   `window.GL_DATA = ${JSON.stringify(all)};\n`;
-await writeFile(MAIN, content, 'utf8');
+await writeFileAtomic(MAIN, content, 'utf8');
 console.log(`\n已写回 ${MAIN}：${changes.length} 条`);

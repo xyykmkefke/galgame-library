@@ -6,9 +6,9 @@
 //   node scripts/enrich-vndb-lengths.mjs --apply
 //   node scripts/enrich-vndb-lengths.mjs --refresh   # 同时刷新已有 l（VNDB 有修订时）
 
-import { readFile, writeFile } from 'node:fs/promises';
+import { readFile } from 'node:fs/promises';
 import path from 'node:path';
-import { sleep, chunk } from './util.mjs';
+import { sleep, chunk, writeFileAtomic } from './util.mjs';
 import { parseWindow } from './window-data.mjs';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
@@ -106,6 +106,6 @@ vndb.meta = Object.assign({}, vndb.meta, {
   lengthFilledAt: new Date().toISOString(),
   lengthFilled: (Number(vndb.meta.lengthFilled) || 0) + written,
 });
-await writeFile(VNDB, '// 由 scripts/fetch-vndb.mjs 生成，请勿手动修改\n' +
+await writeFileAtomic(VNDB, '// 由 scripts/fetch-vndb.mjs 生成，请勿手动修改\n' +
   'window.GL_VNDB = ' + JSON.stringify(vndb) + ';\n', 'utf8');
 console.log(`\n已写回 ${VNDB}：补 ${written} 条时长`);

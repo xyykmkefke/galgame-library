@@ -11,10 +11,10 @@
 //
 // VNDB 匿名限流约 200 次 / 5 分钟，这里固定 1.6s 间隔，命中 429 时等待 60s 再重试。
 
-import { readFile, writeFile, mkdir, access } from 'node:fs/promises';
+import { readFile, mkdir, access } from 'node:fs/promises';
 import path from 'node:path';
 import { titleKey } from './text-key.mjs';
-import { sleep, shrinkBlocked } from './util.mjs';
+import { sleep, shrinkBlocked, writeFileAtomic } from './util.mjs';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
 const BUILD_DIR = path.join(ROOT, 'data', 'build');
@@ -167,13 +167,13 @@ async function main() {
     }
     done += 1;
     if (done % 25 === 0) {
-      await writeFile(CACHE_FILE, JSON.stringify(cache), 'utf8');
+      await writeFileAtomic(CACHE_FILE, JSON.stringify(cache), 'utf8');
       console.log(`  进度 ${done}/${pool.length}，已匹配 ${matched}，失败 ${failed}`);
     }
     await sleep(DELAY_MS);
   }
 
-  await writeFile(CACHE_FILE, JSON.stringify(cache), 'utf8');
+  await writeFileAtomic(CACHE_FILE, JSON.stringify(cache), 'utf8');
 
   // 先读现有映射再构建：本脚本的缓存只覆盖它自己匹配过的条目，
   // 重匹配（apply-vndb-rematch）/ 离线标题索引 / 人工修正写进来的映射不在缓存里，
@@ -225,7 +225,7 @@ async function main() {
   }
   const content = '// 由 scripts/fetch-vndb.mjs 生成，请勿手动修改\n' +
     'window.GL_VNDB = ' + JSON.stringify({ meta, map }) + ';\n';
-  await writeFile(OUT_FILE, content, 'utf8');
+  await writeFileAtomic(OUT_FILE, content, 'utf8');
 
   console.log(`完成：新增匹配 ${matched}，失败 ${failed}，累计匹配 ${meta.matched}/${data.length}（尝试 ${meta.tried}）`);
   console.log(`输出：${OUT_FILE}`);

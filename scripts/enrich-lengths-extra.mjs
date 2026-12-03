@@ -9,11 +9,11 @@
 //
 // 注意：VNDB `/vn` 的 length 是 1–5 枚举，必须用 length_minutes。
 
-import { readFile, writeFile } from 'node:fs/promises';
+import { readFile } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import path from 'node:path';
 import { parseWindow } from './window-data.mjs';
-import { sleep, chunk } from './util.mjs';
+import { sleep, chunk, writeFileAtomic } from './util.mjs';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
 const EXTRA = path.join(ROOT, 'data', 'vndb-extra.js');
@@ -96,7 +96,7 @@ if (wroteExtra) {
     lengthFilledAt: at,
     lengthFilled: (Number(extra.meta.lengthFilled) || 0) + wroteExtra,
   });
-  await writeFile(EXTRA, '// 由 scripts/fetch-vndb-extra.mjs 生成，请勿手动修改\n' +
+  await writeFileAtomic(EXTRA, '// 由 scripts/fetch-vndb-extra.mjs 生成，请勿手动修改\n' +
     'window.GL_VNDB_EXTRA = ' + JSON.stringify(extra) + ';\n', 'utf8');
 }
 if (wroteRecent) {
@@ -104,7 +104,7 @@ if (wroteRecent) {
     lengthFilledAt: at,
     lengthFilled: (Number(recent.meta.lengthFilled) || 0) + wroteRecent,
   });
-  await writeFile(RECENT, '// 由 scripts/fetch-recent-index.mjs 生成，请勿手动修改\n' +
+  await writeFileAtomic(RECENT, '// 由 scripts/fetch-recent-index.mjs 生成，请勿手动修改\n' +
     'window.GL_RECENT = ' + JSON.stringify(recent) + ';\n', 'utf8');
 }
 console.log(`已写回：扩展库 ${wroteExtra} 条、新作 ${wroteRecent} 条`);

@@ -10,11 +10,12 @@
 //   node scripts/enrich-main-genres-keywords.mjs
 //   node scripts/enrich-main-genres-keywords.mjs --apply
 
-import { readFile, writeFile } from 'node:fs/promises';
+import { readFile } from 'node:fs/promises';
 import { readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { GENRES, suppressRelationalGenres } from './genres.mjs';
 import { parseWindow, parseMeta } from './window-data.mjs';
+import { writeFileAtomic } from './util.mjs';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
 const MAIN = path.join(ROOT, 'data', 'galgames.js');
@@ -151,5 +152,5 @@ meta.keywordGenreFilled = { at: new Date().toISOString(), count: changes.length 
 const content = '// 由 scripts/fetch-games.mjs 生成，请勿手动修改\n' +
   `window.GL_META = ${JSON.stringify(meta)};\n` +
   `window.GL_DATA = ${JSON.stringify(all)};\n`;
-await writeFile(MAIN, content, 'utf8');
+await writeFileAtomic(MAIN, content, 'utf8');
 console.log(`\n已写回：${changes.length} 条`);

@@ -7,10 +7,10 @@
 //
 // 缓存：data/build/main-vndb-tags.json（按 VNDB id 保存原始 tags，重复运行不重复请求）
 
-import { readFile, writeFile, mkdir } from 'node:fs/promises';
+import { readFile, mkdir } from 'node:fs/promises';
 import path from 'node:path';
 import { mapVndbGenres } from './vndb-genre-map.mjs';
-import { sleep } from './util.mjs';
+import { sleep, writeFileAtomic } from './util.mjs';
 import { parseWindow, parseMeta } from './window-data.mjs';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
@@ -74,7 +74,7 @@ for (let i = 0; i < need.length; i += BATCH) {
 }
 
 await mkdir(path.dirname(CACHE), { recursive: true });
-await writeFile(CACHE, JSON.stringify(cache), 'utf8');
+await writeFileAtomic(CACHE, JSON.stringify(cache), 'utf8');
 
 const filled = [];
 const empty = [];
@@ -106,5 +106,5 @@ meta.genreFilled = (meta.genreFilled || 0) + filled.length;
 const content = '// 由 scripts/fetch-games.mjs 生成，请勿手动修改\n' +
   `window.GL_META = ${JSON.stringify(meta)};\n` +
   `window.GL_DATA = ${JSON.stringify(all)};\n`;
-await writeFile(MAIN, content, 'utf8');
+await writeFileAtomic(MAIN, content, 'utf8');
 console.log(`\n已写入 ${MAIN}：补 ${filled.length} 条题材`);

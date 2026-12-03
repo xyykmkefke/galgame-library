@@ -11,10 +11,10 @@
 // 输出 data/ymgal.js → window.GL_YMGAL = { meta, map }，map 以 Bangumi id 为键，
 // 值形如 { g, n, cn, d, o, i, s, hc }，由页面在 adoptData() 中挂到 x.ym。
 
-import { readFile, writeFile, mkdir, access } from 'node:fs/promises';
+import { readFile, mkdir, access } from 'node:fs/promises';
 import path from 'node:path';
 import { titleKey } from './text-key.mjs';
-import { sleep, shrinkBlocked } from './util.mjs';
+import { sleep, shrinkBlocked, writeFileAtomic } from './util.mjs';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
 const BUILD_DIR = path.join(ROOT, 'data', 'build');
@@ -243,13 +243,13 @@ async function main() {
     }
     done += 1;
     if (done % 25 === 0) {
-      await writeFile(CACHE_FILE, JSON.stringify(cache), 'utf8');
+      await writeFileAtomic(CACHE_FILE, JSON.stringify(cache), 'utf8');
       console.log(`  进度 ${done}/${pool.length}，已匹配 ${matched}，失败 ${failed}`);
     }
     await sleep(DELAY_MS);
   }
 
-  await writeFile(CACHE_FILE, JSON.stringify(cache), 'utf8');
+  await writeFileAtomic(CACHE_FILE, JSON.stringify(cache), 'utf8');
 
   // 为已匹配条目补别名：详情接口的 extensionName 参与搜索，列表接口拿不到
   const aliasTodo = PRUNE ? [] : Object.keys(cache)
@@ -271,12 +271,12 @@ async function main() {
     }
     detailDone += 1;
     if (detailDone % 25 === 0) {
-      await writeFile(CACHE_FILE, JSON.stringify(cache), 'utf8');
+      await writeFileAtomic(CACHE_FILE, JSON.stringify(cache), 'utf8');
       console.log(`  别名进度 ${detailDone}/${aliasTodo.length}，有别名 ${aliased}，失败 ${detailFailed}`);
     }
     await sleep(DELAY_MS);
   }
-  await writeFile(CACHE_FILE, JSON.stringify(cache), 'utf8');
+  await writeFileAtomic(CACHE_FILE, JSON.stringify(cache), 'utf8');
 
   const idSet = new Set(data.map((x) => String(x.i)));
   const map = {};
@@ -327,7 +327,7 @@ async function main() {
       changed = false;
     }
   } catch { /* 首次生成或旧文件不可读，直接写 */ }
-  if (changed) await writeFile(OUT_FILE, content, 'utf8');
+  if (changed) await writeFileAtomic(OUT_FILE, content, 'utf8');
   else console.log('月幕映射无变化，未写入');
 
   console.log(`完成：新增匹配 ${matched}，失败 ${failed}，累计匹配 ${meta.matched}/${data.length}（尝试 ${meta.tried}）`);

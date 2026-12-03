@@ -13,10 +13,10 @@
 //
 // VNDB 匿名限流约 200 次 / 5 分钟；这里分页间隔 1.2s，命中 429 等 60s。
 
-import { readFile, writeFile } from 'node:fs/promises';
+import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { mapVndbGenres, genreFromTitle } from './vndb-genre-map.mjs';
-import { sleep } from './util.mjs';
+import { sleep, writeFileAtomic } from './util.mjs';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
 const OUT_FILE = path.join(ROOT, 'data', 'recent-extra.js');
@@ -260,7 +260,7 @@ async function main() {
     process.exit(1);
   }
 
-  await writeFile(OUT_FILE, body, 'utf8');
+  await writeFileAtomic(OUT_FILE, body, 'utf8');
   console.log(`已写入 ${OUT_FILE}`);
 }
 
