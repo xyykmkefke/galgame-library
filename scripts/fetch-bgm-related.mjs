@@ -6,13 +6,13 @@
 // 只收 type=4（游戏）、且日期 / 评分 / 封面 / 开发商 / 平台 / 题材齐全的条目；
 // 已存在于主库的 id 与标题全部跳过。输出 data/bgm-extra.js，页面运行时并入全库。
 
-import { readFile, writeFile } from 'node:fs/promises';
+import { readFile } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import path from 'node:path';
 import { initials } from './build-pinyin.mjs';
 import { genreIdsFromNames, rawTagNames } from './genres.mjs';
 import { titleKey } from './text-key.mjs';
-import { sleep } from './util.mjs';
+import { sleep, writeFileAtomic } from './util.mjs';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
 const OUT_FILE = path.join(ROOT, 'data', 'bgm-extra.js');
@@ -263,7 +263,7 @@ async function writeIfChanged(list, meta) {
       return 'refused';
     }
   }
-  await writeFile(OUT_FILE, '// 由 scripts/fetch-bgm-related.mjs 生成，请勿手动修改\n' +
+  await writeFileAtomic(OUT_FILE, '// 由 scripts/fetch-bgm-related.mjs 生成，请勿手动修改\n' +
     'window.GL_BGM_EXTRA = ' + JSON.stringify({ meta, list }) + ';\n', 'utf8');
   return true;
 }
@@ -316,7 +316,7 @@ async function main() {
         console.log(`  关联种子 ${seedDone}/${seeds.length}，候选 ${candidates.size}`);
       }
     });
-    if (SCAN) await writeFile(HEADS_CACHE, JSON.stringify(Object.fromEntries(candidates)), 'utf8');
+    if (SCAN) await writeFileAtomic(HEADS_CACHE, JSON.stringify(Object.fromEntries(candidates)), 'utf8');
   }
 
   if (SCAN) {
@@ -341,11 +341,11 @@ async function main() {
       }
       scanDone += 1;
       if (scanDone % 100 === 0) {
-        await writeFile(DETAILS_CACHE, JSON.stringify(details), 'utf8');
+        await writeFileAtomic(DETAILS_CACHE, JSON.stringify(details), 'utf8');
         console.log(`  详情 ${scanDone}/${todo.length}`);
       }
     });
-    await writeFile(DETAILS_CACHE, JSON.stringify(details), 'utf8');
+    await writeFileAtomic(DETAILS_CACHE, JSON.stringify(details), 'utf8');
 
     const buckets = {};
     const accepted = [];
@@ -369,7 +369,7 @@ async function main() {
       else if (reason === 'gt-not-adv' || reason === 'no-romance-tag') nearMiss.push(row);
     }
     const report = { generatedAt: new Date().toISOString(), candidates: all.length, buckets, accepted, nearMiss };
-    await writeFile(SCAN_OUT, JSON.stringify(report), 'utf8');
+    await writeFileAtomic(SCAN_OUT, JSON.stringify(report), 'utf8');
     console.log('分类：' + Object.entries(buckets).sort((a, b) => b[1] - a[1]).map(([k, v]) => `${k} ${v}`).join(' · '));
     console.log(`符合当前规则 ${accepted.length} 条（其中与主库重名 ${accepted.filter((x) => x.dup).length}）`);
     console.log(`近似候选 ${nearMiss.length} 条`);

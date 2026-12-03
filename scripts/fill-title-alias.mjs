@@ -13,9 +13,10 @@
 //   只采信月幕已有的译名，宁缺毋滥。
 //
 // 用法：node scripts/fill-title-alias.mjs [--apply]
-import { readFile, writeFile } from 'node:fs/promises';
+import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { norm } from './text-key.mjs';
+import { writeFileAtomic } from './util.mjs';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
 const APPLY = process.argv.includes('--apply');
@@ -94,5 +95,5 @@ const before = mainRaw.slice(0, mainRaw.indexOf('window.GL_DATA'));
 const dataEnd = mainRaw.indexOf('\n', mainRaw.indexOf('window.GL_DATA'));
 const after = dataEnd >= 0 ? mainRaw.slice(dataEnd) : '\n';
 const out = before + 'window.GL_DATA = ' + JSON.stringify(main) + ';' + after;
-await writeFile(path.join(ROOT, 'data', 'galgames.js'), out);
+await writeFileAtomic(path.join(ROOT, 'data', 'galgames.js'), out);
 console.log(`\n已写入 data/galgames.js，补入 ${planned.length} 条中文别名。`);

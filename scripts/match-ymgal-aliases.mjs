@@ -8,12 +8,12 @@
 //
 // 输出 data/build/ymgal-alias.json：{ [bangumiId]: { ok, g, n, cn, d, o, i, s, hc, keyword, at } }
 
-import { readFile, writeFile } from 'node:fs/promises';
+import { readFile } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import path from 'node:path';
 import { titleKey } from './text-key.mjs';
 import { parseWindow } from './window-data.mjs';
-import { sleep } from './util.mjs';
+import { sleep, writeFileAtomic } from './util.mjs';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
 const API = 'https://www.ymgal.games';
@@ -163,11 +163,11 @@ for (const item of queue) {
   }
   done += 1;
   if (done % 25 === 0) {
-    await writeFile(OUT, JSON.stringify(cache), 'utf8');
+    await writeFileAtomic(OUT, JSON.stringify(cache), 'utf8');
     console.log(`  进度 ${done}/${queue.length}，命中 ${hits}`);
   }
   await sleep(DELAY_MS);
 }
-await writeFile(OUT, JSON.stringify(cache), 'utf8');
+await writeFileAtomic(OUT, JSON.stringify(cache), 'utf8');
 console.log(`完成：本轮 ${done} 条，命中 ${hits}；缓存共 ${Object.keys(cache).length} 条，其中命中 ${Object.values(cache).filter((x) => x.ok).length}`);
 console.log(`输出：${OUT}`);

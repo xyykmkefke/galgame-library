@@ -25,9 +25,10 @@
 // 对中文用户是纯噪声——既不是用户会打的写法，又会把详情页别名列表挤满。
 const AL_LANGS = new Set(['ja', 'zh-Hans', 'zh-Hant', 'zh']);
 
-import { readFile, writeFile } from 'node:fs/promises';
+import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { norm } from './text-key.mjs';
+import { writeFileAtomic } from './util.mjs';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
 const APPLY = process.argv.includes('--apply');
@@ -118,7 +119,7 @@ for (const t of TARGETS) {
 
   console.log(`${t.file}：${list.length} 条，本次补 ${changed} 条 / 新增 ${added} 个写法（已有 al ${already} 条）`);
   if (changed && APPLY) {
-    await writeFile(p, (headComment ? headComment + '\n' : '') + t.write(obj), 'utf8');
+    await writeFileAtomic(p, (headComment ? headComment + '\n' : '') + t.write(obj), 'utf8');
     console.log(`  已写入 ${t.file}`);
   }
 }

@@ -14,8 +14,9 @@
 //   自动拼音匹配只能用来找候选，不能直接采信：くらやみ横丁 会被误配成 Hending。
 //
 // 用法：node scripts/merge-dev-dups.mjs [--apply]
-import { readFile, writeFile } from 'node:fs/promises';
+import { readFile } from 'node:fs/promises';
 import path from 'node:path';
+import { writeFileAtomic } from './util.mjs';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
 const APPLY = process.argv.includes('--apply');
@@ -78,5 +79,5 @@ const before = raw.slice(0, raw.indexOf('window.GL_DEV_ALIAS'));
 const after = raw.slice(raw.indexOf('window.GL_DEV_ALIAS'));
 const tail = after.slice(after.indexOf('\n'));
 const out = before + 'window.GL_DEV_ALIAS = ' + JSON.stringify(data) + ';' + (tail.startsWith('\n') ? tail : '\n');
-await writeFile(path.join(ROOT, 'data', 'dev-alias.js'), out);
+await writeFileAtomic(path.join(ROOT, 'data', 'dev-alias.js'), out);
 console.log(`\n已写入 data/dev-alias.js，新增 ${applied.length} 条跨语言映射。`);

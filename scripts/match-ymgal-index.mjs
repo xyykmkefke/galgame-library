@@ -9,11 +9,12 @@
 // 口径：归一标题完全相等（主库原名/中文名/Bangumi 别名/VNDB 各语言标题 vs 月幕 name/chineseName）；
 //       年份差 ≤3；纯拉丁开发商名要求词重合；多个候选同分视为歧义跳过。
 
-import { readFile, writeFile } from 'node:fs/promises';
+import { readFile } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import path from 'node:path';
 import { titleKey } from './text-key.mjs';
 import { parseWindow } from './window-data.mjs';
+import { writeFileAtomic } from './util.mjs';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
 const INDEX = path.join(ROOT, 'data', 'build', 'ymgal-index.json');
@@ -132,7 +133,7 @@ proposals.forEach((p) => {
     at,
   };
 });
-await writeFile(OUT, JSON.stringify(cache), 'utf8');
+await writeFileAtomic(OUT, JSON.stringify(cache), 'utf8');
 
 console.log(`离线命中 ${proposals.length} 条（歧义 ${ambiguous.length} 条未采纳）`);
 proposals.slice(0, 30).forEach((p) => console.log(`  [${p.id}] ${p.name} => ${p.y.n}${p.y.cn ? ' / ' + p.y.cn : ''} (${p.y.d || '无日期'})`));

@@ -21,13 +21,14 @@
 //   node scripts/build-alias-groups.mjs           # 预演，打印分组统计
 //   node scripts/build-alias-groups.mjs --apply   # 写入 data/alias-groups.js
 
-import { readFile, writeFile } from 'node:fs/promises';
+import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { PLATFORM_ALIAS } from './platform-alias.mjs';
 import { GENRES } from './genres.mjs';
 import { DEV_CROSS_LANG } from './dev-cross-lang.mjs';
 import { parseWindow } from './window-data.mjs';
 import { romajiAliases } from './dev-romaji.mjs';
+import { writeFileAtomic } from './util.mjs';
 import { cnDevAliases } from './dev-cn-pinyin.mjs';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
@@ -363,5 +364,5 @@ try {
 } catch { /* 首次生成或旧文件不可读，直接写 */ }
 const content = '// 由 scripts/build-alias-groups.mjs 生成，请勿手动修改\n' +
   `window.GL_ALIAS_GROUPS = ${JSON.stringify(payload)};\n`;
-await writeFile(OUT, content, 'utf8');
+await writeFileAtomic(OUT, content, 'utf8');
 console.log(`\n已写入 ${OUT}`);

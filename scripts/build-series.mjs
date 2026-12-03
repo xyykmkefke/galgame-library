@@ -13,9 +13,10 @@
 //   - scripts/series-blocklist.json 可选：命中的条目不参与系列（不删数据、不影响搜索筛选）。
 //   - 身份用稳定 sid（s1、s2…），展示名单独维护；旧标题名写入 alias，兼容旧 hash / 视图。
 
-import { readFile, writeFile } from 'node:fs/promises';
+import { readFile } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 import path from 'node:path';
+import { writeFileAtomic } from './util.mjs';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
 const DATA = path.join(ROOT, 'data');
@@ -329,7 +330,7 @@ async function main() {
   console.log(`体积约 ${(Buffer.byteLength(content) / 1024).toFixed(1)}KB`);
 
   if (!DRY) {
-    await writeFile(OUT_FILE, content, 'utf8');
+    await writeFileAtomic(OUT_FILE, content, 'utf8');
     console.log(`输出：${OUT_FILE}`);
   } else {
     console.log('dry-run，未写文件');

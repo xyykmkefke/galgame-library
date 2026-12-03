@@ -5,9 +5,10 @@
 //   node scripts/fill-main-devs.mjs
 //   node scripts/fill-main-devs.mjs --apply
 
-import { readFile, writeFile } from 'node:fs/promises';
+import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { parseWindow, parseMeta } from './window-data.mjs';
+import { writeFileAtomic } from './util.mjs';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
 const MAIN = path.join(ROOT, 'data', 'galgames.js');
@@ -42,7 +43,7 @@ if (CLEAN) {
   const content = '// 由 scripts/fetch-games.mjs 生成，请勿手动修改\n' +
     `window.GL_META = ${JSON.stringify(meta)};\n` +
     `window.GL_DATA = ${JSON.stringify(all)};\n`;
-  await writeFile(MAIN, content, 'utf8');
+  await writeFileAtomic(MAIN, content, 'utf8');
   console.log(`开发商后缀清理：${changed} 条已更新`);
   process.exit(0);
 }
@@ -80,5 +81,5 @@ meta.devFilled = (meta.devFilled || 0) + targets.length;
 const content = '// 由 scripts/fetch-games.mjs 生成，请勿手动修改\n' +
   `window.GL_META = ${JSON.stringify(meta)};\n` +
   `window.GL_DATA = ${JSON.stringify(all)};\n`;
-await writeFile(MAIN, content, 'utf8');
+await writeFileAtomic(MAIN, content, 'utf8');
 console.log(`\n已写入 ${MAIN}：补 ${targets.length} 条开发商`);

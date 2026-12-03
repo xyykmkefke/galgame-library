@@ -6,10 +6,10 @@
 //
 // 输出 data/build/vndb-titles.json：{ meta, list: [{i,t,a,ti,n,d,r,vc,dv}] }
 
-import { readFile, writeFile } from 'node:fs/promises';
+import { readFile } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import path from 'node:path';
-import { sleep } from './util.mjs';
+import { sleep, writeFileAtomic } from './util.mjs';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
 const OUT = path.join(ROOT, 'data', 'build', 'vndb-titles.json');
@@ -82,7 +82,7 @@ while (true) {
   data.meta.count = data.list.length;
   data.meta.generatedAt = new Date().toISOString();
   pages += 1;
-  await writeFile(OUT, JSON.stringify(data), 'utf8');
+  await writeFileAtomic(OUT, JSON.stringify(data), 'utf8');
   if (pages % 10 === 0 || !json.more) console.log(`  第 ${pages} 页，累计 ${data.list.length} 条，lastId v${data.meta.lastId}`);
   if (!json.more || !results.length) break;
   await sleep(DELAY_MS);

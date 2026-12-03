@@ -16,8 +16,9 @@
 //
 // 幂等：已是数组形态时直接跳过（不重复打包）。
 
-import { readFile, writeFile } from 'node:fs/promises';
+import { readFile } from 'node:fs/promises';
 import path from 'node:path';
+import { writeFileAtomic } from './util.mjs';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
 const FILE = path.join(ROOT, 'data', 'vndb-extra.js');
@@ -108,6 +109,6 @@ console.log(`\nraw：${beforeSize} → ${afterSize}（${afterSize < beforeSize ?
 if (!APPLY) {
   console.log('\n预演完成，未写入。确认后运行：node scripts/pack-staff-dict.mjs --apply');
 } else {
-  await writeFile(FILE, out, 'utf8');
+  await writeFileAtomic(FILE, out, 'utf8');
   console.log(`\n已写入 ${FILE}`);
 }

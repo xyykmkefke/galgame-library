@@ -16,10 +16,11 @@
 // 注意：快照只存「能从外部数据源补出来」的字段，不存抓取本身就有的字段
 //   （评分、封面、热度等），避免把旧值钉死、让上游更新失效。
 
-import { readFile, writeFile } from 'node:fs/promises';
+import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { suppressRelationalGenres } from './genres.mjs';
 import { parseWindow } from './window-data.mjs';
+import { writeFileAtomic } from './util.mjs';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
 const MAIN = path.join(ROOT, 'data', 'galgames.js');
@@ -94,5 +95,5 @@ try {
     process.exit(0);
   }
 } catch { /* 首次生成或旧文件不可读，直接写 */ }
-await writeFile(OUT, JSON.stringify(payload), 'utf8');
+await writeFileAtomic(OUT, JSON.stringify(payload), 'utf8');
 console.log(`\n已写入 ${OUT}（${Object.keys(out).length} 条）`);

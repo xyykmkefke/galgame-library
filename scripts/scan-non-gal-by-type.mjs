@@ -17,10 +17,11 @@
 //
 // 标记 k="off" 仍由 mark-non-gal.mjs 负责，两步分开便于回滚。
 
-import { readFile, writeFile } from 'node:fs/promises';
+import { readFile } from 'node:fs/promises';
 import { readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { parseWindow } from './window-data.mjs';
+import { writeFileAtomic } from './util.mjs';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
 const MAIN = path.join(ROOT, 'data', 'galgames.js');
@@ -163,7 +164,7 @@ if (WRITE) {
   }
   block.updatedAt = new Date().toISOString().slice(0, 10);
   block.note = '非 gal 主库黑名单：手工核对（逆转裁判 / FF / GTA 等）+ 按类型规则筛出（无 galgame 标签的可玩性主导作品）。';
-  await writeFile(BLOCK, JSON.stringify(block, null, 2) + '\n', 'utf8');
+  await writeFileAtomic(BLOCK, JSON.stringify(block, null, 2) + '\n', 'utf8');
   console.log(`\n已写入黑名单：新增 ${added} 条，现有 ${block.items.length} 条`);
   console.log('下一步：node scripts/mark-non-gal.mjs --apply 才会真正标记 k="off"');
 } else {

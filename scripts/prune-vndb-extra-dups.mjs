@@ -5,9 +5,10 @@
 //   node scripts/prune-vndb-extra-dups.mjs
 //   node scripts/prune-vndb-extra-dups.mjs --apply
 
-import { readFile, writeFile } from 'node:fs/promises';
+import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { parseWindow } from './window-data.mjs';
+import { writeFileAtomic } from './util.mjs';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
 const VNDB = path.join(ROOT, 'data', 'vndb.js');
@@ -38,6 +39,6 @@ extra.meta = Object.assign({}, extra.meta, {
   dupPrunedAt: new Date().toISOString(),
   dupPruned: (Number(extra.meta.dupPruned) || 0) + dups.length,
 });
-await writeFile(EXTRA, '// 由 scripts/fetch-vndb-extra.mjs 生成，请勿手动修改\n' +
+await writeFileAtomic(EXTRA, '// 由 scripts/fetch-vndb-extra.mjs 生成，请勿手动修改\n' +
   'window.GL_VNDB_EXTRA = ' + JSON.stringify(extra) + ';\n', 'utf8');
 console.log(`已写回：扩展 ${extra.list.length} 条（-${dups.length}）`);

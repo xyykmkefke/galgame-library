@@ -7,11 +7,12 @@
 //   data/recent-extra.js  新作索引 1329 条（此前漏做，79 条中文名搜不到拼音）
 // 漏做的后果不是「少个字段」，而是自相矛盾：同一部作品在主库能搜「gxshdm」，
 // 在扩展库搜不到，用户只会以为搜索坏了。
-import { readFile, writeFile } from 'node:fs/promises';
+import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { pinyin } from 'pinyin-pro';
 import { parseMeta } from './window-data.mjs';
+import { writeFileAtomic } from './util.mjs';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
 const FULL_FILE = path.join(ROOT, 'data', 'galgames.js');
@@ -56,7 +57,7 @@ function splitFile(src, marker) {
 
 async function writeArrFile(file, marker, head, list, tail, meta) {
   const content = head + JSON.stringify(list) + tail;
-  await writeFile(file, content, 'utf8');
+  await writeFileAtomic(file, content, 'utf8');
   return content.length;
 }
 
@@ -80,7 +81,7 @@ export async function addPinyinMain() {
   const content = '// 由 scripts/fetch-games.mjs 生成，请勿手动修改\n' +
     `window.GL_META = ${JSON.stringify(meta)};\n` +
     `window.GL_DATA = ${JSON.stringify(all)};\n`;
-  await writeFile(FULL_FILE, content, 'utf8');
+  await writeFileAtomic(FULL_FILE, content, 'utf8');
   return { total: all.length, changed };
 }
 
@@ -98,7 +99,7 @@ async function addPinyinListFile(file, marker) {
     if (x.py !== py) { x.py = py; changed += 1; }
   });
   // 只有真的变了才写盘，避免无意义地改动生成物时间戳
-  if (changed) await writeFile(file, head + JSON.stringify(data) + tail, 'utf8');
+  if (changed) await writeFileAtomic(file, head + JSON.stringify(data) + tail, 'utf8');
   return { total: list.length, changed, withCn };
 }
 

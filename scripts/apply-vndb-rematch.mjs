@@ -5,10 +5,11 @@
 //   node scripts/apply-vndb-rematch.mjs
 //   node scripts/apply-vndb-rematch.mjs --apply
 
-import { readFile, writeFile } from 'node:fs/promises';
+import { readFile } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import path from 'node:path';
 import { parseWindow } from './window-data.mjs';
+import { writeFileAtomic } from './util.mjs';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
 const MAIN = path.join(ROOT, 'data', 'galgames.js');
@@ -127,5 +128,5 @@ vndb.meta = Object.assign({}, vndb.meta, {
 delete vndb.meta.offlineTried;
 const content = '// 由 scripts/fetch-vndb.mjs 生成，请勿手动修改\n' +
   'window.GL_VNDB = ' + JSON.stringify(vndb) + ';\n';
-await writeFile(VNDB, content, 'utf8');
+await writeFileAtomic(VNDB, content, 'utf8');
 console.log(`\n已写回 ${VNDB}：+${added.length} 条，累计匹配 ${vndb.meta.matched}`);

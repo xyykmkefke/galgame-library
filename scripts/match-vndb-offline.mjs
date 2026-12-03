@@ -10,11 +10,12 @@
 //   - 发售年差 ≤ 3 年；同一 VNDB id 不重复分配给多条主库
 //   - 多个候选时只接受「命中键数严格更多」的最高分；同分视为歧义，跳过
 
-import { readFile, writeFile } from 'node:fs/promises';
+import { readFile } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import path from 'node:path';
 import { titleKey } from './text-key.mjs';
 import { parseWindow } from './window-data.mjs';
+import { writeFileAtomic } from './util.mjs';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
 const INDEX = path.join(ROOT, 'data', 'build', 'vndb-titles.json');
@@ -190,7 +191,7 @@ proposals.forEach((p) => {
     at,
   };
 });
-await writeFile(OUT, JSON.stringify(out), 'utf8');
+await writeFileAtomic(OUT, JSON.stringify(out), 'utf8');
 
 console.log(`未匹配可见条目 ${unmatched} 条`);
 console.log(`离线命中 ${proposals.length} 条（年份不符 ${rejected.year}、开发商不符 ${rejected.dev}、同分歧义 ${rejected.tie}、VN 已占用 ${rejected.used}）`);

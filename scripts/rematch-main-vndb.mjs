@@ -8,11 +8,11 @@
 // 匹配仍保持保守：标题归一后必须完全命中，发售年差 ≤ 3 年；不做模糊接受。
 // 一次请求用 OR 组合多个关键词，降低 VNDB 请求数与限流风险。
 
-import { readFile, writeFile } from 'node:fs/promises';
+import { readFile } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import path from 'node:path';
 import { titleKey } from './text-key.mjs';
-import { sleep } from './util.mjs';
+import { sleep, writeFileAtomic } from './util.mjs';
 import { parseWindow } from './window-data.mjs';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
@@ -206,14 +206,14 @@ async function worker() {
       console.log(`  [${x.i}] ${x.cn || x.n} -> ${hit.title} (${hit.id}, ${hit.released || '无日期'}) via ${used}`);
     }
     if (tested % 20 === 0) {
-      await writeFile(OUT, JSON.stringify(cache), 'utf8');
+      await writeFileAtomic(OUT, JSON.stringify(cache), 'utf8');
       console.log(`  进度 ${tested}/${targets.length}，命中 ${matched}，失败 ${failed}`);
     }
   }
 }
 
 await Promise.all(Array.from({ length: CONCURRENCY }, () => worker()));
-await writeFile(OUT, JSON.stringify(cache), 'utf8');
+await writeFileAtomic(OUT, JSON.stringify(cache), 'utf8');
 
 console.log(`\n本轮：${tested} 条，命中 ${matched}（${(matched / Math.max(1, tested) * 100).toFixed(1)}%），失败 ${failed}`);
 console.log('命中来源：', bySource);

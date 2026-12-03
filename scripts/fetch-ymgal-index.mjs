@@ -8,10 +8,10 @@
 //
 // 输出 data/build/ymgal-index.json：{ meta, list: [{g,n,cn,d,o,i,s,hc}] }
 
-import { readFile, writeFile } from 'node:fs/promises';
+import { readFile } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import path from 'node:path';
-import { sleep } from './util.mjs';
+import { sleep, writeFileAtomic } from './util.mjs';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
 const OUT = path.join(ROOT, 'data', 'build', 'ymgal-index.json');
@@ -99,12 +99,12 @@ while (true) {
   fetchedPages += 1;
   page += 1;
   if (fetchedPages % 20 === 0 || !results.length || !d.hasNext) {
-    await writeFile(OUT, JSON.stringify(data), 'utf8');
+    await writeFileAtomic(OUT, JSON.stringify(data), 'utf8');
     console.log(`  第 ${data.meta.lastPage}/${data.meta.pages} 页，累计 ${data.list.length} 条`);
   }
   if (!d.hasNext || !results.length || page > data.meta.pages) break;
   await sleep(DELAY_MS);
 }
 
-await writeFile(OUT, JSON.stringify(data), 'utf8');
+await writeFileAtomic(OUT, JSON.stringify(data), 'utf8');
 console.log(`完成：${data.list.length} 条 / ${data.meta.pages} 页，缓存 ${OUT}`);
