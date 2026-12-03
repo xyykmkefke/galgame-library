@@ -3891,6 +3891,19 @@ await acquireBrowserLock({ label: 'galgame-verify' });
     check('全程无 JS 异常', jsErrors.length === 0,
       jsErrors.length ? (jsErrors[0].params.exceptionDetails.exception?.description || '').split('\n')[0] : '');
 
+    // 文档里的 verify 项数必须等于实际执行项数（含本条自身）：
+    // 此前只做 README/HANDOVER 三处互比，增删断言但三处都不改照样全绿。
+    const actualTotal = results.length + 1;
+    const readmeText = readFileSync(path.join(ROOT, 'README.md'), 'utf8');
+    const handoverText = readFileSync(path.join(ROOT, 'HANDOVER.md'), 'utf8');
+    const docCounts = [
+      Number((readmeText.match(/npm run verify\s+#[^\n]*?（(\d+) 项/) || [])[1] || 0),
+      Number((handoverText.match(/`npm run verify` \*\*(\d+)\/\1\*\*/) || [])[1] || 0),
+      Number((handoverText.match(/`verify` (\d+)\/\1。/) || [])[1] || 0),
+    ];
+    check('文档 verify 项数与实际一致', docCounts.every((n) => n === actualTotal),
+      `实际 ${actualTotal} / 文档 ${docCounts.join('、')}`);
+
     const passed = results.filter((r) => r.ok).length;
     console.log(`\n通过 ${passed}/${results.length}`);
     process.exitCode = passed === results.length ? 0 : 1;

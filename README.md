@@ -135,7 +135,7 @@ VNDB 匿名限流约 200 次 / 5 分钟，脚本固定 1.6s 间隔并对 429 退
 npm start          # 本地静态服务
 npm run check-data # 数据校验，含补全快照新鲜度守卫
 npm run check-version # 版本号与文档数字一致性门禁（CI 首步）
-npm run verify     # Edge/Chrome + CDP 自动验收（295 项，含 Gist mock、离线重开、统计与全部数据文件）
+npm run verify     # Edge/Chrome + CDP 自动验收（296 项，含 Gist mock、离线重开、统计与全部数据文件）
 ```
 
 CI：`.github/workflows/ci.yml` 在 push / PR 时依次运行 `check-version`、`check-data` 与 `verify`（Linux 下自动使用系统 Chrome）。

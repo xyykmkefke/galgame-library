@@ -302,14 +302,22 @@ check('README 扩展题材覆盖率', extraPctDoc === extraTgPct,
 
 // ---------- CI 工作流：命令存在、三道门禁都在列 ----------
 const ciRaw = await read('.github/workflows/ci.yml');
-const ciCommands = [...new Set([...ciRaw.matchAll(/npm run ([a-z0-9-]+)/g)].map((m) => m[1]))];
+// 先去掉整行注释与行尾注释，避免「注释里写着 npm run check-data」也算门禁存在。
+const ciCode = ciRaw.split('\n')
+  .map((l) => l.replace(/\s+#.*$/, ''))
+  .filter((l) => !/^\s*#/.test(l))
+  .join('\n');
+const ciCommands = [...new Set([...ciCode.matchAll(/npm run ([a-z0-9-]+)/g)].map((m) => m[1]))];
 const ciMissing = ciCommands.filter((c) => !pkgScripts.has(c));
 check('CI 命令均存在', ciMissing.length === 0, ciMissing.length ? ciMissing.join(', ') : ciCommands.length + ' 个');
 check('CI 含版本门禁', ciCommands.includes('check-version'));
 // §113 只要求「有 check-version」，把 check-data / verify 步骤删掉门禁照样全绿；
 // verify 在 CI 里是直接跑 `node scripts/verify.mjs --keep`，不走 npm script，需单独匹配。
 check('CI 含数据校验', ciCommands.includes('check-data'));
-check('CI 含浏览器验收', /npm run verify|node scripts\/verify\.mjs/.test(ciRaw));
+check('CI 含浏览器验收', /npm run verify|node scripts\/verify\.mjs/.test(ciCode));
+// 允许门禁失败的写法（continue-on-error / if: false）等于把门禁拆掉，必须拦住。
+const ciSoft = /continue-on-error:\s*true|if:\s*false/i.test(ciCode);
+check('CI 门禁未容错', !ciSoft, ciSoft ? '存在 continue-on-error: true 或 if: false' : '无容错');
 
 // ---------- 站点地址四处一致（canonical / og:url / sitemap loc / robots Sitemap） ----------
 // 换仓库名或迁域名时这几处最容易漏改：canonical 与 og:url 影响分享与收录，sitemap/robots 影响抓取。
