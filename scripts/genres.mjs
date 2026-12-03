@@ -69,8 +69,9 @@ export function genreIdsFromNames(names = []) {
 // SLG / SIM（模拟经营、策略、养成）也是可玩性主导，与 RPG/ACT 同类。
 // v2.31.0 排查发现原规则缺这两个词，导致「发明工坊2」(SLG)、「火山的女儿」(SIM 美少女模拟养成)
 // 等 11 条策略 / 模拟类仍被标成百合。含 AVG/ADV 的混合类型由 NARRATIVE_TYPE 自动放行。
+// 英文类型词保持子串匹配（ARPG / Action 也要算），Interactive 由 NARRATIVE_TYPE 放行。
 const HARD_TYPE = /(?:SRPG|RPG|SLG|SIM|FTG|TPS|FPS|ACT|育成|パズル|カード|アクション|シューティング|シミュレーション|音ゲー|リズム|ストラテジー|タワーディフェンス|模拟|模擬)/i;
-const NARRATIVE_TYPE = /(?:AVG|ADV|アドベンチャー|ノベル|ビジュアルノベル|视觉小说|視覚小説)/i;
+const NARRATIVE_TYPE = /(?:AVG|ADV|アドベンチャー|ノベル|ビジュアルノベル|视觉小说|視覚小説|interactive|visual\s*novel)/i;
 const RELATIONAL_GENRES = new Set(['yur', 'bl']);
 // 类型或标题本身就写明百合 / 耽美时，标注是正确的，必须保留
 const YURI_SIGNAL = /百合|yuri|ガールズラブ|女子(?:恋爱|愛)/i;

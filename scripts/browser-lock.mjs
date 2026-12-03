@@ -7,11 +7,12 @@ import net from 'node:net';
 
 const LOCK_PORT = 47811;
 let server = null;
+let pending = null;
 
 function tryListen() {
   return new Promise((resolve) => {
     const s = net.createServer();
-    s.once('error', () => resolve(null));
+    s.once('error', () => { try { s.close(); } catch { /* 未开始监听 */ } resolve(null); });
     s.listen(LOCK_PORT, '127.0.0.1', () => {
       s.removeAllListeners('error');
       // unref：监听端口不参与事件循环保活，脚本跑完能正常退出（端口随进程退出自动释放）。
@@ -22,11 +23,11 @@ function tryListen() {
   });
 }
 
-export async function acquireBrowserLock({ waitMs = 600000, pollMs = 2000, label = '' } = {}) {
-  if (server) return;
+async function waitForLock(waitMs, pollMs, label) {
   const deadline = Date.now() + waitMs;
   let announced = false;
   for (;;) {
+    if (server) return; // 同进程另一个调用已拿到锁
     const s = await tryListen();
     if (s) {
       server = s;
@@ -42,6 +43,14 @@ export async function acquireBrowserLock({ waitMs = 600000, pollMs = 2000, label
     }
     await new Promise((r) => setTimeout(r, pollMs));
   }
+}
+
+export async function acquireBrowserLock({ waitMs = 600000, pollMs = 2000, label = '' } = {}) {
+  if (server) return;
+  // 同进程并发调用必须共享同一个等待，否则第二个调用会因自己持有端口而自锁到超时。
+  if (pending) return pending;
+  pending = waitForLock(waitMs, pollMs, label).finally(() => { pending = null; });
+  return pending;
 }
 
 export function releaseBrowserLock() {

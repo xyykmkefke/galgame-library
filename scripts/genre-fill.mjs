@@ -118,7 +118,7 @@ export function fillGenres({ tagNames = [], gameType = '', vndbTags = [], title 
   // 只看类型会误伤带 galgame 标签的 SLG/RPG（如「温泉ホラーSLG」确实收了，题材是恐怖）。
   // 与 genres.mjs 的 HARD_TYPE 保持同一份词表，别让三处规则漂移
   const HARD = /(?:SRPG|RPG|SLG|SIM|FTG|TPS|FPS|ACT|育成|パズル|カード|アクション|シューティング|シミュレーション|音ゲー|リズム|ストラテジー|タワーディフェンス|模拟|模擬)/i;
-  const NARRATIVE = /(?:AVG|ADV|アドベンチャー|ノベル|ビジュアルノベル|视觉小说|視覚小説|VN)/i;
+  const NARRATIVE = /(?:AVG|ADV|アドベンチャー|ノベル|ビジュアルノベル|视觉小说|視覚小説|VN|interactive|visual\s*novel)/i;
   const GAL_TAG = /^(?:galgame|gal|视觉小说|視覚小説|vn|avg|adv|黄油|eroge|美少女游戏)$/i;
   const hasGalTag = names.some((n) => GAL_TAG.test(norm(n)));
   if (gt && HARD.test(gt) && !NARRATIVE.test(gt) && !hasGalTag) return [];

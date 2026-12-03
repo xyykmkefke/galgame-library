@@ -115,9 +115,11 @@ self.addEventListener('fetch', function (e) {
           // 封面多为跨域 opaque 响应（status 0），同样可以缓存供离线使用
           if (res.ok || res.type === 'opaque') {
             var copy = res.clone();
-            caches.open(CACHE).then(function (cache) {
+            var put = caches.open(CACHE).then(function (cache) {
               return cache.put(req, copy).then(function () { return trimImageCache(cache); });
             });
+            // 缓存写入挂到 waitUntil：只有 respondWith 时 SW 可能在 put 完成前被终止。
+            try { e.waitUntil(put); } catch (err) { /* 事件已结束 */ }
           }
           return res;
         });
@@ -137,7 +139,8 @@ self.addEventListener('fetch', function (e) {
         var net = fetch(req).then(function (res) {
           if (res.ok || res.type === 'opaque') {
             var copy = res.clone();
-            caches.open(CACHE).then(function (cache) { cache.put(req, copy); });
+            var put = caches.open(CACHE).then(function (cache) { return cache.put(req, copy); });
+            try { e.waitUntil(put); } catch (err) { /* 事件已结束 */ }
           }
           return res;
         }).catch(function () {
@@ -158,7 +161,8 @@ self.addEventListener('fetch', function (e) {
         var net = fetch(req).then(function (res) {
           if (res.ok) {
             var copy = res.clone();
-            caches.open(CACHE).then(function (cache) { cache.put(req, copy); });
+            var put = caches.open(CACHE).then(function (cache) { return cache.put(req, copy); });
+            try { e.waitUntil(put); } catch (err) { /* 事件已结束 */ }
           }
           return res;
         }).catch(function () {
@@ -183,7 +187,8 @@ self.addEventListener('fetch', function (e) {
         // 350KB 的 HTML / 2MB 的数据副本 —— 非图片条目不参与 trimImageCache，会无限增长。
         if (res.ok && !url.search) {
           var copy = res.clone();
-          caches.open(CACHE).then(function (cache) { cache.put(req, copy); });
+          var put = caches.open(CACHE).then(function (cache) { return cache.put(req, copy); });
+          try { e.waitUntil(put); } catch (err) { /* 事件已结束 */ }
         }
         return res;
       }).catch(function () {

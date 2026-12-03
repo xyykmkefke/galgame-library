@@ -66,7 +66,11 @@ for (const x of list) {
 const freq = new Map();
 for (const rec of nameArrays.values()) {
   for (const f of ['sc', 'ar', 'mu']) {
-    (rec[f] || []).forEach((n) => freq.set(n, (freq.get(n) || 0) + 1));
+    // 无法还原的字段会保留 number[]，不能把数字当姓名混进词典。
+    (rec[f] || []).forEach((n) => {
+      if (typeof n !== 'string' || !n) return;
+      freq.set(n, (freq.get(n) || 0) + 1);
+    });
   }
 }
 if (!freq.size) {
@@ -91,7 +95,12 @@ for (const [x, rec] of nameArrays) {
   }
 }
 if (unresolved.length) {
-  console.log(`⚠ ${unresolved.length} 处无法还原（示例 ${unresolved.slice(0, 3).join(', ')}），已保留原值`);
+  console.log(`⚠ ${unresolved.length} 处无法还原（示例 ${unresolved.slice(0, 3).join(', ')}）`);
+  if (APPLY) {
+    // 词典是全量重建的：旧数组保持旧 id 却指向新词典，会静默错位，必须拒绝写盘。
+    console.error('存在无法还原的 id 数组，拒绝 --apply（先修复旧词典/数据）');
+    process.exit(1);
+  }
 }
 
 const byFreq = [...freq.entries()].sort((a, b) => b[1] - a[1]);
