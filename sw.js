@@ -85,6 +85,18 @@ self.addEventListener('activate', function (e) {
         return caches.delete(key);
       }));
     }).then(function () {
+      // 清理旧版本写进缓存的一次性查询串副本（?v= / ?check=<ts>）：这些 URL 每次都不同，
+      // 不参与 trimImageCache，会永久留在缓存里。只清同源条目，跨域封面可能带查询串，保留。
+      return caches.open(CACHE).then(function (cache) {
+        return cache.keys().then(function (entries) {
+          return Promise.all(entries.filter(function (r) {
+            var u;
+            try { u = new URL(r.url); } catch (err) { return false; }
+            return u.origin === self.location.origin && !!u.search;
+          }).map(function (r) { return cache.delete(r); }));
+        });
+      });
+    }).then(function () {
       return self.clients.claim();
     })
   );
@@ -166,7 +178,10 @@ self.addEventListener('fetch', function (e) {
   e.respondWith(
     caches.match(req).then(function (hit) {
       var net = fetch(req).then(function (res) {
-        if (res.ok) {
+        // 带查询串的同源请求都是「一次性变体」：检查更新 ?check=<ts>（index.html:8981）、
+        // 强制刷新数据 ?v=<ts>（index.html:3451）。缓存它们只会在 CACHE 里堆一串
+        // 350KB 的 HTML / 2MB 的数据副本 —— 非图片条目不参与 trimImageCache，会无限增长。
+        if (res.ok && !url.search) {
           var copy = res.clone();
           caches.open(CACHE).then(function (cache) { cache.put(req, copy); });
         }
