@@ -11,12 +11,16 @@ import { initials } from './build-pinyin.mjs';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
 const raw = await readFile(path.join(ROOT, 'data', 'galgames.js'), 'utf8');
-const match = raw.match(/window\.GL_DATA\s*=\s*(\[[\s\S]*\]);?/);
-if (!match) {
-  console.error('未找到 window.GL_DATA');
+// 用与其余脚本同一套解析（window-data.mjs）：此前这里是私有的贪婪正则，
+// 文件尾部多一行含分号的注释就会把注释也吃进 JSON，直接抛未捕获异常退出，
+// 与 parseWindow 的「数组或对象、分号必需」口径也不一致。
+let data;
+try {
+  data = parseWindow(raw, 'GL_DATA');
+} catch (err) {
+  console.error(`无法解析 window.GL_DATA：${err.message}`);
   process.exit(1);
 }
-const data = JSON.parse(match[1]);
 
 const GENRE_IDS = new Set(GENRES.map((g) => g.id));
 
@@ -911,18 +915,22 @@ try {
 
   // 组库 = 主库 + 三个扩展库，与前端 adoptData / mergeExtraData 保持一致
   let pool = data.slice();
-  const addExtra = async (file, re, flag) => {
+  const addExtra = async (file, name, flag) => {
+    let s;
     try {
-      const s = await readFile(path.join(ROOT, 'data', file), 'utf8');
-      const m = s.match(re);
-      if (!m) return;
-      const v = JSON.parse(m[1]);
-      (v.list || []).forEach((x) => { x[flag] = 1; pool.push(x); });
-    } catch { /* 缺失已在其他检查里报错 */ }
+      s = await readFile(path.join(ROOT, 'data', file), 'utf8');
+    } catch (err) {
+      if (err.code === 'ENOENT') return; // 文件缺失已由体积/清单检查报错
+      throw err;
+    }
+    // 解析失败不能吞：以前这里 catch 一次，整个扩展库被悄悄排除出别名覆盖池，
+    // checkGroups 仍然 PASS，等于门禁静默降级。让 parseWindow 抛出，外层 catch 记 FAIL。
+    const v = parseWindow(s, name);
+    (v.list || []).forEach((x) => { x[flag] = 1; pool.push(x); });
   };
-  await addExtra('bgm-extra.js', /window\.GL_BGM_EXTRA\s*=\s*([\s\S]*);/, 'bg');
-  await addExtra('vndb-extra.js', /window\.GL_VNDB_EXTRA\s*=\s*([\s\S]*);/, 'ex');
-  await addExtra('recent-extra.js', /window\.GL_RECENT\s*=\s*([\s\S]*);/, 'rn');
+  await addExtra('bgm-extra.js', 'GL_BGM_EXTRA', 'bg');
+  await addExtra('vndb-extra.js', 'GL_VNDB_EXTRA', 'ex');
+  await addExtra('recent-extra.js', 'GL_RECENT', 'rn');
 
   // 按连通分量去重：dev 表每个写法都是 key，同一组会重复出现多次
   const dedupe = (table) => {
