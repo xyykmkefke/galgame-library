@@ -15,6 +15,7 @@
 // 用法：node scripts/fill-title-alias.mjs [--apply]
 import { readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
+import { norm } from './text-key.mjs';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
 const APPLY = process.argv.includes('--apply');
@@ -62,8 +63,11 @@ main.forEach((x) => {
     skippedUnsafe += 1; return;
   }
   const al = x.al || (x.al = []);
-  const lower = al.map((a) => String(a).toLowerCase());
-  if (lower.indexOf(cn.toLowerCase()) >= 0 || String(x.n || '').toLowerCase() === cn.toLowerCase()) {
+  // 判重必须与 check-data / 搜索同一套 norm 口径（NFKC + 去标点）。
+  // 只用 toLowerCase 会把「三色△绘恋」与「三色绘恋」当成两个名字写进别名，
+  // check-data 立刻判为「与标题等价」脏数据。
+  const seen = new Set(al.map(norm));
+  if (seen.has(norm(cn)) || norm(x.n) === norm(cn)) {
     skippedDup += 1; return;
   }
   al.push(cn);
