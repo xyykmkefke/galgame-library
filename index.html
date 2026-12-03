@@ -3708,7 +3708,8 @@
       if (!name) return;
       var e = myMap[String(x.i)];
       var rank = e ? (e.s === 'doing' ? 0 : e.s === 'want' ? 1 : e.s === 'drop' ? 4 : 3) : 2;
-      if (rank >= 4) return;
+      // 已通关（3）与弃坑（4）都不算「下一部」：否则全通系列仍会出现在继续系列里。
+      if (rank >= 3) return;
       var date = String(x.d || '9999-99-99');
       var cur = map[name];
       if (!cur || rank < cur.rank || (rank === cur.rank && date < String(cur.item.d || '9999-99-99'))) {
@@ -4350,6 +4351,7 @@
       'hs=' + (state.highScore ? '1' : '0'),
       'hm=' + (state.hideMine ? '1' : '0'),
       'rn=' + (state.recentOnly ? '1' : '0'),
+      'hu=' + (state.hideUpcoming ? '1' : '0'),
       'v=' + encodeURIComponent(state.view),
       'ms=' + encodeURIComponent(state.mineSort),
       't=' + encodeURIComponent(state.theme)
@@ -4638,10 +4640,18 @@
 
   // 搜索分词：按空白拆分，多个关键词取交集（AND），便于用「作品名 + 季数」缩小范围
   function searchTokens(q) {
-    var s = String(q == null ? '' : q).trim().toLowerCase();
+    // NFKC 先做：全角「ＰｌａｙＳｔａｔｉｏｎ」也要能命中多词别名。
+    var s = String(q == null ? '' : q).normalize('NFKC').trim().toLowerCase();
     if (!s) return [];
     // 整个查询就是一个含空格的平台别名时，不拆 —— 它表达的是单一实体
     if (MULTIWORD_PLATFORM[s]) return [s];
+    // 限定语法的值本身可能含空格（平台:PlayStation Portable）：整段保留，
+    // 否则会被拆成「playstation」限定 + 「portable」普通关键词，结果为空。
+    var m = s.match(/^(-?)(dev|开发商|pl|平台)[:：](.+)$/);
+    if (m) {
+      var body = m[3].trim();
+      if (MULTIWORD_PLATFORM[body]) return [m[1] + m[2] + ':' + body];
+    }
     return s.split(/\s+/).filter(function (t) { return t; });
   }
 
@@ -5465,7 +5475,8 @@
       genre: state.genre, length: state.length, sort: state.sort,
       status: state.status, onlyMine: state.onlyMine, highScore: state.highScore,
       hideMine: state.hideMine, view: state.view, group: state.group,
-      groupBy: state.groupBy, mineSort: state.mineSort
+      groupBy: state.groupBy, mineSort: state.mineSort,
+      recentOnly: state.recentOnly, hideUpcoming: state.hideUpcoming
     };
   }
   function applyView(v) {
@@ -6232,12 +6243,7 @@
     if (!pl && !dv && !gr) return;
     closeStats();
     setTab('all');
-    state.year = 'all';
-    state.q = '';
-    state.status = 'all';
-    state.onlyMine = false;
-    state.hideMine = false;
-    state.highScore = false;
+    resetAllFilters({ year: true });
     if (pl) {
       state.platform = pl.dataset.statPlatform;
       state.dev = '';
@@ -6937,8 +6943,10 @@
     render();
   });
 
-  // 一键清除平台/地区/状态/搜索等筛选，保留当前年份季度与视图偏好
-  $('clearFiltersBtn').addEventListener('click', function () {
+  // 统一清除全部筛选：空态恢复、命令面板、统计跳转共用，避免各处漏项。
+  // opts.year / opts.sort 控制是否连年份与排序一起重置（「清除筛选」按钮保留年份）。
+  function resetAllFilters(opts) {
+    var o = opts || {};
     state.platform = 'all';
     state.dev = '';
     $('developer').value = '';
@@ -6956,6 +6964,13 @@
     state.hideUpcoming = false;
     state.q = '';
     searchEl.value = '';
+    if (o.year) state.year = 'all';
+    if (o.sort) state.sort = 'score';
+  }
+
+  // 一键清除平台/地区/状态/搜索等筛选，保留当前年份季度与视图偏好
+  $('clearFiltersBtn').addEventListener('click', function () {
+    resetAllFilters();
     syncControls();
     render();
     renderHist();
@@ -7241,17 +7256,7 @@
       { name: '导出 JSON', kind: '数据', run: function () { $('exportBtn').click(); } },
       { name: '键盘快捷键', kind: '帮助', run: function () { $('helpBtn').click(); } },
       { name: '清除全部筛选', kind: '筛选', run: function () {
-        state.q = '';
-        searchEl.value = '';
-        state.platform = 'all';
-        state.dev = '';
-        $('developer').value = '';
-        state.genre = 'all';
-        state.sort = 'score';
-        state.status = 'all';
-        state.onlyMine = false;
-        state.highScore = false;
-        state.hideMine = false;
+        resetAllFilters({ year: true, sort: true });
         syncControls();
         render();
       } }
@@ -7447,18 +7452,7 @@
       return;
     }
     if (!e.target.closest('#resetFilters')) return;
-    state.q = '';
-    searchEl.value = '';
-    state.year = 'all';
-    state.platform = 'all';
-    state.dev = '';
-    $('developer').value = '';
-    state.genre = 'all';
-    state.status = 'all';
-    state.sort = 'score';
-    state.onlyMine = false;
-    state.highScore = false;
-    state.hideMine = false;
+    resetAllFilters({ year: true, sort: true });
     renderYears();
     syncControls();
     render();
