@@ -8382,6 +8382,10 @@
         raw.forEach(function (entry, index) {
           var isObj = entry && typeof entry === 'object';
           var id = String(isObj ? entry.id : entry);
+          // 只接受数字 id：备份文件是外部输入。原来这里不校验格式就直接 myMap[id]，
+          // 扩展库未加载完（canValidate=false）时 "id":"__proto__" 会取到 Object.prototype，
+          // 随后把 s/u/t 写到原型上，污染全站条目。loadMine / mergeRemote 早已有同样的守卫。
+          if (!/^\d+$/.test(id)) { skipped += 1; return; }
           if (canValidate && !byId.has(id)) { skipped += 1; return; }
           if (!canValidate) touchedIds.push(id);
           var status = isObj && STATUS[entry.status] ? entry.status : 'want';
