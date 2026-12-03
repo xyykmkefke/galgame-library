@@ -2868,8 +2868,8 @@ await acquireBrowserLock({ label: 'galgame-verify' });
     await cdp.evaluate(`(() => {
       const g = window.__mockGist.gist;
       g.items = g.items.map((it) => String(it.id) === ${JSON.stringify(syncIds[0])}
-        ? Object.assign({}, it, { status: 'done', updatedAt: 9000 }) : it);
-      g.items.push({ id: ${JSON.stringify(extraId)}, status: 'want', addedAt: 500, updatedAt: 500 });
+        ? Object.assign({}, it, { status: 'done', updatedAt: Date.now() + 1000 }) : it);
+      g.items.push({ id: ${JSON.stringify(extraId)}, status: 'want', addedAt: Date.now() - 86400000, updatedAt: Date.now() - 86400000 });
       g.deleted = {};
       window.__mockGist.gist = g;
     })()`);
@@ -2879,7 +2879,7 @@ await acquireBrowserLock({ label: 'galgame-verify' });
       8000);
     check('双向合并：远端新状态与新增条目落地', mergeOk === true, syncIds[0] + ' → done, +' + extraId);
 
-    await cdp.evaluate(`window.__mockGist.gist.deleted = { ${JSON.stringify(extraId)}: 99999999999 }`);
+    await cdp.evaluate(`window.__mockGist.gist.deleted = { ${JSON.stringify(extraId)}: Date.now() + 60000 }`);
     await clickSync('mockgist123');
     const tombOk = await waitFor(
       "(() => { const m=JSON.parse(localStorage.getItem('yuc_gl_mine_v1')||'{}'); const d=JSON.parse(localStorage.getItem('yuc_gl_deleted_v1')||'{}'); return !m[" + JSON.stringify(extraId) + "] && !!d[" + JSON.stringify(extraId) + "]; })()",

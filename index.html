@@ -3844,12 +3844,12 @@
     if (v == null) return null;
     if (typeof v === 'object') {
       return {
-        s: STATUS[v.s] ? v.s : 'want',
-        t: Number(v.t) || Date.now(),
-        u: Number(v.u) || Number(v.t) || Date.now()
+        s: isStatusKey(v.s) ? v.s : 'want',
+        t: localTs(v.t, Date.now()),
+        u: localTs(v.u, localTs(v.t, Date.now()))
       };
     }
-    return { s: 'want', t: Number(v) || Date.now(), u: Number(v) || Date.now() };
+    return { s: 'want', t: localTs(v, Date.now()), u: localTs(v, Date.now()) };
   }
 
   function loadMine() {
@@ -3878,11 +3878,11 @@
       var parsed = raw ? JSON.parse(raw) : {};
       if (!parsed || typeof parsed !== 'object') return {};
       var out = {};
-      var cutoff = Date.now() - DEL_MAX_AGE;
       Object.keys(parsed).forEach(function (id) {
         if (!/^\d+$/.test(id)) return;
-        var ts = Number(parsed[id]) || 0;
-        if (ts >= cutoff) out[id] = ts;
+        // 上下界一起夹：只有下界的旧逻辑会永久保留远未来墓碑。
+        var ts = syncTs(parsed[id]);
+        if (ts) out[id] = ts;
       });
       return out;
     } catch (e) {
@@ -8388,13 +8388,13 @@
           if (!/^\d+$/.test(id)) { skipped += 1; return; }
           if (canValidate && !byId.has(id)) { skipped += 1; return; }
           if (!canValidate) touchedIds.push(id);
-          var status = isObj && STATUS[entry.status] ? entry.status : 'want';
-          var u = Number(isObj && (entry.updatedAt || entry.addedAt)) || 0;
+          var status = isObj && isStatusKey(entry.status) ? entry.status : 'want';
+          var u = localTs(isObj && (entry.updatedAt || entry.addedAt), 0);
           var cur = myMap[id];
           if (!cur) {
             myMap[id] = {
               s: status,
-              t: (isObj && entry.addedAt) || (Date.now() + index),
+              t: localTs(isObj && entry.addedAt, Date.now() + index),
               u: u || Date.now()
             };
             clearDeleted(id);
@@ -8406,7 +8406,7 @@
             cur.s = status;
             cur.u = u;
           }
-          cur.t = Math.min(Number(cur.t) || Infinity, Number(isObj && entry.addedAt) || Infinity) || cur.t;
+          cur.t = Math.min(Number(cur.t) || Infinity, localTs(isObj && entry.addedAt, Infinity)) || cur.t;
           merged += 1;
         });
 
@@ -8514,6 +8514,26 @@
 
   // ---- 云同步：GitHub Gist（Token 仅保存在本机） ----
   var syncCfg = {};
+  // 会话代数：断开或重新保存配置时自增；在途同步请求完成时若代数已变，丢弃旧配置写回。
+  var syncGen = 0;
+  // 远端同步时间戳：只认 [now-180d, now+5min]，非法/远未来一律视为 0（不参与比较）。
+  // 少了这道夹紧，恶意 Gist 用一个 1e15 的墓碑就能让本机与所有设备永久删除该条。
+  function syncTs(v) {
+    var n = Number(v);
+    if (!Number.isFinite(n) || n <= 0) return 0;
+    var now = Date.now();
+    return (n < now - DEL_MAX_AGE || n > now + 5 * 60 * 1000) ? 0 : n;
+  }
+  // 本地/导入时间戳：允许历史时间，但不允许非法值与未来（5 分钟时钟偏差）。
+  function localTs(v, fallback) {
+    var n = Number(v);
+    if (!Number.isFinite(n) || n <= 0 || n > Date.now() + 5 * 60 * 1000) return fallback;
+    return n;
+  }
+  // STATUS 是普通对象：走原型链会把 "constructor"/"toString" 当成合法状态。
+  function isStatusKey(v) {
+    return Object.prototype.hasOwnProperty.call(STATUS, v);
+  }
   var syncBusy = false;
   var syncQueued = false;
   var syncTimer = null;
@@ -8533,7 +8553,9 @@
     }
   }
 
-  function saveSyncCfg(cfg) {
+  function saveSyncCfg(cfg, gen) {
+    // 带代数调用（同步路径）时，旧在途请求不许覆盖用户后来做的断开/改配置。
+    if (gen != null && gen !== syncGen) return;
     syncCfg = cfg || {};
     if (!canStore) return;
     try {
@@ -8603,7 +8625,8 @@
   }
 
   function openSync() {
-    var cfg = loadSyncCfg();
+    // 存储写失败时刚填的 Token 只在内存里；用存储值覆盖会让用户「怎么重填都同步不了」。
+    var cfg = (syncCfg && syncCfg.token) ? syncCfg : loadSyncCfg();
     syncCfg = cfg;
     $('gistToken').value = cfg.token || '';
     $('gistId').value = cfg.gistId || '';
@@ -8663,13 +8686,18 @@
     });
   }
 
-  function gistPull(cfg) {
+  function gistPull(cfg, gen) {
     if (!cfg.gistId) return Promise.resolve(null);
     return gistRequest(cfg, 'GET', '/gists/' + encodeURIComponent(cfg.gistId)).then(function (g) {
       var file = g.files && g.files[GIST_FILE];
       if (!file) return null;
       if (file.truncated && file.raw_url) {
-        return fetchWithTimeout(file.raw_url, { headers: { Authorization: 'Bearer ' + cfg.token } }, 20000)
+        // 不要把 Bearer Token 发给 raw_url 的任意主机：只有 api.github.com 才带凭据。
+        var rawUrl = String(file.raw_url);
+        var rawHost = '';
+        try { rawHost = new URL(rawUrl).hostname; } catch (e) { rawHost = ''; }
+        var rawHeaders = rawHost === 'api.github.com' ? { Authorization: 'Bearer ' + cfg.token } : {};
+        return fetchWithTimeout(rawUrl, { headers: rawHeaders }, 20000)
           .then(function (r) {
             if (!r.ok) throw new Error('读取 Gist 内容失败');
             return r.text();
@@ -8681,14 +8709,14 @@
       // Gist 被删掉时重新创建，不阻断同步
       if (err && err.code === 404) {
         cfg.gistId = '';
-        saveSyncCfg(cfg);
+        saveSyncCfg(cfg, gen);
         return null;
       }
       throw err;
     });
   }
 
-  function gistPush(cfg, payload) {
+  function gistPush(cfg, payload, gen) {
     var body = {
       description: 'Galgame 库 · 我的游玩（私有同步）',
       files: {}
@@ -8709,7 +8737,7 @@
     }
     return req.then(function (g) {
       cfg.gistId = g.id;
-      saveSyncCfg(cfg);
+      saveSyncCfg(cfg, gen);
       return g;
     });
   }
@@ -8743,11 +8771,11 @@
       var id = String(it.id);
       if (!/^\d+$/.test(id)) return;
       var r = {
-        s: STATUS[it.status] ? it.status : 'want',
-        t: Number(it.addedAt) || 0,
-        u: Number(it.updatedAt) || Number(it.addedAt) || 0
+        s: isStatusKey(it.status) ? it.status : 'want',
+        t: syncTs(it.addedAt),
+        u: syncTs(it.updatedAt) || syncTs(it.addedAt)
       };
-      var tomb = Number(remoteDeleted[id]) || Number(myDeleted[id]) || 0;
+      var tomb = syncTs(remoteDeleted[id]) || syncTs(myDeleted[id]) || 0;
       if (tomb && tomb >= r.u) return;
       var l = myMap[id];
       if (!l) {
@@ -8769,8 +8797,8 @@
     });
     Object.keys(remoteDeleted).forEach(function (id) {
       if (!/^\d+$/.test(id)) return;
-      var ts = Number(remoteDeleted[id]) || 0;
-      var maxTs = Math.max(ts, Number(myDeleted[id]) || 0);
+      var ts = syncTs(remoteDeleted[id]);
+      var maxTs = Math.max(ts, syncTs(myDeleted[id]));
       if (!maxTs) return;
       var l = myMap[id];
       // 本地在删除之后又更新过，则以本地为准
@@ -8783,7 +8811,8 @@
   }
 
   function syncNow(silent) {
-    var cfg = loadSyncCfg();
+    // 优先用内存配置：存储写失败时刚填的 Token 只在内存里，从存储重读会把它丢掉。
+    var cfg = (syncCfg && syncCfg.token) ? syncCfg : loadSyncCfg();
     syncCfg = cfg;
     if (!cfg.token) {
       if (!silent) {
@@ -8800,18 +8829,21 @@
       return Promise.resolve(false);
     }
     syncBusy = true;
+    // 记录本次同步的代数：期间若用户断开或改配置，syncGen 会变，完成时不再写回旧 cfg。
+    var gen = syncGen;
     setSyncStatus('同步中…', '');
-    return gistPull(cfg).then(function (remote) {
+    return gistPull(cfg, gen).then(function (remote) {
       var changed = mergeRemote(remote);
       if (changed) {
         saveMine({ fromSync: true });
         render();
       }
-      return gistPush(cfg, buildPayload());
+      return gistPush(cfg, buildPayload(), gen);
     }).then(function () {
+      if (gen !== syncGen) return false; // 已被断开/改配置，丢弃这次结果
       clearSyncRetry();
       cfg.lastSync = Date.now();
-      saveSyncCfg(cfg);
+      saveSyncCfg(cfg, gen);
       markBackup();
       setSyncStatus('已同步 ' + fmtTime(cfg.lastSync), 'ok');
       if (!silent) toast('云同步完成');
@@ -8849,9 +8881,11 @@
       $('gistToken').focus();
       return;
     }
-    var cfg = loadSyncCfg();
+    var cfg = (syncCfg && syncCfg.token) ? syncCfg : loadSyncCfg();
     cfg.token = token;
     cfg.gistId = gistId;
+    // 新配置生效：作废在途旧请求的写回。
+    syncGen += 1;
     saveSyncCfg(cfg);
     syncNow(false);
   });
@@ -8884,6 +8918,8 @@
       return;
     }
     clearStorageFail(GIST_KEY);
+    // 让在途同步请求的旧 cfg 写回失效（否则请求返回会把刚删掉的凭据又写回去）。
+    syncGen += 1;
     syncCfg = {};
     $('gistToken').value = '';
     $('gistId').value = '';
