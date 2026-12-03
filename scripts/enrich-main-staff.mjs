@@ -45,7 +45,8 @@ async function queryStaff(ids) {
       }
       if (!res.ok) throw new Error('HTTP ' + res.status);
       const json = await res.json();
-      return Array.isArray(json.results) ? json.results : [];
+      if (!Array.isArray(json.results)) throw new Error('响应缺少 results 数组');
+      return json.results;
     } catch (err) {
       if (attempt === 3) throw err;
       console.warn(`  重试 ${attempt}/2：${err.message}`);
@@ -57,6 +58,7 @@ async function queryStaff(ids) {
   throw new Error('制作人员请求失败：429 限流重试耗尽');
 }
 
+let staffDropped = 0;
 function staffText(list, field) {
   const out = [];
   const seen = new Set();
@@ -66,11 +68,18 @@ function staffText(list, field) {
       // VNDB 日文原名常带空格（川村 敏江），与 Bangumi 的无空格写法对齐；西文名保留空格
       .replace(/(?<=[\u3400-\u9fff\u3040-\u30ff])\s+(?=[\u3400-\u9fff\u3040-\u30ff])/g, '');
     const key = name.toLowerCase();
-    if (!name || name.length > 60 || seen.has(key)) return;
+    if (!name || name.length > 60 || seen.has(key)) { if (name) staffDropped += 1; return; }
     seen.add(key);
     out.push(name);
   });
-  return out.join('、').slice(0, 400);
+  // 按完整姓名累加，不再对 join 结果做 UTF-16 硬截断（会切出半个人名）。
+  let text = '';
+  for (const name of out) {
+    const add = (text ? '、' : '') + name;
+    if (text.length + add.length > 400) { staffDropped += 1; break; }
+    text += add;
+  }
+  return text;
 }
 
 const raw = await readFile(MAIN, 'utf8');
@@ -91,18 +100,28 @@ if (!REFRESH) {
 
 console.log(`待补制作人员（有 VNDB 映射）：${targets.length} 条`);
 
-const pending = targets.filter((x) => !cache[String(x.i)] || REFRESH);
+const pending = targets.filter((x) => {
+  if (REFRESH) return true;
+  const cur = cache[String(x.i)];
+  if (!cur) return true;
+  // 映射被重匹配改号后，旧缓存是另一部作品的 staff；按 v 复核，不一致必须重抓。
+  return String(cur.v) !== String(vmap[String(x.i)].v);
+});
 const ids = pending.map((x) => vmap[String(x.i)].v);
 let fetched = 0;
 for (let i = 0; i < ids.length; i += BATCH) {
   const chunk = ids.slice(i, i + BATCH);
   const results = await queryStaff(chunk);
   const byId = new Map(results.map((r) => [String(r.id), Array.isArray(r.staff) ? r.staff : []]));
+  const missingIds = [];
   chunk.forEach((vid, j) => {
     const owner = pending[i + j];
-    cache[String(owner.i)] = { v: vid, staff: byId.get(vid) || [] };
+    // 未被返回的 id 不能写空 staff（会被当成「确实没有资料」永久缓存），留待下轮重试。
+    if (!byId.has(vid)) { missingIds.push(vid); return; }
+    cache[String(owner.i)] = { v: vid, staff: byId.get(vid) };
   });
-  fetched += chunk.length;
+  if (missingIds.length) console.warn(`  ${missingIds.length} 个 VNDB id 未被返回（未缓存）：${missingIds.slice(0, 5).join(', ')}`);
+  fetched += chunk.length - missingIds.length;
   await writeFileAtomic(CACHE, JSON.stringify(cache), 'utf8');
   console.log(`  已抓取 ${fetched}/${ids.length}`);
   if (i + BATCH < ids.length) await sleep(DELAY);
@@ -141,6 +160,21 @@ if (!changes.length) {
   console.log('\n无新增，未写数据');
   process.exit(0);
 }
+
+// 写前自检：本脚本用模板整份重写主库，只允许「规模不变、只含 GL_META/GL_DATA、
+// changes 都指向现有条目」。任一不满足就拒绝，避免解析口径漂移时写出残缺主库。
+if (all.length !== Number(meta.count)) {
+  throw new Error(`主库条数 ${all.length} 与 meta.count ${meta.count} 不一致，拒绝重写`);
+}
+const globals = [...new Set([...raw.matchAll(/window\.(GL_[A-Z_]+)/g)].map((m) => m[1]))].sort();
+if (globals.join(',') !== 'GL_DATA,GL_META') {
+  throw new Error(`主库包含意外的全局变量（${globals.join(', ')}），拒绝重写`);
+}
+const allIds = new Set(all.map((x) => String(x.i)));
+changes.forEach((c) => {
+  if (!allIds.has(String(c.id))) throw new Error(`待写条目 ${c.id} 不在主库，拒绝重写`);
+});
+if (staffDropped) console.warn(`提示：${staffDropped} 个姓名因过长/重复/超 400 字被跳过`);
 
 const counts = changes.reduce((acc, c) => {
   Object.keys(c.patch).forEach((k) => { acc[k] = (acc[k] || 0) + 1; });
