@@ -47,6 +47,11 @@ index.list.forEach((y, i) => {
 });
 console.log(`月幕索引：${index.list.length} 部（${index.meta.lastPage || '?'}/${index.meta.pages || '?'} 页），${byKey.size} 个标题键`);
 
+// 月幕 gid 独占：同一个月幕条目不能同时贴到两条主库记录上。
+// VNDB 离线匹配有 usedVndb 保护，月幕这条链此前没有（现有数据已有 14 组重复 gid）。
+const usedG = new Set(Object.values(ymgal.map || {}).map((x) => Number(x.g)).filter(Boolean));
+Object.values(cache).forEach((h) => { if (h && h.ok && h.g) usedG.add(Number(h.g)); });
+
 const targets = main.filter((x) => x.k !== 'off' && !(ymgal.map && ymgal.map[String(x.i)]));
 console.log(`月幕未匹配可见条目 ${targets.length} 条`);
 
@@ -83,6 +88,7 @@ for (const g of targets) {
         devOk = !a.length || !b.length || a.some((x) => b.some((z) => x === z || x.includes(z) || z.includes(x)));
       }
       if (!devOk) return;
+      if (usedG.has(Number(y.g))) return;
       const cur = cand.get(y.g) || { y, keys: new Set(), gap: 9 };
       cur.keys.add(k);
       if (gap < cur.gap) cur.gap = gap;
@@ -106,6 +112,7 @@ for (const g of targets) {
     ambiguous.push(row);
     continue;
   }
+  usedG.add(Number(top.y.g));
   proposals.push(row);
 }
 

@@ -6,10 +6,11 @@
 //   node scripts/apply-ymgal-aliases.mjs
 //   node scripts/apply-ymgal-aliases.mjs --apply
 
-import { readFile, writeFile } from 'node:fs/promises';
+import { readFile } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import path from 'node:path';
 import { parseWindow } from './window-data.mjs';
+import { writeFileAtomic } from './util.mjs';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
 const YMGAL = path.join(ROOT, 'data', 'ymgal.js');
@@ -24,15 +25,23 @@ const main = parseWindow(await readFile(MAIN, 'utf8'), 'GL_DATA');
 const cache = existsSync(CACHE) ? JSON.parse(await readFile(CACHE, 'utf8')) : {};
 
 const visible = new Map(main.filter((x) => x.k !== 'off').map((x) => [String(x.i), x]));
+// 月幕 gid 独占：一个 gid 只能贴给一条主库记录。匹配阶段已做过滤，这里再兜一次，
+// 防止旧缓存里残留的重复 gid 被写回（现有数据已有 14 组历史重复，不再新增）。
+const usedG = new Map();
+Object.entries(ymgal.map || {}).forEach(([id, h]) => { if (h && h.g) usedG.set(Number(h.g), id); });
 const added = [];
+let conflicts = 0;
 for (const [id, hit] of Object.entries(cache)) {
   if (!hit || !hit.ok || !hit.g) continue;
   if (!visible.has(id)) continue;
   if (ymgal.map[id] && ymgal.map[id].g) continue;
+  const g = Number(hit.g);
+  if (usedG.has(g)) { conflicts += 1; continue; }
+  usedG.set(g, id);
   added.push({ id, hit, name: visible.get(id).cn || visible.get(id).n || '' });
 }
 
-console.log(`可新增月幕匹配：${added.length} 条`);
+console.log(`可新增月幕匹配：${added.length} 条${conflicts ? `（gid 冲突跳过 ${conflicts} 条）` : ''}`);
 added.slice(0, 20).forEach((a) => console.log(`  [${a.id}] ${a.name} -> ${a.hit.n}${a.hit.cn ? ' / ' + a.hit.cn : ''} (${a.hit.d || '无日期'})`));
 
 if (!APPLY) {
@@ -62,7 +71,7 @@ ymgal.meta = Object.assign({}, ymgal.meta, {
   aliasMatchedAt: new Date().toISOString(),
   aliasAdded: (Number(ymgal.meta.aliasAdded) || 0) + added.length,
 });
-await writeFile(YMGAL, '// 由 scripts/fetch-ymgal.mjs 生成，请勿手动修改\n' +
+await writeFileAtomic(YMGAL, '// 由 scripts/fetch-ymgal.mjs 生成，请勿手动修改\n' +
   'window.GL_YMGAL = ' + JSON.stringify(ymgal) + ';\n', 'utf8');
 console.log(`\n已写回 ${YMGAL}：+${added.length} 条，累计匹配 ${ymgal.meta.matched}`);
 
@@ -81,6 +90,6 @@ if (existsSync(MAP_CACHE)) {
       hc: hit.hc ? 1 : 0,
     };
   });
-  await writeFile(MAP_CACHE, JSON.stringify(mapCache), 'utf8');
+  await writeFileAtomic(MAP_CACHE, JSON.stringify(mapCache), 'utf8');
   console.log(`已同步 ${MAP_CACHE}：${Object.keys(mapCache).length} 条`);
 }

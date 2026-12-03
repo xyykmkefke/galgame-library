@@ -89,6 +89,10 @@ const targets = main.filter((x) => {
 const queue = LIMIT ? targets.slice(0, LIMIT) : targets;
 console.log(`月幕未匹配可见条目 ${targets.length} 条，本轮探测 ${queue.length} 条（已缓存 ${Object.keys(cache).length}）`);
 
+// 月幕 gid 独占：同一月幕条目不能贴到两条主库记录上。已有映射与缓存命中都算已占用。
+const usedG = new Set(Object.values(ymgal.map || {}).map((x) => Number(x.g)).filter(Boolean));
+Object.values(cache).forEach((h) => { if (h && h.ok && h.g) usedG.add(Number(h.g)); });
+
 function keywordsFor(item) {
   const out = [];
   const seen = new Set();
@@ -128,6 +132,7 @@ for (const item of queue) {
     (list || []).forEach((c) => {
       const keys = [titleKey(c.name), titleKey(c.chineseName)].filter(Boolean);
       if (!keys.some((k) => want.has(k))) return;
+      if (usedG.has(Number(c.id))) return;
       const cy = yearOf(c.releaseDate);
       const gap = year && cy ? Math.abs(cy - year) : 9;
       if (gap > 3) return;
@@ -139,6 +144,7 @@ for (const item of queue) {
   }
   if (best) {
     hits += 1;
+    usedG.add(Number(best.c.id));
     cache[id] = {
       ok: true,
       g: Number(best.c.id) || 0,
