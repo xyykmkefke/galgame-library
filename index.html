@@ -8423,12 +8423,15 @@
           // 与 loadDeleted() 用同一条过期线：超过 180 天的墓碑在载入时本来就会被丢掉，
           // 这里不另立标准，免得「从存储读」和「从备份导入」行为不一致。
           var tombCutoff = Date.now() - DEL_MAX_AGE;
+          var tombFuture = Date.now() + 5 * 60 * 1000;
           Object.keys(fileDeleted).forEach(function (id) {
             if (!/^\d+$/.test(id)) return;
             // 本地还留着这条记录 = 用户后来又要回来了，以「在列表里」为准
             if (myMap[id]) return;
             var ts = Number(fileDeleted[id]) || 0;
-            if (ts < tombCutoff) { tombStale += 1; return; }
+            // 上界同样要卡：远未来时间戳会经云同步成为所有设备上的「最后修改」，
+            // 那条记录会被永久判为已删除。允许 5 分钟时钟偏差。
+            if (ts < tombCutoff || ts > tombFuture) { tombStale += 1; return; }
             if (ts > (Number(myDeleted[id]) || 0)) {
               myDeleted[id] = ts;
               tombAdded += 1;
