@@ -394,9 +394,9 @@ await acquireBrowserLock({ label: 'galgame-verify' });
       missHide = blocklistIds.filter((id) => allIds.has(id) && !offIds.has(id)).length;
     }
     check('默认隐藏非 gal 条目',
-      hiddenNonGal > 0 && nonGalSynced[0].length === nonGalSynced[1] && missHide === 0,
+      hiddenNonGal > 0 && !!blocklistIds && nonGalSynced[0].length === nonGalSynced[1] && missHide === 0,
       `隐藏 ${hiddenNonGal} 部 / meta 记 ${nonGalSynced[1]}` +
-      (blocklistIds ? ` / 黑名单 ${blocklistIds.length} 条，该隐藏未隐藏 ${missHide} 条` : ''));
+      (blocklistIds ? ` / 黑名单 ${blocklistIds.length} 条，该隐藏未隐藏 ${missHide} 条` : ' / 黑名单读取失败'));
     const metaCount = await cdp.evaluate('(window.GL_META || {}).count || 0');
     const extraCount = await cdp.evaluate('((window.GL_VNDB_EXTRA || {}).list || []).length');
     const bgmExtraCount = await cdp.evaluate('((window.GL_BGM_EXTRA || {}).list || []).length');

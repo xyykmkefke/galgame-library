@@ -6,7 +6,7 @@ import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { GENRES, suppressRelationalGenres } from './genres.mjs';
 import { norm as aliasKey } from './text-key.mjs';
-import { parseWindow } from './window-data.mjs';
+import { parseWindow, parseMeta } from './window-data.mjs';
 import { initials } from './build-pinyin.mjs';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
@@ -340,6 +340,11 @@ try {
   }
   if (Number(ymgal.meta?.matched) !== matched) {
     console.log(`FAIL 月幕元信息数量不一致：${ymgal.meta?.matched} != ${matched}`);
+    total += 1;
+  }
+  // aliased 只被打印不比较时，改坏 meta 也不会有人发现
+  if (ymgal.meta && ymgal.meta.aliased != null && Number(ymgal.meta.aliased) !== aliased) {
+    console.log(`FAIL 月幕元信息别名数不一致：${ymgal.meta.aliased} != ${aliased}`);
     total += 1;
   }
 } catch (err) {
@@ -840,6 +845,10 @@ try {
     else if (!(Number.isInteger(idx) && idx >= 0 && idx < names.length)) bad.push(`别名 ${key}:系列索引 ${idx} 越界`);
   });
   console.log(`系列映射：${meta.series} 个系列 / ${meta.items} 部 / 别名 ${Object.keys(aliasMap).length}（blocked ${meta.blocked}），异常 ${bad.length} 条`);
+  if (meta.alias != null && Number(meta.alias) !== Object.keys(aliasMap).length) {
+    console.log(`FAIL 系列元信息别名数不一致：${meta.alias} != ${Object.keys(aliasMap).length}`);
+    total += 1;
+  }
   if (bad.length) {
     console.log(`FAIL 系列映射异常：${bad.slice(0, 5).join(', ')}`);
     total += bad.length;
@@ -1038,23 +1047,31 @@ try {
   const checkGroups = (label2, groups, field) => {
     const idx = buildIndex(field);
     const bad = [];
+    let hitGroups = 0;
     Object.entries(groups).forEach(([std, aliases]) => {
       const names = [std].concat(aliases || []);
       if (names.length < 2) return;
       const sets = names.map((n) => ({ n, s: idx.get(String(n).toLowerCase()) || new Set() }));
       const union = new Set();
       sets.forEach(({ s }) => s.forEach((id) => union.add(id)));
+      if (union.size) hitGroups += 1;
       union.forEach((id) => {
         const missing = sets.filter(({ s }) => !s.has(id));
         if (missing.length) bad.push(`${id}「${std}」漏 ${missing.map((m) => m.n).join('/')}`);
       });
     });
-    if (bad.length) {
+    const groupCount = Object.keys(groups).length;
+    if (!groupCount) {
+      console.log(`FAIL ${label2}别名组为空：整张表缺失时覆盖率检查会空跑`);
+      total += 1;
+    } else if (!hitGroups) {
+      console.log(`FAIL ${label2}别名覆盖：${groupCount} 组在数据中零命中（表可能整体失效）`);
+      total += 1;
+    } else if (bad.length) {
       console.log(`FAIL ${label2}别名覆盖：${bad.length} 条同组写法不能互相命中`);
       bad.slice(0, 8).forEach((b) => console.log(`     ${b}`));
       total += 1;
     } else {
-      const groupCount = Object.keys(groups).length;
       console.log(`PASS ${label2}别名覆盖：${groupCount} 组内任一写法均能命中同一条`);
     }
   };
@@ -1192,6 +1209,31 @@ try {
   } else {
     console.log(`PASS 拼音与标题一致：${blocks.reduce((n, [, l]) => n + (l || []).length, 0)} 条`);
   }
+}
+
+// ---------- GL_META 一致性 ----------
+// GL_META 也是页面数据：count / nonGalMarked / 日期范围写错时，统计面板与默认隐藏
+// 会跟着错，而此前只校验了 GL_DATA 本身。
+try {
+  const meta = parseMeta(raw);
+  const off = data.filter((x) => x.k === 'off').length;
+  const dates = data.map((x) => x.d).filter(Boolean).sort();
+  const problems = [];
+  if (Number(meta.count) !== data.length) problems.push(`count ${meta.count} != ${data.length}`);
+  if (Number(meta.nonGalMarked) !== off) problems.push(`nonGalMarked ${meta.nonGalMarked} != ${off}`);
+  if (String(meta.minDate || '') !== (dates[0] || '')) problems.push(`minDate ${meta.minDate} != ${dates[0] || '空'}`);
+  if (String(meta.maxDate || '') !== (dates[dates.length - 1] || '')) {
+    problems.push(`maxDate ${meta.maxDate} != ${dates[dates.length - 1] || '空'}`);
+  }
+  if (problems.length) {
+    console.log(`FAIL GL_META 与实际数据不一致：${problems.join('；')}`);
+    total += 1;
+  } else {
+    console.log(`PASS GL_META 与主库一致：${data.length} 条 / 隐藏 ${off} / ${meta.minDate}~${meta.maxDate}`);
+  }
+} catch (err) {
+  console.log(`FAIL GL_META 不可解析：${err.message}`);
+  total += 1;
 }
 
 // ---------- 体积预算 ----------

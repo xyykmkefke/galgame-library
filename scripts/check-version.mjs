@@ -360,8 +360,8 @@ for (const ref of iconRefs) {
   try { await access(path.join(ROOT, rel)); } catch { iconIssues.push('缺文件 ' + rel); continue; }
   if (!coreRefs.includes(rel)) iconIssues.push('未预缓存 ' + rel);
 }
-check('图标引用均存在且已预缓存', iconIssues.length === 0,
-  iconIssues.length ? iconIssues.join(', ') : [...iconRefs].length + ' 个');
+check('图标引用均存在且已预缓存', iconRefs.size >= 3 && iconIssues.length === 0,
+  iconIssues.length ? iconIssues.join(', ') : iconRefs.size + ' 个');
 
 // ---------- npm script 目标文件存在 ----------
 // 文档命令已核对过 package.json，但 package.json 指向的脚本被改名/删除时，
