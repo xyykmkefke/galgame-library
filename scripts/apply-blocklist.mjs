@@ -8,8 +8,9 @@
 // 黑名单按 VNDB id（vx）匹配；抓取脚本 fetch-vndb-extra.mjs 也会读取同一文件，
 // 避免下次重抓时把已确认的非 gal 条目带回来。
 
-import { readFile, writeFile, rename } from 'node:fs/promises';
+import { readFile } from 'node:fs/promises';
 import path from 'node:path';
+import { writeFileAtomic } from './util.mjs';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
 const FILE = path.join(ROOT, 'data', 'vndb-extra.js');
@@ -56,7 +57,5 @@ data.meta.blocklist = {
 };
 const content = '// 由 scripts/fetch-vndb-extra.mjs 生成，请勿手动修改\n' +
   'window.GL_VNDB_EXTRA = ' + JSON.stringify(data) + ';\n';
-const tmp = `${FILE}.tmp`;
-await writeFile(tmp, content, 'utf8');
-await rename(tmp, FILE);
+await writeFileAtomic(FILE, content, 'utf8');
 console.log(`已写入 ${FILE}`);

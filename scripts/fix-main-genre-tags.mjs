@@ -8,10 +8,11 @@
 //   node scripts/fix-main-genre-tags.mjs            # 预演，列出将修正的条目
 //   node scripts/fix-main-genre-tags.mjs --apply    # 写入
 
-import { readFile, writeFile, rename } from 'node:fs/promises';
+import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { suppressRelationalGenres } from './genres.mjs';
 import { parseWindow, parseMeta } from './window-data.mjs';
+import { writeFileAtomic } from './util.mjs';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
 const FILE = path.join(ROOT, 'data', 'galgames.js');
@@ -54,7 +55,5 @@ meta.genreFixedRelational = { at: new Date().toISOString(), count: changes.lengt
 const content = '// 由 scripts/fetch-games.mjs 生成，请勿手动修改\n' +
   `window.GL_META = ${JSON.stringify(meta)};\n` +
   `window.GL_DATA = ${JSON.stringify(all)};\n`;
-const tmp = `${FILE}.tmp`;
-await writeFile(tmp, content, 'utf8');
-await rename(tmp, FILE);
+await writeFileAtomic(FILE, content, 'utf8');
 console.log(`\n已写入 ${FILE}：修正 ${changes.length} 条`);

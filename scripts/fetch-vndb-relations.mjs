@@ -10,10 +10,10 @@
 //
 // VNDB 匿名限流约 200 次 / 5 分钟；每批 50 个 id，命中 429 时等待 60s 后重试。
 
-import { readFile, writeFile, rename } from 'node:fs/promises';
+import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { readWindowVar } from './window-data.mjs';
-import { sleep, chunk } from './util.mjs';
+import { sleep, chunk, writeFileAtomic } from './util.mjs';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
 const OUT_FILE = path.join(ROOT, 'data', 'build', 'vndb-relations.json');
@@ -101,9 +101,7 @@ async function save(ids, edges, processed) {
     edgeCount: Object.values(edges).reduce((n, list) => n + list.length, 0),
     edges,
   };
-  const tmp = OUT_FILE + '.tmp';
-  await writeFile(tmp, JSON.stringify(payload), 'utf8');
-  await rename(tmp, OUT_FILE);
+  await writeFileAtomic(OUT_FILE, JSON.stringify(payload), 'utf8');
 }
 
 // 只统计库内 id 的连通分量：边两端都在库内才计入

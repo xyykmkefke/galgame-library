@@ -8,8 +8,9 @@
 // 说明：只删数据条目，不改抓取缓存；fetch-games / fetch-vndb-extra /
 // fetch-bgm-related 会读取同一黑名单与 oto 规则，避免下次重抓回流。
 
-import { readFile, writeFile, rename } from 'node:fs/promises';
+import { readFile } from 'node:fs/promises';
 import path from 'node:path';
+import { writeFileAtomic } from './util.mjs';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
 const BLOCK = path.join(ROOT, 'data', 'blocklist-otome.json');
@@ -30,9 +31,7 @@ async function load(file, name) {
 async function save(file, name, data, header) {
   const content = `// ${header}\nwindow.${name} = ${JSON.stringify(data)};\n`;
   const full = path.join(ROOT, 'data', file);
-  const tmp = `${full}.tmp`;
-  await writeFile(tmp, content, 'utf8');
-  await rename(tmp, full);
+  await writeFileAtomic(full, content, 'utf8');
 }
 
 const main = await load('galgames.js', 'GL_META');
@@ -87,9 +86,7 @@ const mainContent = '// 由 scripts/fetch-games.mjs 生成，请勿手动修改\
   `window.GL_META = ${JSON.stringify(main.data)};\n` +
   `window.GL_DATA = ${JSON.stringify(mainKept)};\n`;
 const mainFile = path.join(ROOT, 'data', 'galgames.js');
-const mainTmp = `${mainFile}.tmp`;
-await writeFile(mainTmp, mainContent, 'utf8');
-await rename(mainTmp, mainFile);
+await writeFileAtomic(mainFile, mainContent, 'utf8');
 
 ext.data.list = extKept;
 await save('vndb-extra.js', 'GL_VNDB_EXTRA', ext.data, '由 scripts/fetch-vndb-extra.mjs 生成，请勿手动修改');
@@ -106,7 +103,7 @@ try {
   if (removed) {
     mb.items = kept;
     mb.updatedAt = new Date().toISOString().slice(0, 10);
-    await writeFile(mbPath, JSON.stringify(mb, null, 2), 'utf8');
+    await writeFileAtomic(mbPath, JSON.stringify(mb, null, 2), 'utf8');
     console.log(`blocklist-main 清理 ${removed} 条已不存在的 id`);
   }
 } catch { /* 可选文件 */ }

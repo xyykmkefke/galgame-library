@@ -13,8 +13,9 @@
 //     孤立单点没有系列可保，按 balanced 直接删除。
 // graph 依赖 data/build/vndb-relations.json（构建缓存，不提交）；缺失或损坏会直接退出。
 
-import { readFile, writeFile, rename } from 'node:fs/promises';
+import { readFile } from 'node:fs/promises';
 import path from 'node:path';
+import { writeFileAtomic } from './util.mjs';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
 const FILE = path.join(ROOT, 'data', 'vndb-extra.js');
@@ -241,7 +242,5 @@ if (policyName === 'graph') {
 const content = '// 由 scripts/fetch-vndb-extra.mjs 生成，请勿手动修改\n' +
   'window.GL_VNDB_EXTRA = ' + JSON.stringify(data) + ';\n';
 // 先写临时文件再原子替换，避免写入中断留下半截文件
-const tmpFile = `${FILE}.tmp`;
-await writeFile(tmpFile, content, 'utf8');
-await rename(tmpFile, FILE);
+await writeFileAtomic(FILE, content, 'utf8');
 console.log(`已写入 ${FILE}`);
