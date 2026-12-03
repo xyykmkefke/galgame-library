@@ -368,7 +368,9 @@ async function guardShrink(nextCount, label) {
     const raw = await readFile(OUT_FILE, 'utf8');
     prevCount = JSON.parse(raw.match(/window\.GL_VNDB_EXTRA\s*=\s*(\{[\s\S]*\});/)[1]).list.length;
   } catch { /* 首次生成 */ }
-  return shrinkBlocked(label, prevCount, nextCount, FORCE);
+  const blocked = shrinkBlocked(label, prevCount, nextCount, FORCE);
+  if (blocked) process.exitCode = 1; // 拒写不等于成功：CI/外层脚本要能看出这次没有写盘
+  return blocked;
 }
 
 async function main() {

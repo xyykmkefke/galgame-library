@@ -380,6 +380,11 @@ async function crawlBucket(bucket, cacheKey) {
     await sleep(DELAY_MS);
   }
 
+  // 空响应不能落缓存：镜像返回 200 + 空体/畸形体时，data?.data 退化成 []，
+  // 写下的空桶会被之后所有增量运行命中并复用，该桶的作品在手动 --refresh 前静默消失。
+  // 不写缓存直接返回 0，让调用方的「读取缓存失败」分支接管（有旧缓存用旧的，没有就跳过）。
+  if (!items.length) return 0;
+
   await writeFile(path.join(buildDir, `${cacheKey}.json`), JSON.stringify(items), 'utf8');
   return items.length;
 }
@@ -688,7 +693,10 @@ async function main() {
   // 无变化不写盘：缓存全命中的例行重跑除 generatedAt 外都不该变，否则每次都制造假 diff、逼着升 SW。
   // 比较必须与键顺序无关：快照回灌会在条目末尾追加缺失字段（如 tg），字段值相同但 JSON 顺序不同，
   // 直接 stringify 比较会误判成「有变化」并重写整份文件（2026-12-02 实测 1 条即触发）。
-  if (shrinkBlocked('主库', prevCount, all.length, FORCE)) return;
+  if (shrinkBlocked('主库', prevCount, all.length, FORCE)) {
+    process.exitCode = 1; // 拒写不等于成功：CI/外层脚本要能看出这次没有写盘
+    return;
+  }
   const canon = (v) => JSON.stringify(v, (k, val) => (
     val && typeof val === 'object' && !Array.isArray(val)
       ? Object.fromEntries(Object.keys(val).sort().map((kk) => [kk, val[kk]]))

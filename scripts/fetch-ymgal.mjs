@@ -160,7 +160,9 @@ async function fetchDetail(gid) {
       await sleep(attempt * 3000);
     }
   }
-  return null;
+  // 429 连续耗尽后不能返回 null：调用方会把空别名当成真实结果并置 nad=1，
+  // 该条详情别名永久不再重试。抛错让别名循环计入 detailFailed，下次运行仍会重试。
+  throw new Error('月幕详情请求失败：429 限流重试耗尽');
 }
 
 // 取详情里的别名，去掉与原名 / 中文名重复的项，最多保留 5 个

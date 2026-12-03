@@ -52,7 +52,9 @@ async function queryStaff(ids) {
       await sleep(attempt * 3000);
     }
   }
-  return [];
+  // 429 连续耗尽后不能返回空数组：调用方会把 [] 当成「这位制作人员确实没有资料」
+  // 写进缓存，之后 pending 永远不再包含它，形成静默的永久缺失。抛错让 main 以非 0 退出。
+  throw new Error('制作人员请求失败：429 限流重试耗尽');
 }
 
 function staffText(list, field) {
