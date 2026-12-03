@@ -64,7 +64,6 @@ export const PLATFORM_ALIAS = {
   Mobile: ['Mobile', '手机', '携帯', 'フィーチャーフォン', 'ガラケー'],
   'Oculus': ['Oculus', 'Oculus Rift', 'Oculus Go', 'Oculus Quest', 'Meta Quest'],
   'Steam VR': ['Steam VR', 'SteamVR', 'HTC Vive', 'Vive'],
-  Arcade: ['Arcade', 'アーケード', 'アーケードゲーム', 'AC', '街机', '業務用'],
   Stadia: ['Stadia', 'Google Stadia'],
   'Shield TV': ['Shield TV', 'NVIDIA Shield'],
   ONS: ['ONS', 'ONScripter'],
