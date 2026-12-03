@@ -49,7 +49,18 @@ function textOf(value) {
 function namesOf(value) {
   const text = textOf(value);
   if (!text) return [];
-  return text.split(/[、,，/／]/).map(cleanDev).filter(Boolean);
+  // 英文逗号可能是公司名的一部分（CAPCOM Co., Ltd.），只按 、 / ／ 拆；
+  // 拆后仍含英文逗号的联合署名整体跳过，宁缺勿错（与 fill-main-devs 同口径）。
+  const parts = text.split(/[、/／]/).map(cleanDev).filter(Boolean);
+  const seen = new Set();
+  const out = [];
+  for (const p of parts) {
+    if (/[,，]/.test(p)) continue;
+    if (seen.has(p)) continue;
+    seen.add(p);
+    out.push(p);
+  }
+  return out;
 }
 
 // 别名最多保留 5 个，去掉与中文名 / 原名重复或过长的项
@@ -113,7 +124,7 @@ async function fetchDetail(id) {
       await sleep(attempt * 2000);
     }
   }
-  return { ok: false, error: 'unknown', at: new Date().toISOString() };
+  return { ok: false, error: '429 限流重试耗尽', at: new Date().toISOString() };
 }
 
 const raw = await readFile(MAIN, 'utf8');
@@ -132,9 +143,9 @@ targets.sort((a, b) => (b.h || 0) - (a.h || 0));
 if (LIMIT > 0) targets = targets.slice(0, LIMIT);
 
 let cache = {};
-if (!REFRESH) {
-  try { cache = JSON.parse(await readFile(CACHE, 'utf8')); } catch { /* 首次运行 */ }
-}
+// 总是读旧缓存：--refresh 只强制重抓 targets，不应丢弃未参与本次运行的条目；
+// 抓取失败时也不要覆盖已有的成功记录。
+try { cache = JSON.parse(await readFile(CACHE, 'utf8')); } catch { /* 首次运行 */ }
 
 console.log(`字段：${[...FIELDS].join(', ')}`);
 console.log(`缺失目标：${targets.length} 条（缓存 ${Object.keys(cache).length} 条）`);
@@ -170,7 +181,8 @@ async function worker() {
     cursor += 1;
     const key = String(x.i);
     const detail = await fetchDetail(key);
-    cache[key] = detail;
+    // 失败不能覆盖已有的成功缓存
+    if (detail.ok || !cache[key] || cache[key].ok !== true) cache[key] = detail;
     fetched += 1;
     if (!detail.ok) failed += 1;
     if (fetched % 25 === 0) {
@@ -183,6 +195,12 @@ async function worker() {
 await Promise.all(Array.from({ length: CONCURRENCY }, () => worker()));
 await mkdir(path.dirname(CACHE), { recursive: true });
 await writeFileAtomic(CACHE, JSON.stringify(cache), 'utf8');
+
+// 全部抓取失败时主库不会有任何可补项，但仍会走到下面的写盘并刷新 meta，看起来像成功。
+if (pending.length && failed === pending.length) {
+  throw new Error(`本次待抓 ${pending.length} 条全部失败（多为限流/网络），不写主库`);
+}
+if (failed > 0) process.exitCode = 1;
 
 for (const x of targets) {
   const d = cache[String(x.i)];
@@ -198,7 +216,8 @@ for (const x of targets) {
   if (d.alias && d.alias.length) {
     stats.alias += 1;
     if (!x.al || !x.al.length) {
-      const aliases = cleanAliases(d.alias, x);
+      // 本轮刚补的 cn 也要参与别名判重，否则「别名=刚补的中文名」会被同时写进 cn 和 al。
+      const aliases = cleanAliases(d.alias, Object.assign({}, x, { cn: patch.cn || x.cn }));
       if (aliases.length) {
         patch.al = aliases;
         stats.aliasApplied += 1;
@@ -227,20 +246,26 @@ if (!APPLY) {
   console.log(`\n预演完成，未写数据。确认后运行：node scripts/enrich-main-bangumi.mjs --apply${LIMIT ? ` --limit=${LIMIT}` : ''}`);
   process.exit(0);
 }
+// 没有可补条目就不写盘：空跑会重写整份主库并把 meta 计数清零/刷新时间戳。
+if (!changes.length) {
+  console.log('\n无新增，未写数据');
+  process.exit(0);
+}
 
-// 写回主库，只更新被补的条目与 meta 统计
+// 写回主库，只更新被补的条目与 meta 统计（累计，避免 --fields 子集运行把其它字段清掉）
 const counts = changes.reduce((acc, c) => {
   Object.keys(c.patch).forEach((k) => { acc[k] = (acc[k] || 0) + 1; });
   return acc;
 }, {});
+const prevB = meta.bgmDetailFilled || {};
 meta.bgmDetailFilled = {
   at: new Date().toISOString(),
-  dev: counts.dev || 0,
-  sc: counts.sc || 0,
-  ar: counts.ar || 0,
-  mu: counts.mu || 0,
-  cn: counts.cn || 0,
-  al: counts.al || 0,
+  dev: (Number(prevB.dev) || 0) + (counts.dev || 0),
+  sc: (Number(prevB.sc) || 0) + (counts.sc || 0),
+  ar: (Number(prevB.ar) || 0) + (counts.ar || 0),
+  mu: (Number(prevB.mu) || 0) + (counts.mu || 0),
+  cn: (Number(prevB.cn) || 0) + (counts.cn || 0),
+  al: (Number(prevB.al) || 0) + (counts.al || 0),
 };
 
 const content = '// 由 scripts/fetch-games.mjs 生成，请勿手动修改\n' +
