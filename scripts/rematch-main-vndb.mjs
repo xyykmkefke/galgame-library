@@ -49,6 +49,20 @@ function candidateKeys(c) {
   return keys;
 }
 
+// 与 match-vndb-offline.mjs 同口径：纯拉丁开发商名要求词重合，含 CJK 时跳过不做判断。
+// 少了这道闸，同名不同社的候选会被直接采纳（本脚本结果可被 apply-vndb-rematch 写进 vndb.js）。
+const isCjk = (s) => /[\u3040-\u30ff\u3400-\u9fff]/.test(String(s || ''));
+const devTokens = (s) => String(s || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').split(' ').filter((t) => t.length >= 3);
+function devCompatible(mainDev, vnDev) {
+  const devText = Array.isArray(mainDev) ? mainDev.join(' ') : String(mainDev || '');
+  if (!devText || !vnDev) return true;
+  if (isCjk(devText) || isCjk(vnDev)) return true;
+  const a = devTokens(devText);
+  const b = devTokens(vnDev);
+  if (!a.length || !b.length) return true;
+  return a.some((x) => b.some((y) => x === y || x.includes(y) || y.includes(x)));
+}
+
 function pickMatch(item, results, probeKeys) {
   const want = new Set();
   const push = (v) => {
@@ -70,12 +84,16 @@ function pickMatch(item, results, probeKeys) {
     const cy = yearOf(c.released);
     const gap = year && cy ? Math.abs(cy - year) : 9;
     if (gap > 3) return;
+    const vnDev = (c.developers || []).map((d) => d.name).join(', ');
+    if (!devCompatible(item.dev, vnDev)) return;
     hits.push({ c, overlap, gap });
   });
   hits.sort((a, b) =>
     (b.overlap - a.overlap) ||
     (a.gap - b.gap) ||
     ((b.c.votecount || 0) - (a.c.votecount || 0)));
+  // 同分视为歧义：与 match-vndb-offline / match-ymgal-index 一致，宁可漏也不要错配
+  if (hits.length > 1 && hits[1].overlap === hits[0].overlap && hits[1].gap === hits[0].gap) return null;
   return hits[0] ? hits[0].c : null;
 }
 

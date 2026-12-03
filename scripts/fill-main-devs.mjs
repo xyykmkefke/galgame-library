@@ -54,10 +54,13 @@ const targets = [];
 const skipped = [];
 for (const item of missing) {
   const v = vmap[String(item.i)];
-  const dv = String((v && v.dv) || '').trim();
-  if (!dv) continue;
-  // 联合署名 / 斜杠值容易把多个实体塞进一个字段，先跳过
-  if (!dv || /[\/&]/.test(dv)) { skipped.push([item, dv]); continue; }
+  const dvRaw = String((v && v.dv) || '').trim();
+  if (!dvRaw) continue;
+  // 联合署名（斜杠 / & / 逗号 / 顿号）会把多个实体塞进一个字段，先跳过；
+  // 先清公司后缀，避免把「CAPCOM Co., Ltd.」这类未归一名写进主库触发 check-data。
+  if (/[\/&,，、]/.test(dvRaw)) { skipped.push([item, dvRaw]); continue; }
+  const dv = cleanDev(dvRaw);
+  if (!dv) { skipped.push([item, dvRaw]); continue; }
   targets.push({ item, dv });
 }
 
