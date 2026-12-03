@@ -11,12 +11,12 @@
 //
 // 多个标签按 id 合并去重；桶缓存保留原始平台串（plr），平台归一规则调整后可离线重算。
 
-import { mkdir, writeFile, readFile, access, readdir, unlink } from 'node:fs/promises';
+import { mkdir, readFile, access, readdir, unlink } from 'node:fs/promises';
 import path from 'node:path';
 import { initials } from './build-pinyin.mjs';
 import { genreIdsFromNames, rawTagNames, tagVotes, suppressRelationalGenres } from './genres.mjs';
 import { fillGenres, tagNamesOf } from './genre-fill.mjs';
-import { sleep, shrinkBlocked } from './util.mjs';
+import { sleep, shrinkBlocked, writeFileAtomic } from './util.mjs';
 
 const BASE = 'https://bgmapi.anibt.net';
 const START_YEAR = 1980;
@@ -385,7 +385,7 @@ async function crawlBucket(bucket, cacheKey) {
   // 不写缓存直接返回 0，让调用方的「读取缓存失败」分支接管（有旧缓存用旧的，没有就跳过）。
   if (!items.length) return 0;
 
-  await writeFile(path.join(buildDir, `${cacheKey}.json`), JSON.stringify(items), 'utf8');
+  await writeFileAtomic(path.join(buildDir, `${cacheKey}.json`), JSON.stringify(items), 'utf8');
   return items.length;
 }
 
@@ -406,11 +406,19 @@ async function main() {
   await mkdir(buildDir, { recursive: true });
 
   if (REFRESH && await exists(buildDir)) {
-    const files = await readdir(buildDir);
-    for (const f of files) {
-      if (f.endsWith('.json')) await unlink(path.join(buildDir, f));
+    // 只清本脚本的桶缓存（<slug>-<key>.json）。data/build 是多个脚本共用的：
+    // 无差别删 *.json 会连带删掉 vndb-map / ymgal-map / vndb-titles / main-vndb-tags 等，
+    // 而本次重建马上要读 main-vndb-tags.json，删了会让 VNDB 题材回退整档失效。
+    const own = new Set();
+    for (const tag of TAGS) {
+      const slug = tagSlug(tag);
+      [...buildBuckets(tag), ...buildFillBuckets(tag)].forEach((b) => own.add(`${slug}-${b.key}.json`));
     }
-    console.log('已清空 data/build 缓存');
+    let removed = 0;
+    for (const f of await readdir(buildDir)) {
+      if (own.has(f)) { await unlink(path.join(buildDir, f)); removed += 1; }
+    }
+    console.log(`已清空本脚本桶缓存 ${removed} 个`);
   }
 
   const byId = new Map();
@@ -669,14 +677,21 @@ async function main() {
   let prevCount = 0;
   let prevData = null;
   let prevMeta = null;
-  try {
-    const prevRaw = await readFile(outFile, 'utf8');
-    const mData = prevRaw.match(/window\.GL_DATA\s*=\s*(\[[\s\S]*\]);/);
-    const mMeta = prevRaw.match(/window\.GL_META\s*=\s*(\{[\s\S]*?\});/);
-    prevData = mData ? JSON.parse(mData[1]) : null;
-    prevMeta = mMeta ? JSON.parse(mMeta[1]) : null;
-    prevCount = Array.isArray(prevData) ? prevData.length : 0;
-  } catch { /* 首次生成 */ }
+  if (await exists(outFile)) {
+    try {
+      const prevRaw = await readFile(outFile, 'utf8');
+      const mData = prevRaw.match(/window\.GL_DATA\s*=\s*(\[[\s\S]*\]);/);
+      const mMeta = prevRaw.match(/window\.GL_META\s*=\s*(\{[\s\S]*?\});/);
+      prevData = mData ? JSON.parse(mData[1]) : null;
+      prevMeta = mMeta ? JSON.parse(mMeta[1]) : null;
+      if (!Array.isArray(prevData)) throw new Error('GL_DATA 解析结果不是数组');
+      prevCount = prevData.length;
+    } catch (err) {
+      // 主库存在却读不出来（多为上次写盘被中断留下截断文件）：不能当成「首次生成」继续。
+      // 否则 prevCount=0 让缩水保护失效，一次不完整抓取就能直接覆盖。
+      throw new Error(`现有主库不可读（${err.message}）；请先恢复 data/galgames.js 再重跑`);
+    }
+  }
 
   const dates = all.map((x) => x.d).filter(Boolean).sort();
   const meta = {
@@ -711,7 +726,7 @@ async function main() {
     }
   }
   const content = `// 由 scripts/fetch-games.mjs 生成，请勿手动修改\nwindow.GL_META = ${JSON.stringify(meta)};\nwindow.GL_DATA = ${JSON.stringify(all)};\n`;
-  await writeFile(outFile, content, 'utf8');
+  await writeFileAtomic(outFile, content, 'utf8');
 
   console.log(`完成：网络请求 ${requestCount} 次，本次新抓 ${fetched} 个桶，共 ${all.length} 条（非 gal 标记 ${nonGalMarked} 条，票数门槛跳过 ${thresholdSkipped} 条）`);
   console.log(`日期范围：${meta.minDate} ~ ${meta.maxDate}`);

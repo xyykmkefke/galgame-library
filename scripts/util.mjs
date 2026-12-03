@@ -2,6 +2,8 @@
 //
 // `sleep` 此前在 18 个脚本里各写一行（两种等价写法），`chunk` 有 4 份逐字节相同的实现。
 // 统一到这里；纯内部整理，不改变任何对外行为。
+import { writeFile, rename } from 'node:fs/promises';
+
 export const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 export function chunk(list, size) {
@@ -17,4 +19,13 @@ export function shrinkBlocked(label, prevCount, nextCount, force = false) {
   if (nextCount >= prevCount * 0.9) return false;
   console.error(`拒写 ${label}：本次 ${nextCount}，现有 ${prevCount}（缩水 ≥10%）；确认覆盖加 --force。`);
   return true;
+}
+
+// 原子写盘：先写同目录临时文件再 rename。构建脚本直接 writeFile 时，
+// Ctrl+C / OOM / 断电会留下截断的 data/*.js，而下次运行把「读不出来」当成首次生成，
+// prevCount=0 会让缩水保护失效。同目录 rename 在 POSIX 与 Windows 上都是替换语义。
+export async function writeFileAtomic(file, content, encoding = 'utf8') {
+  const tmp = `${file}.tmp-${process.pid}`;
+  await writeFile(tmp, content, encoding);
+  await rename(tmp, file);
 }

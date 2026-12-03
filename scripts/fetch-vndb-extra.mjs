@@ -12,11 +12,11 @@
 //
 // VNDB 匿名限流约 200 次 / 5 分钟，这里分页间隔 1s、关系查询间隔 1.6s，命中 429 时等待 60s 再重试。
 
-import { readFile, writeFile } from 'node:fs/promises';
+import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { mapVndbGenres } from './vndb-genre-map.mjs';
 import { titleKey } from './text-key.mjs';
-import { sleep, chunk, shrinkBlocked } from './util.mjs';
+import { sleep, chunk, shrinkBlocked, writeFileAtomic } from './util.mjs';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
 const OUT_FILE = path.join(ROOT, 'data', 'vndb-extra.js');
@@ -521,7 +521,7 @@ async function main() {
     const staffDict = packStaffDict(list, prevStaffDict);
     const content = '// 由 scripts/fetch-vndb-extra.mjs 生成，请勿手动修改\n' +
       'window.GL_VNDB_EXTRA = ' + JSON.stringify(staffDict ? { meta, staffDict, list } : { meta, list }) + ';\n';
-    await writeFile(OUT_FILE, content, 'utf8');
+    await writeFileAtomic(OUT_FILE, content, 'utf8');
     console.log(`完成（热度补全）：新增 ${list.length - baseCount} 条，扩展共 ${list.length} 条，请求 ${page} 页 / ${fetched} 条候选`);
     console.log(`输出：${OUT_FILE}`);
     return;
@@ -689,7 +689,7 @@ async function main() {
   if (await guardShrink(list.length, '扩展库（关系补全）')) return;
   const content = '// 由 scripts/fetch-vndb-extra.mjs 生成，请勿手动修改\n' +
     'window.GL_VNDB_EXTRA = ' + JSON.stringify(staffDict ? { meta, staffDict, list } : { meta, list }) + ';\n';
-  await writeFile(OUT_FILE, content, 'utf8');
+  await writeFileAtomic(OUT_FILE, content, 'utf8');
 
   console.log(`完成：扩展 ${list.length} 条（关系补全 ${relAdded}，开发商补全 ${devAdded}），请求 ${page} 页 / ${fetched} 条候选，跳过 主库 ${skippedUsed}、重名 ${skippedDup}、无效 ${skippedInvalid}`);
   console.log(`输出：${OUT_FILE}`);
