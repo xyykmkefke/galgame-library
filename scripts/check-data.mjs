@@ -28,6 +28,17 @@ const GENRE_IDS = new Set(GENRES.map((g) => g.id));
 // 主库最早 1985、新作最晚 2027，留足余量：1980-01-01 ~ 2030-12-31。
 const DATE_MIN = '1980-01-01';
 const DATE_MAX = '2030-12-31';
+// 只校验格式与字典序会放过 2026-13-01 / 2026-02-31 这类「格式合法但不是日历日」的值。
+// 用 UTC 往返比较确认年月日确实存在。
+function isRealDate(s) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s);
+  if (!m) return false;
+  const y = Number(m[1]);
+  const mo = Number(m[2]);
+  const day = Number(m[3]);
+  const dt = new Date(Date.UTC(y, mo - 1, day));
+  return dt.getUTCFullYear() === y && dt.getUTCMonth() === mo - 1 && dt.getUTCDate() === day;
+}
 const dateOutOfRange = (d) => !!d && (d < DATE_MIN || d > DATE_MAX);
 const label = {
   duplicate: '重复 ID',
@@ -55,10 +66,14 @@ data.forEach((x, idx) => {
   else seen.set(String(x.i), idx);
 
   const d = String(x.d || '');
-  if (d && !/^\d{4}-\d{2}-\d{2}$/.test(d)) issues.date.push(`${x.i}:${d}`);
+  if (d && !isRealDate(d)) issues.date.push(`${x.i}:${d}`);
   else if (dateOutOfRange(d)) issues.date.push(`${x.i}:${d}(越界)`);
 
-  if (x.s != null && (Number(x.s) < 0 || Number(x.s) > 10)) issues.score.push(`${x.i}:${x.s}`);
+  // 评分必须是 0–10 的有限数字：Number('abc')/Number('') 会得到 NaN/0，
+  // 只比大小会把空串与非法字符串一起放过。
+  if (x.s != null && (x.s === '' || !Number.isFinite(Number(x.s)) || Number(x.s) < 0 || Number(x.s) > 10)) {
+    issues.score.push(`${x.i}:${x.s}`);
+  }
 
   if (!String(x.cn || '').trim() && !String(x.n || '').trim()) issues.title.push(String(x.i));
 
