@@ -293,6 +293,22 @@ try {
     else if (!(Number(v.l) >= 0)) bad.push(`${id}:时长 ${v.l}`);
   });
   const matched = Object.keys(map).length;
+  // v 唯一性：同一 VN 分配给多条主库多为移植/重制（历史遗留）。新增重复必须显式加白名单，
+  // 否则匹配脚本的 usedVndb 独占失效也无人发现。
+  const V_ALLOW = new Set(['v24', 'v2099', 'v777', 'v4429', 'v2773', 'v7301', 'v4006', 'v2153', 'v18915',
+    'v25723', 'v23407', 'v29445', 'v24634', 'v37179', 'v15523', 'v50735', 'v24208']);
+  const seenV = new Map();
+  Object.entries(map).forEach(([id, v]) => {
+    const key = String((v && v.v) || '');
+    if (!key) return;
+    if (!seenV.has(key)) seenV.set(key, []);
+    seenV.get(key).push(id);
+  });
+  const vDup = [...seenV].filter(([k, a]) => a.length > 1 && !V_ALLOW.has(k));
+  if (vDup.length) {
+    console.log(`FAIL VNDB 映射 v 重复（未在白名单）：${vDup.slice(0, 5).map(([k, a]) => k + ':' + a.join('/')).join(', ')}`);
+    total += vDup.length;
+  }
   console.log(`VNDB：匹配 ${matched} 条（尝试 ${vndb.meta?.tried || 0}），异常 ${bad.length} 条`);
   if (matched < 100) {
     console.log(`FAIL VNDB 匹配过少：${matched} < 100`);
@@ -331,6 +347,21 @@ try {
   });
   const matched = Object.keys(map).length;
   const aliased = Object.keys(map).filter((id) => Array.isArray(map[id].al) && map[id].al.length).length;
+  // g 唯一性：同一个月幕 gid 不能贴给多条主库（新增重复必须显式白名单）。
+  const G_ALLOW = new Set(['10814', '11937', '14082', '12527', '16999', '17259', '13681', '11997',
+    '32740', '10029', '29088', '30146', '57099', '29767']);
+  const seenG = new Map();
+  Object.entries(map).forEach(([id, v]) => {
+    const key = String((v && v.g) || '');
+    if (!key) return;
+    if (!seenG.has(key)) seenG.set(key, []);
+    seenG.get(key).push(id);
+  });
+  const gDup = [...seenG].filter(([k, a]) => a.length > 1 && !G_ALLOW.has(k));
+  if (gDup.length) {
+    console.log(`FAIL 月幕 gid 重复（未在白名单）：${gDup.slice(0, 5).map(([k, a]) => k + ':' + a.join('/')).join(', ')}`);
+    total += gDup.length;
+  }
   console.log(`月幕：匹配 ${matched} 条（尝试 ${ymgal.meta?.tried || 0}），有别名 ${aliased} 条，异常 ${bad.length} 条`);
   if (matched < 100) {
     console.log(`FAIL 月幕匹配过少：${matched} < 100`);
@@ -1272,6 +1303,36 @@ try {
   }
 } catch (err) {
   console.log(`FAIL GL_META 不可解析：${err.message}`);
+  total += 1;
+}
+
+// ---------- 四库标题重复（归一标题 + 日期） ----------
+// 跨库同名同日期会在页面上出现双卡；主库内部同名则多为移植/重制，统一走显式白名单。
+try {
+  const lists = [
+    ['主库', data],
+    ['扩展库', parseWindow(await readFile(path.join(ROOT, 'data', 'vndb-extra.js'), 'utf8'), 'GL_VNDB_EXTRA').list],
+    ['关联库', parseWindow(await readFile(path.join(ROOT, 'data', 'bgm-extra.js'), 'utf8'), 'GL_BGM_EXTRA').list],
+    ['新作', parseWindow(await readFile(path.join(ROOT, 'data', 'recent-extra.js'), 'utf8'), 'GL_RECENT').list],
+  ];
+  const TITLE_ALLOW = new Set(['レムレスブルーの午前2時|2014-11-02']);
+  const seen = new Map();
+  lists.forEach(([src, list]) => (list || []).forEach((x) => {
+    if (x.k === 'off') return;
+    const k = aliasKey(x.cn || x.n || '') + '|' + String(x.d || '');
+    if (k.startsWith('|')) return;
+    if (!seen.has(k)) seen.set(k, []);
+    seen.get(k).push(String(x.i) + '@' + src);
+  }));
+  const dup = [...seen].filter(([k, a]) => a.length > 1 && !TITLE_ALLOW.has(k));
+  if (dup.length) {
+    console.log(`FAIL 标题重复（归一标题+日期，未在白名单）：${dup.slice(0, 5).map(([, a]) => a.join('/')).join('；')}`);
+    total += dup.length;
+  } else {
+    console.log('PASS 四库标题唯一（归一标题+日期）');
+  }
+} catch (err) {
+  console.log(`FAIL 标题唯一性无法校验：${err.message}`);
   total += 1;
 }
 

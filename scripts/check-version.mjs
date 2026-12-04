@@ -400,6 +400,18 @@ for (const f of (await readdir(path.join(ROOT, 'scripts'))).filter((n) => n.ends
 check('shrinkBlocked 调用点已接线（import + FORCE）', shrinkUnwired.length === 0,
   shrinkUnwired.length ? shrinkUnwired.join(', ') : '全部已接');
 
+// 关键门禁必须真的被执行：改名/删除会在这里红，避免「计数不变但断言被拆成恒真」。
+// 必须放在全部 check 之后（否则前面还没执行的检查会被误判为缺失）。
+const REQUIRED_CHECKS = [
+  'CI 含版本门禁', 'CI 含数据校验', 'CI 含浏览器验收', 'CI 门禁未容错',
+  'sw 缓存名格式', 'SW 预缓存与 data/*.js 一致', 'shrinkBlocked 调用点已接线',
+];
+const missingRequired = REQUIRED_CHECKS.filter((n) =>
+  !pass.some((p) => p === n || p.startsWith(n + '（')) &&
+  !fails.some((f) => f === n || f.startsWith(n)));
+check('关键门禁未被移除', missingRequired.length === 0,
+  missingRequired.length ? missingRequired.join(', ') : REQUIRED_CHECKS.length + ' 项');
+
 // ---------- 自校验：HANDOVER 基线里的 check-version 项数必须等于实际项数 ----------
 // 加/删一项就得同步改基线行，否则文档会像 §124 的 verify 项数那样静默漂移；
 // 这条把「本脚本一共几项」变成可自证的：totalCount = 已有项 + 本条自己。
