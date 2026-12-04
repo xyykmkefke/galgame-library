@@ -1050,36 +1050,38 @@ await acquireBrowserLock({ label: 'galgame-verify' });
     })()`);
     check('假名社名已生成罗马字别名（覆盖 >= 60 组）', romajiCases.length >= 60,
       `${romajiCases.length} 组假名社名带罗马字写法`);
-    let romajiOk = 0;
-    const romajiBad = [];
-    for (const [kana, lat] of romajiCases.slice(0, 12)) {
-      // devHits：搜该词后，dev/dva 里确实含这个词的条目集合
-      const devHit = async (q) => cdp.evaluate(`(() => {
+    // 真搜索：设置输入并读 DOM 命中集（不再在数据里现算结果）。
+    const searchIds = async (q) => {
+      await cdp.evaluate(`(() => {
         const el = document.getElementById('search');
         el.value = ${JSON.stringify(q)};
         el.dispatchEvent(new Event('input', { bubbles: true }));
         return null;
-      })()`).then(() => sleep(320)).then(() => cdp.evaluate(`(() => {
-        const q = ${JSON.stringify(q)}.toLowerCase();
-        // 用 dva 判断：运行时别名闭包已注入，能直接看出该条目是否真的挂了这个社名
-        const hit = [];
-        (window.GL_DATA || []).forEach((x) => {
-          const names = (x.dev || []).concat(x.dva || []).map((d) => String(d).toLowerCase());
-          if (names.some((d) => d === q || d.indexOf(q) === 0)) hit.push(String(x.i));
-        });
-        return hit;
-      })()`));
-      const A = await devHit(kana);
-      const B = await devHit(lat);
-      // 判据只守「漏」：假名侧能命中的条目，罗马字侧必须也全命中（onlyA 为空）。
-      //
-      // 反向的 onlyB（罗马字多命中）不算失败 —— 多命中是拆词搜索的固有行为：
-      // 「Azarashi Soft」含空格会被拆成 azarashi + soft，soft 单独命中全库
-      // 所有「XXX Soft」，实测 38 条里有 36 条不属于这家。这是噪音不是缺陷，
-      // 真正要防的是「用户改用罗马字就搜不到原来那批条目」。
-      const onlyA = A.filter((id) => !B.includes(id));
-      if (A.length > 0 && onlyA.length === 0) romajiOk += 1;
-      else romajiBad.push(`${kana}(${A.length}) vs ${lat}(${B.length})${onlyA.length ? ' 漏' + onlyA.slice(0, 2).join(',') : ''}`);
+      })()`);
+      await sleep(320);
+      return cdp.evaluate("(() => [...document.querySelectorAll('.card')].map((c) => String(c.dataset.id)))()");
+    };
+    // 数据侧期望集：dev/dva 里确实含该社名的条目（只用于定义「应该被搜到哪些」）。
+    const devExpected = async (q) => cdp.evaluate(`(() => {
+      const want = ${JSON.stringify(q)}.toLowerCase();
+      const hit = [];
+      (window.GL_DATA || []).forEach((x) => {
+        if (x.k === 'off') return; // 默认隐藏的条目不在列表/搜索里
+        const names = (x.dev || []).concat(x.dva || []).map((d) => String(d).toLowerCase());
+        if (names.some((d) => d === want || d.indexOf(want) === 0)) hit.push(String(x.i));
+      });
+      return hit;
+    })()`);
+    let romajiOk = 0;
+    const romajiBad = [];
+    for (const [kana, lat] of romajiCases.slice(0, 12)) {
+      const expected = await devExpected(kana);
+      const got = await searchIds(lat);
+      // 判据只守「漏」：dev 里真的挂了这个假名社名的条目，换罗马字搜索必须也能搜到
+      // （标题里含同一前缀的无关条目不算漏，也不强求多命中）。
+      const missing = expected.filter((id) => !got.includes(id));
+      if (expected.length > 0 && got.length > 0 && missing.length === 0) romajiOk += 1;
+      else romajiBad.push(`${kana}(${expected.length}) vs ${lat}(${got.length})${missing.length ? ' 漏' + missing.slice(0, 2).join(',') : ''}`);
     }
     check('假名社名与其罗马字不丢目标（假名侧命中，罗马字侧必全命中）',
       romajiCases.length >= 60 && romajiOk > 0 && romajiBad.length === 0,
@@ -1125,25 +1127,11 @@ await acquireBrowserLock({ label: 'galgame-verify' });
     let cnDevOk = 0;
     const cnDevBad = [];
     for (const [cnName, py] of cnDevCases.slice(0, 10)) {
-      const devHit = async (q) => cdp.evaluate(`(() => {
-        const el = document.getElementById('search');
-        el.value = ${JSON.stringify(q)};
-        el.dispatchEvent(new Event('input', { bubbles: true }));
-        return null;
-      })()`).then(() => sleep(320)).then(() => cdp.evaluate(`(() => {
-        const q = ${JSON.stringify(q)}.toLowerCase();
-        const hit = [];
-        (window.GL_DATA || []).forEach((x) => {
-          const names = (x.dev || []).concat(x.dva || []).map((d) => String(d).toLowerCase());
-          if (names.some((d) => d === q || d.indexOf(q) === 0)) hit.push(String(x.i));
-        });
-        return hit;
-      })()`));
-      const A = await devHit(cnName);
-      const B = await devHit(py);
-      const onlyA = A.filter((id) => !B.includes(id));
-      if (A.length > 0 && onlyA.length === 0) cnDevOk += 1;
-      else cnDevBad.push(`${cnName}(${A.length}) vs ${py}(${B.length})${onlyA.length ? ' 漏' + onlyA.slice(0, 2).join(',') : ''}`);
+      const expected = await devExpected(cnName);
+      const got = await searchIds(py);
+      const missing = expected.filter((id) => !got.includes(id));
+      if (expected.length > 0 && got.length > 0 && missing.length === 0) cnDevOk += 1;
+      else cnDevBad.push(`${cnName}(${expected.length}) vs ${py}(${got.length})${missing.length ? ' 漏' + missing.slice(0, 2).join(',') : ''}`);
     }
     check('中文社名与其拼音不丢目标（中文侧命中，拼音侧必全命中）',
       cnDevCases.length >= 100 && cnDevOk > 0 && cnDevBad.length === 0,
@@ -1204,7 +1192,7 @@ await acquireBrowserLock({ label: 'galgame-verify' });
     // 详情展示别名，便于核对搜索命中来源
     await clearSearch();
     await cdp.evaluate(`location.hash = '#d=${vAlias[1]}'`);
-    await waitFor("document.getElementById('modal').hidden === false");
+    await requireWaitFor("document.getElementById('modal').hidden === false");
     const aliasMeta = await cdp.evaluate("document.getElementById('detailMeta').textContent");
     check('详情展示 VNDB 别名', aliasMeta.includes('别名') && aliasMeta.includes(vAlias[0]), aliasMeta.slice(0, 80));
     await cdp.evaluate("document.getElementById('modalClose').click()");
@@ -1635,7 +1623,7 @@ await acquireBrowserLock({ label: 'galgame-verify' });
         return x ? String(x.i) : '';
       })()`);
       await cdp.evaluate(`location.hash = '#d=${sampleId}'`);
-      await waitFor("document.getElementById('modal').hidden === false");
+      await requireWaitFor("document.getElementById('modal').hidden === false");
       await sleep(250);
       const extDetail = await cdp.evaluate(
         "(() => { const rows=[...document.querySelectorAll('#detailMeta .chip')];" +
@@ -1658,7 +1646,7 @@ await acquireBrowserLock({ label: 'galgame-verify' });
     const seriesIds = await cdp.evaluate(
       `(window.GL_DATA||[]).filter((x)=>String(x.cn||x.n||'').indexOf(${JSON.stringify(seriesName)})===0).map((x)=>String(x.i))`);
     await cdp.evaluate(`location.hash = '#d=${seriesIds[0] || ''}'`);
-    await waitFor("document.getElementById('modal').hidden === false");
+    await requireWaitFor("document.getElementById('modal').hidden === false");
     const seriesChip = await cdp.evaluate(
       "(() => { const b=document.querySelector('#detailMeta [data-jump-series]'); return b ? [b.dataset.jumpSeries, b.textContent] : null; })()");
     const seriesCount = Number((String(seriesChip && seriesChip[1]).match(/(\d+) 部/) || [])[1] || 0);
@@ -1715,7 +1703,7 @@ await acquireBrowserLock({ label: 'galgame-verify' });
     await cdp.evaluate("document.getElementById('moreBtn').click()");
     await sleep(150);
     await cdp.evaluate("document.querySelector('[data-more=\"series\"]').click()");
-    await waitFor("document.getElementById('seriesModal') && document.getElementById('seriesModal').hidden === false");
+    await requireWaitFor("document.getElementById('seriesModal') && document.getElementById('seriesModal').hidden === false");
     const seriesPanel = await cdp.evaluate(`(() => {
       const rows = [...document.querySelectorAll('#seriesBody [data-series-pick]')];
       const first = rows[0];
@@ -1765,7 +1753,7 @@ await acquireBrowserLock({ label: 'galgame-verify' });
     await cdp.evaluate("document.getElementById('moreBtn').click()");
     await sleep(150);
     await cdp.evaluate("document.querySelector('[data-more=\"series\"]').click()");
-    await waitFor("document.getElementById('seriesModal').hidden === false");
+    await requireWaitFor("document.getElementById('seriesModal').hidden === false");
     await cdp.evaluate("document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}))");
     await sleep(200);
     check('Esc 可关闭系列一览',
@@ -1777,7 +1765,7 @@ await acquireBrowserLock({ label: 'galgame-verify' });
     await cdp.evaluate("document.getElementById('moreBtn').click()");
     await sleep(150);
     await cdp.evaluate("document.querySelector('[data-more=\"devs\"]').click()");
-    await waitFor("document.getElementById('devModal') && document.getElementById('devModal').hidden === false");
+    await requireWaitFor("document.getElementById('devModal') && document.getElementById('devModal').hidden === false");
     const devPanel = await cdp.evaluate(`(() => {
       const d = window.GL_DATA || [];
       const counts = {};
@@ -1828,7 +1816,7 @@ await acquireBrowserLock({ label: 'galgame-verify' });
     await cdp.evaluate("document.getElementById('moreBtn').click()");
     await sleep(150);
     await cdp.evaluate("document.querySelector('[data-more=\"staffs\"]').click()");
-    await waitFor("document.getElementById('staffModal') && document.getElementById('staffModal').hidden === false");
+    await requireWaitFor("document.getElementById('staffModal') && document.getElementById('staffModal').hidden === false");
     const staffPanel = await cdp.evaluate(`(() => {
       ${STAFF_JS}
       const d = window.GL_DATA || [];
@@ -1903,7 +1891,7 @@ await acquireBrowserLock({ label: 'galgame-verify' });
     await cdp.evaluate("document.getElementById('moreBtn').click()");
     await sleep(150);
     await cdp.evaluate("document.querySelector('[data-more=\"staffs\"]').click()");
-    await waitFor("document.getElementById('staffModal').hidden === false");
+    await requireWaitFor("document.getElementById('staffModal').hidden === false");
     await cdp.evaluate("document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}))");
     await sleep(200);
     check('Esc 可关闭制作人员一览',
@@ -1913,7 +1901,7 @@ await acquireBrowserLock({ label: 'galgame-verify' });
     await cdp.evaluate("document.getElementById('moreBtn').click()");
     await sleep(150);
     await cdp.evaluate("document.querySelector('[data-more=\"genres\"]').click()");
-    await waitFor("document.getElementById('genreModal') && document.getElementById('genreModal').hidden === false");
+    await requireWaitFor("document.getElementById('genreModal') && document.getElementById('genreModal').hidden === false");
     const genrePanel = await cdp.evaluate(`(() => {
       const ids = new Set();
       (window.GL_DATA || []).forEach((x) => (x.tg || []).forEach((g) => ids.add(g)));
@@ -1949,7 +1937,7 @@ await acquireBrowserLock({ label: 'galgame-verify' });
     await cdp.evaluate("document.getElementById('moreBtn').click()");
     await sleep(150);
     await cdp.evaluate("document.querySelector('[data-more=\"genres\"]').click()");
-    await waitFor("document.getElementById('genreModal').hidden === false");
+    await requireWaitFor("document.getElementById('genreModal').hidden === false");
     await cdp.evaluate("document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}))");
     await sleep(200);
     check('Esc 可关闭题材一览',
@@ -1959,7 +1947,7 @@ await acquireBrowserLock({ label: 'galgame-verify' });
     await cdp.evaluate("document.getElementById('moreBtn').click()");
     await sleep(150);
     await cdp.evaluate("document.querySelector('[data-more=\"platforms\"]').click()");
-    await waitFor("document.getElementById('platformModal') && document.getElementById('platformModal').hidden === false");
+    await requireWaitFor("document.getElementById('platformModal') && document.getElementById('platformModal').hidden === false");
     const platformPanel = await cdp.evaluate(`(() => {
       const names = new Set();
       (window.GL_DATA || []).forEach((x) => (x.pl || []).forEach((p) => names.add(p)));
@@ -1995,7 +1983,7 @@ await acquireBrowserLock({ label: 'galgame-verify' });
     await cdp.evaluate("document.getElementById('moreBtn').click()");
     await sleep(150);
     await cdp.evaluate("document.querySelector('[data-more=\"platforms\"]').click()");
-    await waitFor("document.getElementById('platformModal').hidden === false");
+    await requireWaitFor("document.getElementById('platformModal').hidden === false");
     await cdp.evaluate("document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}))");
     await sleep(200);
     check('Esc 可关闭平台一览',
@@ -2016,7 +2004,7 @@ await acquireBrowserLock({ label: 'galgame-verify' });
     check('我的游玩显示已加入条目', mineN === 1, mineN + ' 张');
 
     await cdp.evaluate("document.querySelector('.card .card-link').click()");
-    await waitFor("document.getElementById('modal').hidden === false");
+    await requireWaitFor("document.getElementById('modal').hidden === false");
     await cdp.evaluate("(() => { const b=[...document.querySelectorAll('#statusOpts [data-status]')].find((x)=>x.dataset.status==='doing'); b.click(); })()");
     await sleep(300);
     const doing = await cdp.evaluate("JSON.parse(localStorage.getItem('yuc_gl_mine_v1'))['" + targetId + "'].s");
@@ -2448,7 +2436,7 @@ await acquireBrowserLock({ label: 'galgame-verify' });
     await cdp.evaluate("document.getElementById('moreBtn').click()");
     await sleep(150);
     await cdp.evaluate("document.querySelector('[data-more=\"series\"]').click()");
-    await waitFor("document.getElementById('seriesModal').hidden === false");
+    await requireWaitFor("document.getElementById('seriesModal').hidden === false");
     const spPanel = await cdp.evaluate(`(() => {
       const row = [...document.querySelectorAll('#seriesBody [data-series-pick]')]
         .find((r) => r.dataset.seriesPick === ${JSON.stringify(spName)});
@@ -2487,7 +2475,7 @@ await acquireBrowserLock({ label: 'galgame-verify' });
     await cdp.evaluate("document.getElementById('moreBtn').click()");
     await sleep(150);
     await cdp.evaluate("document.querySelector('[data-more=\"genres\"]').click()");
-    await waitFor("document.getElementById('genreModal').hidden === false");
+    await requireWaitFor("document.getElementById('genreModal').hidden === false");
     const genreNotes = await cdp.evaluate(`(() => {
       const rows = [...document.querySelectorAll('#genreBody [data-genre-pick]')];
       const notes = rows.map((r) => { const n = r.querySelector('.rownote'); return n ? n.textContent : ''; });
@@ -3222,7 +3210,7 @@ await acquireBrowserLock({ label: 'galgame-verify' });
     // 上面三条只守「不全时要标注」，一条 `return {complete:false,...}` 的 dataScope
     // 能让它们全绿，而用户永远看到一句「还在加载」——这类恒亮标注比不标更糟，
     // 它会让用户以为库一直是坏的，久而久之彻底忽略它。
-    await waitFor(
+    await requireWaitFor(
       "(() => { const e=document.getElementById('extraStatus'); return !!(e && e.hidden); })()",
       20000,
     );
@@ -3444,7 +3432,7 @@ await acquireBrowserLock({ label: 'galgame-verify' });
 
     const vId = await cdp.evaluate("(() => { const x=(window.GL_DATA||[]).find((x)=>x.vo && x.vo.l && x.vo.r); return x ? String(x.i) : ''; })()");
     await cdp.evaluate(`location.hash = '#d=${vId}'`);
-    await waitFor("document.getElementById('modal').hidden === false");
+    await requireWaitFor("document.getElementById('modal').hidden === false");
     const vndbDetail = await cdp.evaluate(
       "(() => { const m=document.getElementById('detailMeta'); return { text: m.textContent, vndb: (m.querySelector('a[href*=\"vndb.org\"]')||{}).getAttribute ? m.querySelector('a[href*=\"vndb.org\"]').getAttribute('href') : '', bgm: m.querySelector('a[href*=\"bgm.tv\"]') ? 1 : 0 }; })()");
     check('详情展示 VNDB 评分与时长', /VNDB/.test(vndbDetail.text) && /时长/.test(vndbDetail.text), vndbDetail.text.slice(0, 80));
@@ -3470,7 +3458,7 @@ await acquireBrowserLock({ label: 'galgame-verify' });
       extraMerged[0] === extraMerged[1] + extraMerged[2] + extraMerged[3] + extraMerged[4], extraMerged.join(' / '));
 
     await cdp.evaluate(`location.hash = '#d=${extraInfo[2]}'`);
-    await waitFor("document.getElementById('modal').hidden === false");
+    await requireWaitFor("document.getElementById('modal').hidden === false");
     const extraDetail = await cdp.evaluate(`(() => {
       const m=document.getElementById('detailMeta'); const a=m.querySelector('a[href*="vndb.org"]');
       const link=document.getElementById('detailLink');
@@ -3588,7 +3576,7 @@ await acquireBrowserLock({ label: 'galgame-verify' });
       "(() => { const x=(window.GL_DATA||[]).find((y)=>/^\\d{4}$/.test(String(y.d||''))); return x ? [x.i, x.d] : []; })()");
     if (yearItem.length) {
       await cdp.evaluate(`location.hash = '#d=${yearItem[0]}'`);
-      await waitFor("document.getElementById('modal').hidden === false");
+      await requireWaitFor("document.getElementById('modal').hidden === false");
       const yearText = await cdp.evaluate("document.getElementById('detailMeta').textContent");
       check('年份精度日期显示为「YYYY 年」', yearText.indexOf(yearItem[1] + ' 年') >= 0 && yearText.indexOf(yearItem[1] + '-01-01') < 0,
         yearItem[1] + ' → ' + yearText.slice(0, 40));
@@ -3606,7 +3594,7 @@ await acquireBrowserLock({ label: 'galgame-verify' });
       bgmInfo[2] + ' / bg=' + bgmInfo[4]);
 
     await cdp.evaluate(`location.hash = '#d=${bgmInfo[2]}'`);
-    await waitFor("document.getElementById('modal').hidden === false");
+    await requireWaitFor("document.getElementById('modal').hidden === false");
     const bgmDetail = await cdp.evaluate(`(() => {
       const m=document.getElementById('detailMeta'); const link=document.getElementById('detailLink');
       return { text: m.textContent, bgm: m.querySelector('a[href*="bgm.tv"]') ? 1 : 0,
@@ -3631,7 +3619,7 @@ await acquireBrowserLock({ label: 'galgame-verify' });
     const ymId = await cdp.evaluate(
       "(() => { const x=(window.GL_DATA||[]).find((x)=>x.ym&&x.ym.hc); return x ? String(x.i) : ((window.GL_DATA||[]).find((x)=>x.ym)||{}).i || ''; })()");
     await cdp.evaluate(`location.hash = '#d=${ymId}'`);
-    await waitFor("document.getElementById('modal').hidden === false");
+    await requireWaitFor("document.getElementById('modal').hidden === false");
     const ymDetail = await cdp.evaluate(
       "(() => { const m=document.getElementById('detailMeta'); const a=m.querySelector('a[href*=\"ymgal.games\"]'); return { text: m.textContent, href: a ? a.getAttribute('href') : '' }; })()");
     check('详情提供月幕外链', /^https:\/\/www\.ymgal\.games\/GA\d+$/.test(ymDetail.href), ymDetail.href);
@@ -3652,7 +3640,7 @@ await acquireBrowserLock({ label: 'galgame-verify' });
       await cdp.evaluate("(() => { const i=document.getElementById('search'); i.value=''; i.dispatchEvent(new Event('input',{bubbles:true})); })()");
       await sleep(250);
       await cdp.evaluate(`location.hash = '#d=${ymAliasInfo[1]}'`);
-      await waitFor("document.getElementById('modal').hidden === false");
+      await requireWaitFor("document.getElementById('modal').hidden === false");
       const aliasDetail = await cdp.evaluate("document.getElementById('detailMeta').textContent");
       check('详情展示月幕别名', /月幕别名/.test(aliasDetail), aliasDetail.slice(0, 80));
       await cdp.evaluate("document.getElementById('modalClose').click()");
@@ -3694,6 +3682,8 @@ await acquireBrowserLock({ label: 'galgame-verify' });
     await sleep(300);
 
     await cdp.evaluate("document.dispatchEvent(new KeyboardEvent('keydown',{key:'i',bubbles:true}))");
+    // 面板没打开时「Esc 能关闭」恒真：先确认它真的开了。
+    await requireWaitFor("document.getElementById('statsModal').hidden === false");
     await sleep(200);
     await cdp.evaluate("document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}))");
     await sleep(200);
@@ -3751,7 +3741,7 @@ await acquireBrowserLock({ label: 'galgame-verify' });
     await cdp.evaluate("document.getElementById('moreBtn').click()");
     await sleep(150);
     await cdp.evaluate("document.querySelector('[data-more=\"timeline\"]').click()");
-    await waitFor("document.getElementById('timelineModal').hidden === false");
+    await requireWaitFor("document.getElementById('timelineModal').hidden === false");
     const timelinePanel = await cdp.evaluate(`(() => {
       const rows = [...document.querySelectorAll('#timelineBody [data-timeline-pick]')];
       return {
@@ -3767,7 +3757,7 @@ await acquireBrowserLock({ label: 'galgame-verify' });
       timelinePanel.rows + ' 行 / ' + timelinePanel.groups + ' 组 / ' + timelinePanel.total);
 
     await cdp.evaluate("document.querySelector('#timelineBody [data-timeline-pick]').click()");
-    await waitFor("document.getElementById('modal').hidden === false");
+    await requireWaitFor("document.getElementById('modal').hidden === false");
     const timelineOpen = await cdp.evaluate(
       "(() => ({ hidden: document.getElementById('timelineModal').hidden, id: location.hash }))()");
     check('我的足迹点击条目打开详情并关闭面板',
@@ -3779,7 +3769,7 @@ await acquireBrowserLock({ label: 'galgame-verify' });
     await cdp.evaluate("document.getElementById('moreBtn').click()");
     await sleep(150);
     await cdp.evaluate("document.querySelector('[data-more=\"timeline\"]').click()");
-    await waitFor("document.getElementById('timelineModal').hidden === false");
+    await requireWaitFor("document.getElementById('timelineModal').hidden === false");
     await cdp.evaluate("document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}))");
     await sleep(200);
     check('Esc 可关闭我的足迹',
