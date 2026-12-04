@@ -9137,6 +9137,11 @@
   if ('serviceWorker' in navigator) {
     window.addEventListener('load', function () {
       navigator.serviceWorker.register('sw.js').then(function (reg) {
+        // 更新可能在本页注册前就已进入 waiting（另一标签页触发或浏览器自动检查）；
+        // 只靠 updatefound 会漏掉这种状态，用户永远看不到刷新提示。
+        if (reg.waiting && navigator.serviceWorker.controller) {
+          toast('新版本已就绪', { label: '刷新', fn: function () { location.reload(); } });
+        }
         reg.addEventListener('updatefound', function () {
           var next = reg.installing;
           if (!next) return;

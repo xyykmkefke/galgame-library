@@ -62,12 +62,17 @@ function trimImageCache(cache) {
 self.addEventListener('install', function (e) {
   e.waitUntil(
     caches.open(CACHE).then(function (cache) {
-      // 壳文件强制走网络，确保新版本生效；数据优先复用刚加载的 HTTP 缓存，避免首访重复下载 2.8MB
+      // 壳文件缺了就该失败（CORE 严格）；数据文件合计约 3.8MB，弱网下任何一次失败都让
+      // 整个 install 失败、新 SW 永不激活且完全静默。DATA 改为逐个 add、失败不阻断，
+      // 缺的条目由首次 fetch 命中时再补。
+      var dataPuts = DATA.map(function (url) {
+        return cache.add(url).catch(function () { /* 单个数据文件失败不阻断安装 */ });
+      });
       return Promise.all([
         cache.addAll(CORE.map(function (url) {
           return new Request(url, { cache: 'reload' });
         })),
-        cache.addAll(DATA),
+        Promise.all(dataPuts),
       ]);
     }).then(function () {
       return self.skipWaiting();
@@ -159,11 +164,15 @@ self.addEventListener('fetch', function (e) {
     e.respondWith(
       caches.match(req).then(function (hit) {
         var net = fetch(req).then(function (res) {
-          if (res.ok) {
+          // 只在成功响应时写缓存；带查询串的导航（?rt=/?offline= 等）不入缓存，
+          // 否则每次导航都留一份 348KB 的 HTML 副本，trimImageCache 不会回收。
+          if (res.ok && !url.search) {
             var copy = res.clone();
             var put = caches.open(CACHE).then(function (cache) { return cache.put(req, copy); });
             try { e.waitUntil(put); } catch (err) { /* 事件已结束 */ }
           }
+          // 4xx/5xx（维护页、网关登录页）不能直接呈现：有可用缓存时优先给缓存。
+          if (!res.ok && hit) return hit;
           return res;
         }).catch(function () {
           return hit || caches.match('./index.html');
