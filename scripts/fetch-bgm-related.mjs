@@ -283,6 +283,55 @@ async function main() {
   const titleKeys = new Set();
   main.forEach((x) => { addKeys(titleKeys, x.cn); addKeys(titleKeys, x.n); });
 
+  if (FROM_SCAN) {
+    // 只读 --scan 的详情缓存，不发任何网络请求；缓存缺失直接报错而不是偷偷全量重抓。
+    if (!existsSync(DETAILS_CACHE)) {
+      throw new Error(`缺少详情缓存 ${DETAILS_CACHE}，请先运行 node scripts/fetch-bgm-related.mjs --scan`);
+    }
+    const details = JSON.parse(await readFile(DETAILS_CACHE, 'utf8'));
+    // 按当前规则与黑名单重新分类：缓存里的 reason=accept 可能是旧规则/旧黑名单的结论，
+    // 原样回放会让乙女黑名单与后续规则收紧完全失效。
+    const reclassified = [];
+    const rows = [];
+    let failed = 0;
+    Object.entries(details).forEach(([id, d]) => {
+      if (!d || !d.item) return;
+      if (d.ok === false && d.reason === 'fetch-failed') { failed += 1; return; }
+      if (!d.ok) return;
+      const reason = classify(d.item, otomeBgm);
+      if (d.reason !== reason) reclassified.push(`${id}:${d.reason || '?'}->${reason}`);
+      if (reason === 'accept') rows.push(d.item);
+    });
+    rows.sort((a, b) => (b.h || 0) - (a.h || 0));
+    const list = [];
+    let skippedDup = 0;
+    rows.forEach((item) => {
+      const keys = new Set();
+      addKeys(keys, item.n);
+      addKeys(keys, item.cn);
+      if ([...keys].some((k) => titleKeys.has(k))) { skippedDup += 1; return; }
+      keys.forEach((k) => titleKeys.add(k));
+      list.push(item);
+    });
+    const meta = {
+      generatedAt: new Date().toISOString(),
+      source: 'bangumi-related',
+      seeds: main.filter((x) => x.cn || x.n).length,
+      candidates: Object.keys(details).length,
+      count: list.length,
+      skippedDup,
+      skippedInvalid: Object.keys(details).length - rows.length - failed,
+      failed,
+      fromScan: true,
+    };
+    const changed = await writeIfChanged(list, meta);
+    console.log(`完成（--from-scan）：关联扩展 ${list.length} 条（候选 ${meta.candidates}，重名 ${skippedDup}，无效 ${meta.skippedInvalid}，抓取失败 ${failed}）${changed === true ? '' : changed === 'refused' ? '，已拒写' : '，无变化未写入'}`);
+    if (reclassified.length) console.log(`按当前规则重新分类 ${reclassified.length} 条：${reclassified.slice(0, 5).join(', ')}`);
+    if (failed > 0) process.exitCode = 1;
+    console.log(`输出：${OUT_FILE}`);
+    return;
+  }
+
   const seeds = main
     .filter((x) => x.cn || x.n)
     .sort((a, b) => (b.h || 0) - (a.h || 0))
@@ -324,7 +373,11 @@ async function main() {
       ? JSON.parse(await readFile(DETAILS_CACHE, 'utf8'))
       : {};
     const all = [...candidates.values()].sort((a, b) => b.count - a.count);
-    const todo = all.filter((c) => !details[String(c.id)]);
+    const todo = all.filter((c) => {
+      const d = details[String(c.id)];
+      // 瞬时抓取失败不能当永久负缓存：下一轮 --scan 继续重试；404/not-game 才长期保留。
+      return !d || (d.ok === false && d.reason === 'fetch-failed');
+    });
     console.log(`候选 ${all.length} 个，详情已缓存 ${all.length - todo.length}，待抓 ${todo.length}`);
     let scanDone = 0;
     await mapLimit(todo, CONCURRENCY, async (c) => {
@@ -376,38 +429,6 @@ async function main() {
     nearMiss.sort((a, b) => (b.h || 0) - (a.h || 0)).slice(0, 25).forEach((x) =>
       console.log(`  ~[${x.id}] ${x.cn || x.name} | ${x.gt || '无类型'} | ${(x.tg || []).join(',') || '无题材'} | h${x.h || 0}`));
     console.log(`输出：${SCAN_OUT}`);
-    return;
-  }
-
-  if (FROM_SCAN) {
-    // 用 --scan 的详情缓存直接生成扩展库，不再发网络请求
-    const details = existsSync(DETAILS_CACHE) ? JSON.parse(await readFile(DETAILS_CACHE, 'utf8')) : {};
-    const rows = Object.values(details).filter((d) => d.ok && d.item && d.reason === 'accept').map((d) => d.item)
-      .sort((a, b) => (b.h || 0) - (a.h || 0));
-    const list = [];
-    let skippedDup = 0;
-    rows.forEach((item) => {
-      const keys = new Set();
-      addKeys(keys, item.n);
-      addKeys(keys, item.cn);
-      if ([...keys].some((k) => titleKeys.has(k))) { skippedDup += 1; return; }
-      keys.forEach((k) => titleKeys.add(k));
-      list.push(item);
-    });
-    const meta = {
-      generatedAt: new Date().toISOString(),
-      source: 'bangumi-related',
-      seeds: main.filter((x) => x.cn || x.n).length,
-      candidates: Object.keys(details).length,
-      count: list.length,
-      skippedDup,
-      skippedInvalid: Object.keys(details).length - rows.length,
-      failed: 0,
-      fromScan: true,
-    };
-    const changed = await writeIfChanged(list, meta);
-    console.log(`完成（--from-scan）：关联扩展 ${list.length} 条（候选 ${meta.candidates}，重名 ${skippedDup}，无效 ${meta.skippedInvalid}）${changed === true ? '' : changed === 'refused' ? '，已拒写' : '，无变化未写入'}`);
-    console.log(`输出：${OUT_FILE}`);
     return;
   }
 
@@ -467,6 +488,7 @@ async function main() {
   };
   const changed = await writeIfChanged(list, meta);
   console.log(`完成：关联扩展 ${list.length} 条（候选 ${candidates.size}，重名 ${skippedDup}，无效 ${skippedInvalid}，失败 ${failed}）${changed === true ? '' : changed === 'refused' ? '，已拒写' : '，无变化未写入'}`);
+  if (failed > 0) process.exitCode = 1;
   console.log(`输出：${OUT_FILE}`);
 }
 
