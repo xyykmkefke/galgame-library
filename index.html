@@ -4691,7 +4691,11 @@
     var m = s.match(/^(-?)(dev|开发商|pl|平台)[:：](.+)$/);
     if (m) {
       var body = m[3].trim();
-      if (MULTIWORD_PLATFORM[body]) return [m[1] + m[2] + ':' + body];
+      var isDev = m[2] === 'dev' || m[2] === '开发商';
+      // 开发商名几乎都含空格；值里再出现冒号说明后面还有限定项，不合并。
+      if (body.indexOf(':') < 0 && (MULTIWORD_PLATFORM[body] || isDev)) {
+        return [m[1] + m[2] + ':' + body];
+      }
     }
     return s.split(/\s+/).filter(function (t) { return t; });
   }
@@ -5701,13 +5705,21 @@
           emptyEl.innerHTML = '<b>还没有加入任何游戏</b>切换到「全部 Galgame」，点击封面即可加入我的游玩' +
             '<br><button class="btn" id="browseAllBtn" type="button">去全部 Galgame</button>';
         } else if (!visibleMineIds().length) {
-          // 有收藏，但库里一条都查不到（老数据被裁剪、或云端带回了已下架的旧 id）。
-          // 原来这里会落到下面的「换个状态看看」，而实际怎么换都不会有 —— 文案在骗人。
-          emptyEl.innerHTML = '<b>' + Object.keys(myMap).length + ' 条收藏的作品已不在当前数据库中</b>' +
-            '可能是数据更新时下架，或云同步带回了更早的条目。它们仍保留在存储里，' +
-            '导出备份不会丢' +
-            '<br><button class="btn" id="browseAllBtn" type="button">去全部 Galgame</button>' +
-            '<button class="btn" id="cleanGhostBtn" type="button">清理这 ' + Object.keys(myMap).length + ' 条</button>';
+          // 数据未完整时，查不到可能只是缺文件，不能断言「已不在数据库」并引导清理。
+          if (!fullReady || extraPartial || extraFailed) {
+            emptyEl.innerHTML = '<b>有收藏暂时不可见</b>扩展库未完整加载，缺失的作品里可能有你的收藏；' +
+              '现在清理会误删它们' +
+              '<br><button class="btn" id="retryExtra" type="button">加载缺失的部分</button>' +
+              '<button class="btn" id="browseAllBtn" type="button">去全部 Galgame</button>';
+          } else {
+            // 有收藏，但库里一条都查不到（老数据被裁剪、或云端带回了已下架的旧 id）。
+            // 原来这里会落到下面的「换个状态看看」，而实际怎么换都不会有 —— 文案在骗人。
+            emptyEl.innerHTML = '<b>' + Object.keys(myMap).length + ' 条收藏的作品已不在当前数据库中</b>' +
+              '可能是数据更新时下架，或云同步带回了更早的条目。它们仍保留在存储里，' +
+              '导出备份不会丢' +
+              '<br><button class="btn" id="browseAllBtn" type="button">去全部 Galgame</button>' +
+              '<button class="btn" id="cleanGhostBtn" type="button">清理这 ' + Object.keys(myMap).length + ' 条</button>';
+          }
         } else if (q) {
           // 有收藏但被关键词筛空：给出准确文案并支持一键清除
           emptyEl.innerHTML = '<b>没有找到匹配的游戏</b>换个关键词试试' +
@@ -6932,6 +6944,8 @@
 
   $('sort').addEventListener('change', function (e) {
     state.sort = e.target.value;
+    // 用户手动选过排序后，关闭「只看新作」不能再把排序改回评分
+    state.recentAutoSort = false;
     render();
   });
 
@@ -7392,6 +7406,9 @@
         item.run();
       }
     } else if (e.key === 'Escape') {
+      // 先关命令面板，别让事件继续冒泡把背后的详情/设置弹窗也关掉
+      e.preventDefault();
+      e.stopPropagation();
       closePalette();
     }
   });
@@ -8031,6 +8048,10 @@
     state.onlyMine = false;
     state.highScore = false;
     state.hideMine = false;
+    state.length = 'all';
+    state.recentOnly = false;
+    state.recentAutoSort = false;
+    state.hideUpcoming = false;
     syncControls();
     render();
     window.scrollTo({ top: 0, behavior: 'smooth' });
