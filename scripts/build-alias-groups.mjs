@@ -184,7 +184,8 @@ for (const name of allDevNames) {
     let touched = false;
     segs.forEach((seg) => {
       uf.find(seg);
-      uf.union(name, seg);          // 整串 ≈ 每个子段
+      // 不把整串并进子段同义组：运行时本来就按分隔符拆段后逐段查表，
+      // 整串入组会把「联合署名」里的不同公司并成同一实体（KID 组里出现 CyberFront）。
       stats.edges += 1;
       touched = true;
       // 该子段没有拉丁名时，补它的罗马字（并连到该子段，不直连整串）

@@ -10,6 +10,7 @@
 import { readFile, mkdir } from 'node:fs/promises';
 import path from 'node:path';
 import { mapVndbGenres } from './vndb-genre-map.mjs';
+import { suppressRelationalGenres } from './genres.mjs';
 import { sleep, writeFileAtomic } from './util.mjs';
 import { parseWindow, parseMeta } from './window-data.mjs';
 
@@ -81,7 +82,13 @@ const empty = [];
 const genreCount = {};
 for (const t of targets) {
   const tags = cache[t.vx] || [];
-  const tg = mapVndbGenres(tags).filter((g) => g !== 'oto');
+  // 与 fetch-games / snapshot-enrich 同口径：VNDB 标签来的 yur/bl 也要过关系标签抑制，
+  // 否则这里补出的 tg 会和快照/门禁互相打架。
+  const tg = suppressRelationalGenres(
+    mapVndbGenres(tags).filter((g) => g !== 'oto'),
+    t.item.gt || '',
+    t.item.cn || t.item.n || '',
+  );
   if (tg.length) {
     filled.push({ item: t.item, vx: t.vx, tg });
     tg.forEach((g) => { genreCount[g] = (genreCount[g] || 0) + 1; });

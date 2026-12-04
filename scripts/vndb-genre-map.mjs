@@ -36,7 +36,7 @@ const TITLE_RULES = [
   [/学園|学校|school|academy/i, 'sch'],
   [/恋|love|romance/i, 'rom'],
   [/魔法|魔術|fantasy|ファンタジー/i, 'fan'],
-  [/ミステリ|推理|探偵|mystery|detective/i, 'det'],
+  [/ミステリ|推理|探偵|mystery|detective/i, 'mys'],
   [/ホラー|恐怖|horror/i, 'hor'],
   [/ロボ|メカ|mecha|robot/i, 'mec'],
   [/サイエンス|science\s*fiction|sci-?fi|\bsf\b/i, 'sci'],

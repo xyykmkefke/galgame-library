@@ -3,6 +3,8 @@
 // 退出码 0 表示数据干净，1 表示存在问题
 
 import { readFile } from 'node:fs/promises';
+import { existsSync } from 'node:fs';
+import { createHash } from 'node:crypto';
 import path from 'node:path';
 import { GENRES, suppressRelationalGenres } from './genres.mjs';
 import { norm as aliasKey } from './text-key.mjs';
@@ -830,10 +832,42 @@ try {
   if (named !== Number(meta.series)) bad.push(`系列名 ${named} != meta.series ${meta.series}`);
   if (keyCount !== Number(meta.items)) bad.push(`映射键 ${keyCount} != meta.items ${meta.items}`);
   const visibleMainIds = new Set(data.filter((x) => x.k !== 'off').map((x) => String(x.i)));
+  // bgm-extra 经前端 mergeExtraData 进入 DATA，它产生的 b: 系列键在运行时合法。
+  let bgmIds = new Set();
+  try {
+    const bgmData = parseWindow(await readFile(path.join(ROOT, 'data', 'bgm-extra.js'), 'utf8'), 'GL_BGM_EXTRA');
+    bgmIds = new Set((bgmData.list || []).map((x) => String(x.i)));
+  } catch { /* 缺文件时由其他检查报错 */ }
+  // 指纹：series.js 是最容易忘记重建的产物，计数相等不代表输入没变。
+  if (meta.fingerprintVersion === 2 && meta.fingerprint) {
+    const relPath = path.join(ROOT, 'data', 'build', 'vndb-relations.json');
+    if (!existsSync(relPath)) {
+      console.log('提示：缺少 relations 缓存，跳过 series 指纹校验');
+    } else {
+      try {
+        const ih = createHash('sha1');
+        for (const f of ['galgames.js', 'vndb.js', 'vndb-extra.js', 'bgm-extra.js']) {
+          ih.update(await readFile(path.join(ROOT, 'data', f)));
+        }
+        ih.update(await readFile(relPath));
+        ih.update((Array.isArray(meta.types) ? meta.types : []).join(','));
+        let blockObj = null;
+        try { blockObj = JSON.parse(await readFile(path.join(ROOT, 'scripts', 'series-blocklist.json'), 'utf8')); } catch { /* 可选 */ }
+        ih.update(JSON.stringify(blockObj || {}));
+        const want = 'sha1:' + ih.digest('hex');
+        if (meta.fingerprint !== want) bad.push('fingerprint 与当前输入不一致（系列需重建）');
+      } catch (err) {
+        bad.push(`fingerprint 校验失败：${err.message}`);
+      }
+    }
+  } else if (meta.fingerprint) {
+    console.log('提示：series 指纹为旧格式（v1），重建后将启用 relations 参与的校验');
+  }
   Object.entries(map).forEach(([key, idx]) => {
     if (!(Number.isInteger(idx) && idx >= 0 && idx < names.length)) bad.push(`${key}:系列索引 ${idx} 越界`);
     if (key.startsWith('b:')) {
-      if (!visibleMainIds.has(key.slice(2))) bad.push(`${key}:主库已无此条`);
+      const bid = key.slice(2);
+      if (!visibleMainIds.has(bid) && !bgmIds.has(bid)) bad.push(`${key}:主库已无此条`);
     } else if (!mainVx.has(key) && !extraVxAll.has(key)) {
       bad.push(`${key}:VNDB id 不在库内`);
     }
@@ -910,8 +944,13 @@ try {
     if (!g) return;
     checked += 1;
     fields.forEach((f) => {
-      const a = rec[f];
-      const b = g[f];
+      // tg 在快照写入时已过关系标签抑制；主库侧也要同口径处理后再比较，
+      // 否则主库一旦出现可抑制值，重跑 snapshot-enrich 也永远消不掉差异。
+      const norm = (v) => (f === 'tg' && Array.isArray(v)
+        ? suppressRelationalGenres(v, g.gt || '', g.cn || g.n || '')
+        : v);
+      const a = norm(rec[f]);
+      const b = norm(g[f]);
       if (empty(a) && empty(b)) return;
       if (JSON.stringify(a) !== JSON.stringify(b)) bad.push(`${id}:${f}`);
     });

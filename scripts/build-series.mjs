@@ -302,6 +302,8 @@ async function main() {
   for (const f of ['galgames.js', 'vndb.js', 'vndb-extra.js', 'bgm-extra.js']) {
     inputHash.update(await readFile(path.join(DATA, f)));
   }
+  // 关系图是系列聚合的直接输入：漏掉它时，仅重抓 relations 后 series.js 会悄悄过期。
+  inputHash.update(await readFile(REL_FILE));
   inputHash.update(TYPES.join(','));
   inputHash.update(JSON.stringify(blockRaw || {}));
 
@@ -323,6 +325,7 @@ async function main() {
     blocklisted: blocklistSkips,
     strongEdges: edgeCount,
     fingerprint: 'sha1:' + inputHash.digest('hex'),
+    fingerprintVersion: 2,
   };
 
   const payload = { v: 1, meta, n, m, a: alias };
