@@ -122,14 +122,16 @@ async function searchMany(keywords) {
       }
       if (!res.ok) throw new Error('HTTP ' + res.status);
       const json = await res.json();
-      return Array.isArray(json.results) ? json.results : [];
+      if (!Array.isArray(json.results)) throw new Error('响应缺少 results 数组');
+      return { results: json.results, more: !!json.more };
     } catch (err) {
       if (attempt === 3) throw err;
       console.warn(`    重试 ${attempt}/2：${err.message}`);
       await sleep(attempt * 3000);
     }
   }
-  return [];
+  // 429 连续耗尽：不能返回空结果 —— 调用方会把它当成「确实不匹配」永久缓存。
+  throw new Error('VNDB 搜索失败：429 限流重试耗尽');
 }
 
 function whichKeyword(hit, keywords) {
@@ -187,19 +189,31 @@ async function worker() {
     const x = targets[cursor];
     cursor += 1;
     const keywords = keywordsOf(x);
+    // 没有任何可用关键词（如只有拉丁原名）：从未发过请求，不能算「已探测未命中」，
+    // 否则补上月幕别名后也永远不会再试，且 tested 分母被放大。
+    if (!keywords.length) continue;
     let hit = null;
     let used = '';
-    if (keywords.length) {
-      try {
-        const results = await searchMany(keywords);
-        hit = pickMatch(x, results, keywords);
-        if (hit) used = whichKeyword(hit, keywords);
-        if (VERBOSE) console.log(`    [${x.i}] ${keywords.join(' | ')} -> ${results.length} 结果${hit ? '，命中 ' + hit.title : ''}`);
-      } catch (err) {
-        failed += 1;
-        console.warn(`  [${x.i}] ${x.cn || x.n} 搜索失败：${err.message}`);
-      }
+    let uncertain = false;
+    try {
+      const data = await searchMany(keywords);
+      hit = pickMatch(x, data.results, keywords);
+      if (hit) used = whichKeyword(hit, keywords);
+      if (!hit && data.more) uncertain = true;
+      if (VERBOSE) console.log(`    [${x.i}] ${keywords.join(' | ')} -> ${data.results.length} 结果${hit ? '，命中 ' + hit.title : ''}`);
+    } catch (err) {
+      // 网络/限流失败不是「未命中」：不写缓存，下一轮重试。
+      failed += 1;
+      console.warn(`  [${x.i}] ${x.cn || x.n} 搜索失败：${err.message}`);
       await sleep(DELAY);
+      continue;
+    }
+    await sleep(DELAY);
+    if (uncertain) {
+      // 结果窗口被截断且没命中：结论不确定，不缓存，留给下一轮（可能需要更细的关键词）。
+      tested += 1;
+      console.warn(`  [${x.i}] ${x.cn || x.n} 未命中但结果被截断（more=true），不缓存`);
+      continue;
     }
     tested += 1;
     cache[String(x.i)] = hit
@@ -242,3 +256,4 @@ if (matched) {
   console.log(`按当前命中率估算全部 ${unmatched.length} 条可新增约 ${projected} 条匹配。`);
 }
 console.log(`探测缓存：${OUT}`);
+if (failed > 0) process.exitCode = 1;
