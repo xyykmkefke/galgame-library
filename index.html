@@ -3228,12 +3228,22 @@
   window.__FULL_DATA_READY = false;
 
   // 扩展库（1.8MB）不阻塞首屏：先渲染主库，空闲时再加载并合并
-  function loadScriptOnce(src) {
+  function loadScriptOnce(src, expectGlobal) {
     return new Promise(function (resolve, reject) {
       var el = document.createElement('script');
       el.src = src;
       el.async = true;
-      el.onload = function () { el.remove(); resolve(); };
+      el.onload = function () {
+        // classic script 语法错误/截断响应也会触发 load；没产生预期全局变量就当失败，
+        // 否则会被 mergeExtraData 的 `|| []` 吞掉并宣称全库完整。
+        if (expectGlobal && !window[expectGlobal]) {
+          el.remove();
+          reject(new Error('加载后未产生数据：' + expectGlobal));
+          return;
+        }
+        el.remove();
+        resolve();
+      };
       el.onerror = function () { el.remove(); reject(new Error('加载失败：' + src)); };
       document.head.appendChild(el);
     });
@@ -3253,20 +3263,32 @@
     var stillGhost = pic.ids.length - nowVisible;
     toast('导入的 ' + pic.ids.length + ' 条中 ' + nowVisible + ' 条已在库中' +
       (stillGhost ? '，另有 ' + stillGhost + ' 条不在当前数据库' +
-        (extraFailed ? '（扩展库加载失败，补齐后可能恢复）' : '（可在「失效记录」里清理）') : ''));
+        ((extraFailed || extraPartial) ? '（扩展库未完整加载，补齐后可能恢复）' : '（可在「失效记录」里清理）') : ''));
   }
 
   function mergeExtraData() {
-    if (fullReady) return;
+    // 部分成功时 fullReady 已为 true，但重试/补齐仍需可重入；靠下面的按 id 去重保证幂等。
+    if (fullReady && !extraPartial) return;
     var extras = (window.GL_VNDB_EXTRA && window.GL_VNDB_EXTRA.list) || [];
     var bgms = (window.GL_BGM_EXTRA && window.GL_BGM_EXTRA.list) || [];
     var recents = (window.GL_RECENT && window.GL_RECENT.list) || [];
     var added = [];
-    bgms.forEach(function (x) { x.bg = 1; added.push(x); });
-    extras.forEach(function (x) { x.ex = 1; added.push(x); });
-    // 新作索引与扩展库可能有重叠 id（扩展库也在更新），以已存在的为准，避免重复计数
+    // 四个来源之间 id 理应无交集；重试重入时也靠这份 seen 避免重复 append。
     var seen = {};
     DATA.forEach(function (x) { seen[String(x.i)] = 1; });
+    bgms.forEach(function (x) {
+      if (seen[String(x.i)]) return;
+      seen[String(x.i)] = 1;
+      x.bg = 1;
+      added.push(x);
+    });
+    extras.forEach(function (x) {
+      if (seen[String(x.i)]) return;
+      seen[String(x.i)] = 1;
+      x.ex = 1;
+      added.push(x);
+    });
+    // 新作索引与扩展库可能有重叠 id（扩展库也在更新），以已存在的为准，避免重复计数
     recents.forEach(function (x) {
       if (seen[String(x.i)]) return;
       seen[String(x.i)] = 1;
@@ -3289,13 +3311,19 @@
     // 放在 render 之后会导致先渲染一次「无筛选」的全库结果，再闪一下变成筛选结果。
     if (pendingFilters) {
       var pf = pendingFilters;
-      pendingFilters = null;
+      var complete = !extraPartial;
+      var leftover = null;
+      var keep = function (key) {
+        if (!leftover) leftover = {};
+        leftover[key] = pf[key];
+      };
       var restored = false;
       // 开发商：直接用整库的 dev 判断，不再依赖 applyStateMap 里的 devs 临时表
       if (pf.dev) {
         var wantDev = pf.dev.value;
         var hasDev = DATA.some(function (x) { return (x.dev || []).indexOf(wantDev) >= 0; });
         if (hasDev) { state.dev = wantDev; restored = true; }
+        else if (!complete) keep('dev');
       }
       // 系列：seriesInfo 刚由 buildSeriesIndex() 用全库重建过
       if (pf.series) {
@@ -3303,7 +3331,7 @@
         if (Object.prototype.hasOwnProperty.call(seriesInfo, wantSeries)) {
           state.series = wantSeries;
           restored = true;
-        }
+        } else if (!complete) keep('series');
       }
       // 制作人员：按登记的维度在全库里找一遍
       if (pf.staff) {
@@ -3315,9 +3343,11 @@
           state.staff = ps.value;
           state.staffKind = ps.extra;
           restored = true;
-        }
+        } else if (!complete) keep('staff');
       }
-      // 不存在的就彻底丢弃：那是真的过期链接，不能让它留下空结果
+      // 全库完整时，找不到就是真的过期链接，彻底丢弃；
+      // 部分库缺失时保留未命中项，等重试补齐后再校验，避免把「缺文件」当成「链接失效」。
+      pendingFilters = complete ? null : leftover;
       if (restored) syncControls();
     }
     // 先置就绪标记再 render：否则 render 里的空结果判断会把「已合并完成」误认成「仍在加载」
@@ -3361,13 +3391,13 @@
       // mergeExtraData 本身对缺失的文件是安全的（每个都 `|| []` 兜底），
       // 所以这里只需要「等到都结束，然后合并已到的部分」，不需要全或无。
       var files = [
-        { src: 'data/vndb-extra.js', label: 'VNDB 扩展' },
-        { src: 'data/bgm-extra.js', label: 'Bangumi 关联' },
-        { src: 'data/recent-extra.js', label: '新作索引' },
+        { src: 'data/vndb-extra.js', label: 'VNDB 扩展', g: 'GL_VNDB_EXTRA' },
+        { src: 'data/bgm-extra.js', label: 'Bangumi 关联', g: 'GL_BGM_EXTRA' },
+        { src: 'data/recent-extra.js', label: '新作索引', g: 'GL_RECENT' },
       ];
       var failed = [];
       var settled = files.map(function (f) {
-        return loadScriptOnce(f.src).catch(function () {
+        return loadScriptOnce(f.src, f.g).catch(function () {
           failed.push(f.label);
         });
       });
@@ -3395,8 +3425,6 @@
             status.textContent = '部分扩展库未加载（' + failed.join('、') + '），已按已加载部分显示 · 点此重试';
             status.style.cursor = 'pointer';
             status.onclick = function () {
-              status.onclick = null;
-              status.style.cursor = '';
               retryExtraData();
             };
           } else {
@@ -3404,8 +3432,6 @@
             status.textContent = '扩展库加载失败，当前仅显示主库 · 点此重试';
             status.style.cursor = 'pointer';
             status.onclick = function () {
-              status.onclick = null;
-              status.style.cursor = '';
               retryExtraData();
             };
           }
@@ -3420,9 +3446,9 @@
     else setTimeout(start, 60);
   }
 
-  // 重试扩展库：失败后 fullReady 仍为 false，可安全重入；成功后自动合并
+  // 重试扩展库：部分成功（extraPartial）后 fullReady 已为 true，但仍要允许重试
   function retryExtraData() {
-    if (fullReady || extraLoading) return;
+    if (extraLoading || (fullReady && !extraPartial)) return;
     extraLoading = true;
     var status = $('extraStatus');
     if (status) {
@@ -3436,9 +3462,9 @@
     // 等于再发起一整轮三个文件的请求。那个 2MB 的文件如果一直失败，
     // 用户每点一次重试就重下一遍已经到手的 321KB，而且永远显示「加载中」。
     var files = [
-      { src: 'data/vndb-extra.js', label: 'VNDB 扩展' },
-      { src: 'data/bgm-extra.js', label: 'Bangumi 关联' },
-      { src: 'data/recent-extra.js', label: '新作索引' },
+      { src: 'data/vndb-extra.js', label: 'VNDB 扩展', g: 'GL_VNDB_EXTRA' },
+      { src: 'data/bgm-extra.js', label: 'Bangumi 关联', g: 'GL_BGM_EXTRA' },
+      { src: 'data/recent-extra.js', label: '新作索引', g: 'GL_RECENT' },
     ];
     var failed = [];
     // 已经成功加载过的文件不再重下：它们的 window.GL_* 已经在内存里，
@@ -3448,7 +3474,7 @@
                   (f.src.indexOf('bgm-extra') >= 0 && window.GL_BGM_EXTRA) ||
                   (f.src.indexOf('recent-extra') >= 0 && window.GL_RECENT);
       if (ready) return Promise.resolve();
-      return loadScriptOnce(f.src + '?v=' + Date.now()).catch(function () {
+      return loadScriptOnce(f.src + '?v=' + Date.now(), f.g).catch(function () {
         failed.push(f.label);
       });
     });
@@ -3660,6 +3686,7 @@
 
   // 同系列至少 2 部标题不同的作品；关系法优先，未命中的条目回落到标题前缀
   function buildSeriesIndex() {
+    seriesMembersMap = null; // DATA/系列索引变化后重建成员表
     var seen = Object.create(null);
     seriesInfo = Object.create(null);
     DATA.forEach(function (x) {
@@ -3684,12 +3711,26 @@
     return seriesInfo[k] ? k : '';
   }
 
+  // 系列成员索引：seriesProgress / 系列面板按系列逐个扫全库是 O(系列×全库)
+  // （572 系列 × 9077 条 ≈ 519 万次 itemSeries，输入时每次 render 都跑）。按需建一次成员表。
+  var seriesMembersMap = null;
+  function seriesMembersOf(name) {
+    if (!seriesMembersMap) {
+      seriesMembersMap = Object.create(null);
+      DATA.forEach(function (x) {
+        if (x.k === 'off') return;
+        var n = itemSeries(x);
+        if (!n) return;
+        (seriesMembersMap[n] = seriesMembersMap[n] || []).push(x);
+      });
+    }
+    return seriesMembersMap[name] || [];
+  }
+
   // 系列进度：统计该系列已收藏与已通关数量，只在运行时计算，不写入数据文件
   function seriesProgress(name) {
     var c = 0, done = 0, unplayed = 0;
-    DATA.forEach(function (x) {
-      if (x.k === 'off') return;
-      if (itemSeries(x) !== name) return;
+    seriesMembersOf(name).forEach(function (x) {
       var e = myMap[String(x.i)];
       if (!e) { unplayed += 1; return; }
       c += 1;
@@ -8435,7 +8476,12 @@
         }
 
         saveMine();
-        if (!canValidate && touchedIds.length) pendingImportCheck = { ids: touchedIds };
+        if (!canValidate && touchedIds.length) {
+          pendingImportCheck = { ids: touchedIds };
+          // 部分库缺失时 merge 已经跑过、重试也不一定触发：立刻给一次明确提示，
+          // 避免「无效记录会在数据完整后出现」这句承诺永远没有下文。
+          if (fullReady && extraPartial) reportPendingImport();
+        }
         render();
         // 导入是最需要如实回报的场景：几百条记录没写进去却提示「导入完成」，后果最严重
         if (!anyStorageFail()) {
