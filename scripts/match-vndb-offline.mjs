@@ -46,7 +46,9 @@ function devCompatible(mainDev, vnDev) {
   const a = devTokens(devText);
   const b = devTokens(vnDev);
   if (!a.length || !b.length) return true;
-  return a.some((x) => b.some((y) => x === y || x.includes(y) || y.includes(x)));
+  // 只认完整词：子串匹配会让 arts/games/anim 这类通用词互相“兼容”
+  // （实测同谓词在库里命中 1942 对仅子串重合的假兼容）。
+  return a.some((x) => b.some((y) => x === y));
 }
 
 // 归一后的键太短容易误配：中文 2 字起，拉丁 / 假名 3 字起
@@ -57,6 +59,12 @@ function usableKey(key) {
 }
 
 const index = JSON.parse(await readFile(INDEX, 'utf8'));
+// 索引可能只抓了一部分（--limit 试跑 / 第一页后中断）：残缺索引会把上一轮可用的
+// 离线结果整体覆盖成几条，必须拒绝生成。
+if (!Array.isArray(index.list) || index.list.length < 10000) {
+  console.error(`VNDB 标题索引疑似不完整（${Array.isArray(index.list) ? index.list.length : 0} 条 < 10000），拒绝生成离线结果；请先跑 npm run fetch-vndb-titles`);
+  process.exit(1);
+}
 const main = parseWindow(await readFile(MAIN, 'utf8'), 'GL_DATA');
 const vndb = parseWindow(await readFile(VNDB, 'utf8'), 'GL_VNDB');
 const ymgal = existsSync(YMGAL) ? parseWindow(await readFile(YMGAL, 'utf8'), 'GL_YMGAL') : { map: {} };
@@ -86,17 +94,25 @@ const corrections = existsSync(path.join(ROOT, 'data', 'vndb-corrections.json'))
   ? JSON.parse(await readFile(path.join(ROOT, 'data', 'vndb-corrections.json'), 'utf8'))
   : {};
 const rejectIds = new Set(Object.keys(corrections.reject || {}));
+// accept/replace 由人工修正表决定：离线脚本不该再为这些 id 生成提案，
+// 它们指定的 v 也要先占住，避免被分配给别的条目。
+const manualMaps = [corrections.accept || {}, corrections.replace || {}];
+const manualIds = new Set(manualMaps.flatMap((m) => Object.keys(m)));
+const manualV = manualMaps.flatMap((m) => Object.values(m).map((x) => String((x && x.v) || '').replace(/^v/, ''))).filter(Boolean);
+manualV.forEach((v) => usedVndb.add(v));
 
 const proposals = [];
 const ambiguous = [];
 const rejected = { year: 0, tie: 0, used: 0, dev: 0 };
 let unmatched = 0;
+const candidates = [];
 
 for (const item of main) {
   if (item.k === 'off') continue;
   const id = String(item.i);
   if (matchedIds.has(id)) continue;
   if (rejectIds.has(id)) continue;
+  if (manualIds.has(id)) continue;
   unmatched += 1;
 
   const want = new Set();
@@ -165,14 +181,26 @@ for (const item of main) {
     dv: top.vn.dv,
     gap: top.gap,
   };
-  if (usedVndb.has(vnId)) { rejected.used += 1; continue; }
-  if (second && second.count === top.count) {
-    ambiguous.push({ ...base, alt: { v: 'v' + second.vn.i, t: second.vn.t, d: second.vn.d } });
-    rejected.tie += 1;
-    continue;
-  }
-  usedVndb.add(vnId);
-  proposals.push(base);
+  candidates.push({
+    vnId,
+    tie: !!(second && second.count === top.count),
+    alt: second ? { v: 'v' + second.vn.i, t: second.vn.t, d: second.vn.d } : null,
+    base,
+  });
+}
+
+// 全局分配：证据更强的候选先占 VN（count 降序 → gap 升序 → 票数降序 → VN id），
+// 避免靠前的弱命中抢走靠后强命中的同一 VN；同分歧义不占用。
+candidates.sort((a, b) =>
+  (b.base.keys.length - a.base.keys.length) ||
+  (a.base.gap - b.base.gap) ||
+  ((b.base.vc || 0) - (a.base.vc || 0)) ||
+  (Number(a.vnId) - Number(b.vnId)));
+for (const c of candidates) {
+  if (c.tie) { ambiguous.push({ ...c.base, alt: c.alt }); rejected.tie += 1; continue; }
+  if (usedVndb.has(c.vnId)) { rejected.used += 1; continue; }
+  usedVndb.add(c.vnId);
+  proposals.push(c.base);
 }
 
 const at = new Date().toISOString();
@@ -191,6 +219,22 @@ proposals.forEach((p) => {
     at,
   };
 });
+// 歧义候选也落盘：最需要人工裁决的一类，过去只打印到终端。
+ambiguous.forEach((p) => {
+  if (out[String(p.id)]) return;
+  out[String(p.id)] = {
+    ok: false,
+    reason: 'ambiguous',
+    v: p.v,
+    t: p.t,
+    d: p.d,
+    alt: p.alt || null,
+    src: 'offline',
+    at,
+  };
+});
+// 索引溯源：apply 侧可据此判断结果是否基于残缺/陈旧索引
+out._meta = { at, indexCount: index.list.length, indexAt: (index.meta && index.meta.generatedAt) || '' };
 await writeFileAtomic(OUT, JSON.stringify(out), 'utf8');
 
 console.log(`未匹配可见条目 ${unmatched} 条`);
