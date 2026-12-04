@@ -38,16 +38,17 @@ const GAL_TAGS = new Set([
 
 // 可玩性主导的游戏类型：这些类型说明作品核心不是文字阅读。
 //
-// 注意：这里**故意不收 SLG / SIM / 模拟**，与 genres.mjs 的 HARD_TYPE 不同口径。
+// 注意：这里**故意不收 SLG / SIM / 模拟 / 养成**（也不含 シミュレーション/ストラテジー/
+// タワーディフェンス/育成），与 genres.mjs 的 HARD_TYPE 不同口径。
 //   - genres.mjs 用 HARD_TYPE 决定「要不要采信百合/耽美标签」，宁可严一点；
 //   - 本脚本用 HARD_TYPE 决定「整个条目是不是非 gal、要不要隐藏」，必须保守。
 // 恋爱模拟、养成模拟、经营策略类里有大量真 galgame（心跳回忆、美少女梦工厂），
 // 把 SLG/SIM 加进来会成批误杀。两处用途不同，不要图省事合并。
-const HARD_TYPE = /(?:SRPG|RPG|ACT|FTG|TPS|FPS|育成|パズル|カード|アクション|シューティング|シミュレーション|音ゲー|リズム|ストラテジー|タワーディフェンス)/i;
+const HARD_TYPE = /(?:SRPG|RPG|ACT|FTG|TPS|FPS|パズル|カード|アクション|シューティング|音ゲー|リズム)/i;
 
 // 只要类型里出现这些词，说明文字阅读仍是核心玩法之一（如「AVG、RPG」「视觉小说RPG」），
 // 即使同时命中 HARD_TYPE 也不能判为非 gal —— 实测这类混合类型绝大多数是真 galgame
-const NARRATIVE_TYPE = /(?:AVG|ADV|アドベンチャー|ノベル|ビジュアルノベル|视觉小说|視覚小説)/i;
+const NARRATIVE_TYPE = /(?:AVG|ADV|アドベンチャー|ノベル|ビジュアルノベル|视觉小说|視覚小説|interactive|visual\s*novel|\bVN\b)/i;
 
 // 规则兜不住、但人工核对确认应排除的条目（补充名单）。
 // 只收「类型词表覆盖不到」或「标签与类型冲突但类型证据更强」的情况，逐条注明依据。

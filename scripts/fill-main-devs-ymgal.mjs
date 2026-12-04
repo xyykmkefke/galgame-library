@@ -35,6 +35,12 @@ for (const x of all) {
   const y = ymap[String(x.i)];
   const dev = cleanDev(y && y.o);
   if (!dev) continue;
+  // 月幕的 o 字段不总是开发商：联合署名（A / B、A、B）与标题值都会出现，
+  // 直接回填会写脏 dev（实测 id 105700 被写成「莱普特共和国 / 精神文明建设办公室」）。
+  if (/[\/&,，、]/.test(dev)) continue;
+  const yTitle = String((y && (y.n || y.cn)) || '').trim();
+  const ownTitle = String(x.n || x.cn || '').trim();
+  if ((yTitle && dev === yTitle) || (ownTitle && dev === ownTitle)) continue;
   changes.push({ id: x.i, name: x.cn || x.n, dev });
   if (APPLY) x.dev = [dev];
 }
