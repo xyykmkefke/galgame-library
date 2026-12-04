@@ -10,9 +10,9 @@
 //
 // VNDB 匿名限流约 200 次 / 5 分钟；每批 50 个 id，命中 429 时等待 60s 后重试。
 
-import { readFile } from 'node:fs/promises';
+import { readFile, mkdir } from 'node:fs/promises';
 import path from 'node:path';
-import { readWindowVar } from './window-data.mjs';
+import { parseWindow } from './window-data.mjs';
 import { sleep, chunk, writeFileAtomic } from './util.mjs';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
@@ -31,15 +31,17 @@ const DELAY_MS = Number((args.find((a) => a.startsWith('--delay=')) || '').slice
 const RELATION_TYPES = new Set(['seq', 'preq', 'set', 'alt', 'side', 'par', 'ser', 'sub', 'orig']);
 
 
-// 收集库内全部 VNDB id：主库匹配映射 + 日系扩展
+// 收集库内全部 VNDB id：主库匹配映射 + 日系扩展。
+// 两个来源都是必备数据：读取/解析失败必须抛错，不能当成「该来源没有 id」继续写缓存
+// （否则主库边整批缺失，prune 的 seeds/processed 完整性门禁看不出来）。
 async function collectIds() {
   const ids = new Set();
-  const vndb = await readWindowVar(path.join(ROOT, 'data', 'vndb.js'), 'GL_VNDB');
-  Object.values((vndb && vndb.map) || {}).forEach((x) => {
+  const vndb = parseWindow(await readFile(path.join(ROOT, 'data', 'vndb.js'), 'utf8'), 'GL_VNDB');
+  Object.values(vndb.map || {}).forEach((x) => {
     if (x && x.v) ids.add(String(x.v));
   });
-  const extra = await readWindowVar(path.join(ROOT, 'data', 'vndb-extra.js'), 'GL_VNDB_EXTRA');
-  ((extra && extra.list) || []).forEach((x) => {
+  const extra = parseWindow(await readFile(path.join(ROOT, 'data', 'vndb-extra.js'), 'utf8'), 'GL_VNDB_EXTRA');
+  (extra.list || []).forEach((x) => {
     if (x && x.vx) ids.add(String(x.vx));
   });
   return ids;
@@ -75,10 +77,14 @@ async function queryRelations(ids) {
         signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
       });
       if (res.status === 429) {
+        // 最后一次不再白等 60s；保留 429 状态而非通用「请求失败」
+        if (attempt === 3) throw new Error('HTTP 429（重试耗尽）');
         console.warn('    限流，等待 60s');
         await sleep(60000);
         continue;
       }
+      // 4xx 是确定性错误（非法 id 等），重试只会卡住整批
+      if (res.status >= 400 && res.status < 500) throw new Error('HTTP ' + res.status + '（不重试）');
       if (!res.ok) throw new Error('HTTP ' + res.status);
       return await res.json();
     } catch (err) {
@@ -91,15 +97,25 @@ async function queryRelations(ids) {
 }
 
 async function save(ids, edges, processed) {
+  await mkdir(path.dirname(OUT_FILE), { recursive: true });
+  // processed / edges 收敛到当前库内 id：库缩减或重匹配后残留的旧 id 会让
+  // processed.size 不再等于「已处理的当前种子」，prune 的完整性门禁会误通过。
+  const keptProcessed = [...processed].filter((id) => ids.has(id));
+  const keptEdges = {};
+  Object.entries(edges).forEach(([from, list]) => {
+    if (!ids.has(from)) return;
+    const arr = list.filter(([to]) => ids.has(to));
+    if (arr.length) keptEdges[from] = arr;
+  });
   const payload = {
     generatedAt: new Date().toISOString(),
     source: 'vndb',
     relationTypes: [...RELATION_TYPES].sort(),
     seeds: ids.size,
-    processed: [...processed].sort(),
-    edgeSeeds: Object.keys(edges).length,
-    edgeCount: Object.values(edges).reduce((n, list) => n + list.length, 0),
-    edges,
+    processed: keptProcessed.sort(),
+    edgeSeeds: Object.keys(keptEdges).length,
+    edgeCount: Object.values(keptEdges).reduce((n, list) => n + list.length, 0),
+    edges: keptEdges,
   };
   await writeFileAtomic(OUT_FILE, JSON.stringify(payload), 'utf8');
 }
@@ -154,13 +170,18 @@ async function main() {
 
   const cache = await loadCache();
   const edges = cache.edges;
-  const processed = new Set(cache.processed);
+  // 只保留仍在库内的 processed，旧 id 不能算「已处理」
+  const processed = new Set(cache.processed.filter((id) => ids.has(id)));
   let pending = [...ids].filter((id) => !processed.has(id)).sort();
   if (LIMIT > 0) pending = pending.slice(0, LIMIT);
 
   console.log(`库内 VNDB id：${ids.size}；已处理：${processed.size}；本轮待抓：${pending.length}`);
   if (!pending.length) {
-    console.log('没有待处理种子，直接复用现有缓存');
+    // 空跑不写盘：只刷新 generatedAt 会制造无意义 diff，也掩盖真正的中断。
+    const stats = analyzeComponents(ids, edges);
+    console.log(`没有待处理种子，复用现有缓存（${stats.groupsWithMultiple} 组多作品关系）`);
+    console.log(`输出：${OUT_FILE}`);
+    return;
   }
 
   const batches = chunk(pending, BATCH_SIZE);
@@ -192,14 +213,14 @@ async function main() {
       console.log(`    本批 ${batch.length} 个 id，VNDB 返回 ${returned.size} 个`);
     }
 
+    // 每批都落盘：原子写成本可忽略，但失败/--limit 短跑时最多丢掉当前这一批
+    await save(ids, edges, processed);
     if ((i + 1) % 10 === 0 || i === batches.length - 1) {
-      await save(ids, edges, processed);
       console.log(`  批次 ${i + 1}/${batches.length}，已处理 ${processed.size}，边种子 ${Object.keys(edges).length}`);
     }
     if (i < batches.length - 1) await sleep(DELAY_MS);
   }
 
-  await save(ids, edges, processed);
   const stats = analyzeComponents(ids, edges);
   const edgeCount = Object.values(edges).reduce((n, list) => n + list.length, 0);
   console.log(`完成：${processed.size}/${ids.size} 个种子，${Object.keys(edges).length} 个有边，共 ${edgeCount} 条边`);
