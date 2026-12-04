@@ -447,9 +447,16 @@ async function main() {
         } else {
           try {
             const count = await crawlBucket(bucket, cacheKey);
-            items = JSON.parse(await readFile(cacheFile, 'utf8'));
-            fetched += 1;
-            console.log(`[${cacheKey}] 抓取 ${count} 条`);
+            if (count === 0) {
+              // 请求成功但零结果（如 pre1980 桶、冷门标签早年无作品）是合法空桶：
+              // 不落缓存是有意的（避免空缓存被复用），但绝不能当成抓取失败。
+              items = [];
+              console.log(`[${cacheKey}] 抓取 0 条（空桶，不落缓存）`);
+            } else {
+              items = JSON.parse(await readFile(cacheFile, 'utf8'));
+              fetched += 1;
+              console.log(`[${cacheKey}] 抓取 ${count} 条`);
+            }
           } catch (err) {
             console.error(`[${cacheKey}] 失败：${err.message}`);
             if (await exists(cacheFile)) {
@@ -563,8 +570,20 @@ async function main() {
         kept.push(rest);
       }
       console.log(`保留白名单：${keepItems.length} 条，从缓存恢复 ${kept.length} 条`);
+      // 白名单只有 3 条（0.15%），丢了也不会触发 10% 缩水保护，必须单独校验：
+      // build 缓存被清空（全新 clone / --refresh 前清理）时宁可不写主库，也不能静默丢掉。
+      const missing = [...want].filter((k) => !found.has(k) && !byId.has(Number(k)));
+      if (missing.length) {
+        // 不阻断写盘（--refresh 会删掉唯一的旧桶来源，阻断会让刷新永久失败），
+        // 但必须以非 0 退出码明确报告，不能再静默。
+        console.error(`保留白名单缺失 ${missing.length} 条（build 缓存里没有）：${missing.slice(0, 5).join(', ')}`);
+        process.exitCode = 1;
+      }
     }
-  } catch { /* 白名单可选 */ }
+  } catch (err) {
+    // keep-main.json 是仓库必备文件：只有 ENOENT 静默，解析错误/恢复不完整必须抛出。
+    if (err.code !== 'ENOENT') throw err;
+  }
 
   const all = [...byId.values()].filter((x) => !otomeMain.has(String(x.i)) && !(x.tg || []).includes('oto'));
 
