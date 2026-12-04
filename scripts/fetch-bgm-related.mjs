@@ -12,6 +12,7 @@ import path from 'node:path';
 import { initials } from './build-pinyin.mjs';
 import { genreIdsFromNames, rawTagNames } from './genres.mjs';
 import { titleKey } from './text-key.mjs';
+import { parseWindow } from './window-data.mjs';
 import { sleep, writeFileAtomic } from './util.mjs';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
@@ -29,7 +30,15 @@ const DETAILS_CACHE = path.join(ROOT, 'data', 'build', 'bgm-related-details.json
 const SCAN_OUT = path.join(ROOT, 'data', 'build', 'bgm-related-scan.json');
 const CONCURRENCY = Number((process.argv.find((a) => a.startsWith('--concurrency=')) || '').slice(14)) || 4;
 const FORCE = process.argv.includes('--force');
+const DRY = process.argv.includes('--dry-run') || process.argv.includes('--dry');
 const DELAY_MS = 250;
+// 未知 -- 参数直接报错：此前 --dry-run 会被静默忽略并真实写盘。
+const KNOWN_ARGS = new Set(['--scan', '--from-scan', '--refresh', '--force', '--dry-run', '--dry', '--seeds', '--limit', '--concurrency']);
+process.argv.slice(2).forEach((a) => {
+  if (!a.startsWith('--')) return;
+  const name = a.split('=')[0];
+  if (!KNOWN_ARGS.has(name)) { console.error('未知参数：' + name); process.exit(2); }
+});
 
 
 // 关联条目里混有同系列 RPG / ACT / 手游，必须按类型与恋爱标签双重过滤
@@ -263,9 +272,22 @@ async function writeIfChanged(list, meta) {
       return 'refused';
     }
   }
+  if (DRY) {
+    console.log(`[dry-run] 跳过写入 ${OUT_FILE}`);
+    return 'dry';
+  }
   await writeFileAtomic(OUT_FILE, '// 由 scripts/fetch-bgm-related.mjs 生成，请勿手动修改\n' +
     'window.GL_BGM_EXTRA = ' + JSON.stringify({ meta, list }) + ';\n', 'utf8');
   return true;
+}
+
+// 构建缓存写盘统一走这里，dry-run 时不落盘
+async function writeAux(file, data) {
+  if (DRY) {
+    console.log(`[dry-run] 跳过写入 ${file}`);
+    return;
+  }
+  await writeFileAtomic(file, data, 'utf8');
 }
 
 async function main() {
@@ -282,6 +304,22 @@ async function main() {
   const mainIds = new Set(main.map((x) => String(x.i)));
   const titleKeys = new Set();
   main.forEach((x) => { addKeys(titleKeys, x.cn); addKeys(titleKeys, x.n); });
+
+  // 其他扩展库的标题：关联库与它们重复会导致页面双卡（现网已有 2 条与 vndb-extra 同名同日期）。
+  const otherKeys = new Set();
+  for (const [file, name] of [['vndb-extra.js', 'GL_VNDB_EXTRA'], ['recent-extra.js', 'GL_RECENT']]) {
+    try {
+      const data = parseWindow(await readFile(path.join(ROOT, 'data', file), 'utf8'), name);
+      (data.list || []).forEach((x) => {
+        addKeys(otherKeys, x.cn);
+        addKeys(otherKeys, x.n);
+        (x.al || []).forEach((a) => addKeys(otherKeys, a));
+      });
+    } catch (err) {
+      // 缺失时不影响主流程（首次生成场景），但解析失败也不该静默：只提示。
+      console.warn(`  读取 ${file} 失败（跳过跨库去重）：${err.message}`);
+    }
+  }
 
   if (FROM_SCAN) {
     // 只读 --scan 的详情缓存，不发任何网络请求；缓存缺失直接报错而不是偷偷全量重抓。
@@ -305,10 +343,15 @@ async function main() {
     rows.sort((a, b) => (b.h || 0) - (a.h || 0));
     const list = [];
     let skippedDup = 0;
+    let skippedMainId = 0;
+    let skippedCrossLib = 0;
     rows.forEach((item) => {
+      // 已在主库（含 Bangumi 改名的情形）或与其他扩展库同名同日期：整条跳过
+      if (mainIds.has(String(item.i))) { skippedMainId += 1; return; }
       const keys = new Set();
       addKeys(keys, item.n);
       addKeys(keys, item.cn);
+      if ([...keys].some((k) => otherKeys.has(k))) { skippedCrossLib += 1; return; }
       if ([...keys].some((k) => titleKeys.has(k))) { skippedDup += 1; return; }
       keys.forEach((k) => titleKeys.add(k));
       list.push(item);
@@ -320,12 +363,14 @@ async function main() {
       candidates: Object.keys(details).length,
       count: list.length,
       skippedDup,
+      skippedMainId,
+      skippedCrossLib,
       skippedInvalid: Object.keys(details).length - rows.length - failed,
       failed,
       fromScan: true,
     };
     const changed = await writeIfChanged(list, meta);
-    console.log(`完成（--from-scan）：关联扩展 ${list.length} 条（候选 ${meta.candidates}，重名 ${skippedDup}，无效 ${meta.skippedInvalid}，抓取失败 ${failed}）${changed === true ? '' : changed === 'refused' ? '，已拒写' : '，无变化未写入'}`);
+    console.log(`完成（--from-scan）：关联扩展 ${list.length} 条（候选 ${meta.candidates}，重名 ${skippedDup}，已在主库 ${skippedMainId}，跨库重复 ${skippedCrossLib}，无效 ${meta.skippedInvalid}，抓取失败 ${failed}）${changed === true ? '' : changed === 'refused' ? '，已拒写' : changed === 'dry' ? '，dry-run 未写入' : '，无变化未写入'}`);
     if (reclassified.length) console.log(`按当前规则重新分类 ${reclassified.length} 条：${reclassified.slice(0, 5).join(', ')}`);
     if (failed > 0) process.exitCode = 1;
     console.log(`输出：${OUT_FILE}`);
@@ -343,7 +388,8 @@ async function main() {
     ? JSON.parse(await readFile(HEADS_CACHE, 'utf8'))
     : null;
   if (cachedHeads) {
-    Object.entries(cachedHeads).forEach(([id, v]) => candidates.set(id, v));
+    // 缓存候选也要回滤主库：id 后来进了主库的条目不该再作为关联候选。
+    Object.entries(cachedHeads).forEach(([id, v]) => { if (!mainIds.has(String(id))) candidates.set(id, v); });
     console.log(`复用关联候选缓存：${candidates.size} 个`);
   } else {
     console.log(`种子 ${seeds.length} 条，开始读取关联条目`);
@@ -365,7 +411,7 @@ async function main() {
         console.log(`  关联种子 ${seedDone}/${seeds.length}，候选 ${candidates.size}`);
       }
     });
-    if (SCAN) await writeFileAtomic(HEADS_CACHE, JSON.stringify(Object.fromEntries(candidates)), 'utf8');
+    if (SCAN) await writeAux(HEADS_CACHE, JSON.stringify(Object.fromEntries(candidates)));
   }
 
   if (SCAN) {
@@ -394,11 +440,11 @@ async function main() {
       }
       scanDone += 1;
       if (scanDone % 100 === 0) {
-        await writeFileAtomic(DETAILS_CACHE, JSON.stringify(details), 'utf8');
+        await writeAux(DETAILS_CACHE, JSON.stringify(details), 'utf8');
         console.log(`  详情 ${scanDone}/${todo.length}`);
       }
     });
-    await writeFileAtomic(DETAILS_CACHE, JSON.stringify(details), 'utf8');
+    await writeAux(DETAILS_CACHE, JSON.stringify(details), 'utf8');
 
     const buckets = {};
     const accepted = [];
@@ -422,7 +468,7 @@ async function main() {
       else if (reason === 'gt-not-adv' || reason === 'no-romance-tag') nearMiss.push(row);
     }
     const report = { generatedAt: new Date().toISOString(), candidates: all.length, buckets, accepted, nearMiss };
-    await writeFileAtomic(SCAN_OUT, JSON.stringify(report), 'utf8');
+    await writeAux(SCAN_OUT, JSON.stringify(report), 'utf8');
     console.log('分类：' + Object.entries(buckets).sort((a, b) => b[1] - a[1]).map(([k, v]) => `${k} ${v}`).join(' · '));
     console.log(`符合当前规则 ${accepted.length} 条（其中与主库重名 ${accepted.filter((x) => x.dup).length}）`);
     console.log(`近似候选 ${nearMiss.length} 条`);
@@ -438,6 +484,7 @@ async function main() {
   const list = [];
   let skippedDup = 0;
   let skippedInvalid = 0;
+  let skippedCrossLib = 0;
   let failed = 0;
   let done = 0;
   await mapLimit(ordered, CONCURRENCY, async (c) => {
@@ -457,8 +504,11 @@ async function main() {
           addKeys(keys, item.n);
           addKeys(keys, item.cn);
           let dup = false;
-          keys.forEach((k) => { if (titleKeys.has(k)) dup = true; });
-          if (dup) {
+          let cross = false;
+          keys.forEach((k) => { if (titleKeys.has(k)) dup = true; if (otherKeys.has(k)) cross = true; });
+          if (cross) {
+            skippedCrossLib += 1;
+          } else if (dup) {
             skippedDup += 1;
           } else {
             list.push(item);
@@ -483,11 +533,12 @@ async function main() {
     candidates: candidates.size,
     count: list.length,
     skippedDup,
+    skippedCrossLib,
     skippedInvalid,
     failed,
   };
   const changed = await writeIfChanged(list, meta);
-  console.log(`完成：关联扩展 ${list.length} 条（候选 ${candidates.size}，重名 ${skippedDup}，无效 ${skippedInvalid}，失败 ${failed}）${changed === true ? '' : changed === 'refused' ? '，已拒写' : '，无变化未写入'}`);
+  console.log(`完成：关联扩展 ${list.length} 条（候选 ${candidates.size}，重名 ${skippedDup}，跨库重复 ${skippedCrossLib}，无效 ${skippedInvalid}，失败 ${failed}）${changed === true ? '' : changed === 'refused' ? '，已拒写' : changed === 'dry' ? '，dry-run 未写入' : '，无变化未写入'}`);
   if (failed > 0) process.exitCode = 1;
   console.log(`输出：${OUT_FILE}`);
 }
