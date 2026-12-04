@@ -17,6 +17,7 @@ import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { mapVndbGenres, genreFromTitle } from './vndb-genre-map.mjs';
 import { sleep, writeFileAtomic } from './util.mjs';
+import { parseWindow } from './window-data.mjs';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
 const OUT_FILE = path.join(ROOT, 'data', 'recent-extra.js');
@@ -79,8 +80,9 @@ function buildItem(c) {
   const zhHant = (titles.find((t) => t.lang === 'zh-Hant') || {}).title || '';
   const n = String(ja || c.alttitle || c.title || '').trim();
   if (!n) return null;
-  // VNDB 的 TBA 作品会被 release 排序排在最前，fullDate('TBA') 返回空串；
-  // 但部分作品被写成了远期占位日期（如 2028-01-01），这类同样不能算「已发售新作」
+  // VNDB 的 TBA 作品会被 release 排序排在最前，fullDate('TBA') 返回空串直接丢弃。
+  // 注意：远期占位日期（2027/2028）是刻意保留的 —— 「新作」维度要能看到未发售作品，
+  // 页面再用「隐藏未发售」开关过滤；这里只要求日期可解析。
   const d = fullDate(c.released);
   if (!d) return null;
   const item = {
@@ -142,41 +144,34 @@ async function queryPage(page) {
   throw new Error('分页请求失败');
 }
 
-// 读现有库里的 VNDB id，用于去重（已有的不再抓进新作索引）
+// 读现有库里的 VNDB id，用于去重（已有的不再抓进新作索引）。
+// 两个库都是仓库必备数据：读/解析失败必须抛错，不能当成空集继续 —— 否则扩展库已收录的
+// 新作会被重新写进新作索引（缩水保护只比条数，拦不住「重复变多」）。
 async function loadExistingIds() {
   const ids = new Set();
-  try {
-    const src = await readFile(path.join(ROOT, 'data', 'vndb.js'), 'utf8');
-    const json = JSON.parse(src.slice(src.indexOf('{'), src.lastIndexOf('}') + 1));
-    Object.values(json.map || {}).forEach((o) => { if (o && o.v) ids.add(String(o.v)); });
-  } catch { /* 缺失则视为空 */ }
-  try {
-    const src = await readFile(path.join(ROOT, 'data', 'vndb-extra.js'), 'utf8');
-    const json = JSON.parse(src.slice(src.indexOf('{'), src.lastIndexOf('}') + 1));
-    (json.list || []).forEach((x) => { if (x.vx) ids.add(String(x.vx)); });
-  } catch { /* 缺失则视为空 */ }
+  const vndb = parseWindow(await readFile(path.join(ROOT, 'data', 'vndb.js'), 'utf8'), 'GL_VNDB');
+  Object.values(vndb.map || {}).forEach((o) => { if (o && o.v) ids.add(String(o.v)); });
+  const extra = parseWindow(await readFile(path.join(ROOT, 'data', 'vndb-extra.js'), 'utf8'), 'GL_VNDB_EXTRA');
+  (extra.list || []).forEach((x) => { if (x.vx) ids.add(String(x.vx)); });
   return ids;
 }
 
 async function loadBlocklist() {
   const set = new Set();
   for (const file of ['blocklist.json', 'blocklist-otome.json']) {
-    try {
-      const data = JSON.parse(await readFile(path.join(ROOT, 'data', file), 'utf8'));
-      (data.items || data.vndb || []).forEach((x) => { if (x.vx) set.add(x.vx); });
-    } catch { /* 缺失跳过 */ }
+    const data = JSON.parse(await readFile(path.join(ROOT, 'data', file), 'utf8'));
+    (data.items || data.vndb || []).forEach((x) => { if (x.vx) set.add(x.vx); });
   }
   return set;
 }
 
-// 现有索引条数：写入前用来判断本次抓取是否异常缩水
-async function loadCurrentCount() {
+// 现有索引（含补全字段）：写入前用于缩水判定，写入时按 vx 保留已补的 al/l/py。
+async function loadPrev() {
   try {
     const src = await readFile(OUT_FILE, 'utf8');
-    const m = src.match(/window\.GL_RECENT\s*=\s*(\{[\s\S]*\});/);
-    return m ? (JSON.parse(m[1]).list || []).length : 0;
+    return parseWindow(src, 'GL_RECENT');
   } catch {
-    return 0;
+    return null;
   }
 }
 
@@ -189,6 +184,11 @@ async function main() {
   const list = [];
   const seen = new Set();
   let total = 0;
+  let skippedDup = 0;
+  let skippedExisting = 0;
+  let skippedBlocked = 0;
+  let skippedInvalid = 0;
+  let moreAtEnd = false;
   for (let page = 1; page <= MAX_PAGE; page += 1) {
     const data = await queryPage(page);
     const results = data.results || [];
@@ -196,19 +196,41 @@ async function main() {
     total += results.length;
     for (const c of results) {
       const id = String(c.id || '');
-      if (!id || seen.has(id)) continue;
+      if (!id) { skippedInvalid += 1; continue; }
+      if (seen.has(id)) { skippedDup += 1; continue; }
       seen.add(id);
-      if (existing.has(id) || blocked.has(id)) continue;
+      if (existing.has(id)) { skippedExisting += 1; continue; }
+      if (blocked.has(id)) { skippedBlocked += 1; continue; }
       const item = buildItem(c);
-      if (item) list.push(item);
+      if (!item) { skippedInvalid += 1; continue; }
+      list.push(item);
     }
+    moreAtEnd = !!data.more;
     if (!data.more) break;
     if (page % 10 === 0) console.log(`  第 ${page} 页，累计原始 ${total} 条，保留 ${list.length} 条`);
     await sleep(DELAY_MS);
   }
+  // 翻到上限仍有下一页：这是截断而不是抓完，必须拒绝（缩水保护拦不住小幅截断）。
+  if (moreAtEnd) {
+    throw new Error(`分页到上限 MAX_PAGE=${MAX_PAGE} 仍有更多结果，抓取被截断；请调大 MAX_PAGE 或缩小 FROM`);
+  }
 
   // 按发售日降序，便于页面「新作」维度默认排序
   list.sort((a, b) => String(b.d || '').localeCompare(String(a.d || '')));
+
+  const prev = await loadPrev();
+  // 本脚本只产精简字段：按 vx 保留旧文件里 enrich 脚本补的 al/l/py，
+  // 否则每次重抓都会把它们抹掉（check-data 的时长/拼音/别名三项会直接 FAIL）。
+  if (prev && Array.isArray(prev.list)) {
+    const byVx = new Map(prev.list.map((x) => [String(x.vx), x]));
+    list.forEach((x) => {
+      const o = byVx.get(String(x.vx));
+      if (!o) return;
+      ['al', 'l', 'py'].forEach((k) => {
+        if (x[k] === undefined && o[k] !== undefined) x[k] = o[k];
+      });
+    });
+  }
 
   const payload = {
     v: 1,
@@ -218,10 +240,20 @@ async function main() {
       filter: { olang: 'ja', releasedGte: FROM, voteMin: 0 },
       fetched: total,
       count: list.length,
-      skippedExisting: total - list.length,
+      skippedExisting,
+      skippedBlocked,
+      skippedDup,
+      skippedInvalid,
+      // 旧字段语义曾把黑名单/无效都算作「已有」，保留字段名以兼容文档，但值只统计真已存在。
     },
     list,
   };
+  // 保留 enrich 脚本写入的时长元信息
+  if (prev && prev.meta) {
+    ['lengthFilledAt', 'lengthFilled'].forEach((k) => {
+      if (prev.meta[k] !== undefined) payload.meta[k] = prev.meta[k];
+    });
+  }
   const body = `// 由 scripts/fetch-recent-index.mjs 生成，请勿手动修改\nwindow.GL_RECENT = ${JSON.stringify(payload)};\n`;
   const kb = (Buffer.byteLength(body, 'utf8') / 1024).toFixed(0);
 
@@ -240,20 +272,25 @@ async function main() {
   console.log('按年：' + Object.keys(byYear).sort().map((y) => `${y} ${byYear[y]}`).join(' · '));
   console.log(`体积：${kb}KB（原始字节，未压缩）`);
 
+  const prevCount = prev && Array.isArray(prev.list) ? prev.list.length : 0;
+  const floor = Math.floor(prevCount * 0.9);
+  const wouldReject = !list.length || (!FORCE && prevCount && list.length < floor);
+
   if (!APPLY) {
     console.log('');
+    if (wouldReject) {
+      console.log(`注意：按当前结果 --apply 会被缩水保护拒绝（本次 ${list.length}，现有 ${prevCount}，下限 ${floor}）`);
+    }
     console.log('dry-run 结束，未写文件。加 --apply 写入 data/recent-extra.js');
     return;
   }
 
   // 写入保护：上游分页异常/临时故障会让抓取提前结束，不能把缩水结果直接落库。
   // 空结果一律拒绝；比现有少 10% 以上需 --force 明确确认。
-  const prevCount = await loadCurrentCount();
   if (!list.length) {
     console.log(`拒绝写入：抓取结果为空（现有 ${prevCount} 条），data/recent-extra.js 未改动`);
     process.exit(1);
   }
-  const floor = Math.floor(prevCount * 0.9);
   if (!FORCE && prevCount && list.length < floor) {
     console.log(`拒绝写入：本次 ${list.length} 条，比现有 ${prevCount} 条少 ${prevCount - list.length} 条（低于 90%）。`);
     console.log('若确认是上游真实下架，加 --force 重跑；否则先排查抓取是否被截断。');
