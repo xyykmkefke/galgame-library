@@ -128,7 +128,8 @@ async function search(keyword) {
       await sleep(attempt * 3000);
     }
   }
-  return [];
+  // 429/401 连续耗尽：不能返回空数组 —— 调用方会写成 {g:0} 永久负缓存。
+  throw new Error('月幕搜索失败：429/401 重试耗尽');
 }
 
 // 详情接口用于补别名（extensionName）；列表接口不返回这些字段
@@ -313,8 +314,8 @@ async function main() {
     'window.GL_YMGAL = ' + JSON.stringify({ meta, map }) + ';\n';
   // 映射与 meta（除生成时间外）都没变就不写盘：例行增量重跑不该制造 diff 与 SW 升级
   let changed = true;
+  const strip = (m) => { const o = { ...(m || {}) }; delete o.generatedAt; return o; };
   try {
-    const strip = (m) => { const o = { ...(m || {}) }; delete o.generatedAt; return o; };
     const prevRaw = await readFile(OUT_FILE, 'utf8');
     const prev = JSON.parse(prevRaw.match(/window\.GL_YMGAL\s*=\s*(\{[\s\S]*\});/)[1]);
     // 缩水保护：月幕匹配是按库内条目重跑的，接口限流/失败会让 map 变小，写完即覆盖
@@ -326,7 +327,10 @@ async function main() {
         JSON.stringify(strip(prev.meta)) === JSON.stringify(strip(meta))) {
       changed = false;
     }
-  } catch { /* 首次生成或旧文件不可读，直接写 */ }
+  } catch (err) {
+    // 文件存在但解析失败（截断/手工改坏）不能当首次生成，否则缩水保护直接失效。
+    if (err.code !== 'ENOENT') throw new Error(`现有月幕映射不可读（${err.message}），拒绝覆盖`);
+  }
   if (changed) await writeFileAtomic(OUT_FILE, content, 'utf8');
   else console.log('月幕映射无变化，未写入');
 

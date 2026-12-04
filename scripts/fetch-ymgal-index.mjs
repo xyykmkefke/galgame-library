@@ -11,7 +11,7 @@
 import { readFile } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import path from 'node:path';
-import { sleep, writeFileAtomic } from './util.mjs';
+import { sleep, writeFileAtomic, shrinkBlocked } from './util.mjs';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
 const OUT = path.join(ROOT, 'data', 'build', 'ymgal-index.json');
@@ -19,6 +19,7 @@ const API = 'https://www.ymgal.games';
 const CLIENT_ID = process.env.YMGAL_CLIENT_ID || 'ymgal';
 const CLIENT_SECRET = process.env.YMGAL_CLIENT_SECRET || 'luna0327';
 const REFRESH = process.argv.includes('--refresh');
+const FORCE = process.argv.includes('--force');
 const LIMIT = Number((process.argv.find((a) => a.startsWith('--limit=')) || '').slice(8)) || 0;
 const PAGE_SIZE = 20;
 const DELAY_MS = 800;
@@ -64,11 +65,23 @@ async function fetchPage(pageNum) {
 }
 
 let data = { meta: { generatedAt: '', total: 0, pages: 0, lastPage: 0 }, list: [] };
-if (!REFRESH && existsSync(OUT)) {
-  data = JSON.parse(await readFile(OUT, 'utf8'));
-  console.log(`续抓：已有 ${data.list.length} 条，lastPage ${data.meta.lastPage || 0} / 共 ${data.meta.pages || '?'} 页`);
+let prevCount = 0;
+if (existsSync(OUT)) {
+  try {
+    const old = JSON.parse(await readFile(OUT, 'utf8'));
+    prevCount = Array.isArray(old.list) ? old.list.length : 0;
+    if (REFRESH) {
+      console.log(`全量抓取：清空缓存（现有 ${prevCount} 条）`);
+    } else {
+      data = old;
+      console.log(`续抓：已有 ${data.list.length} 条，lastPage ${data.meta.lastPage || 0} / 共 ${data.meta.pages || '?'} 页`);
+    }
+  } catch (err) {
+    // 旧索引读不出来时必须停下：当空缓存重抓会用截断结果覆盖。
+    throw new Error(`现有月幕索引不可读（${err.message}），拒绝继续`);
+  }
 } else {
-  console.log('全量抓取：清空缓存');
+  console.log(REFRESH ? '全量抓取：无旧索引' : '首次抓取：无旧索引');
 }
 
 function slim(c) {
@@ -84,6 +97,15 @@ function slim(c) {
   };
 }
 
+// 每次落盘前都过缩水保护：中途写盘也可能把旧索引覆盖成截断结果。
+const safeWrite = async () => {
+  if (shrinkBlocked('月幕索引', prevCount, data.list.length, FORCE)) {
+    process.exitCode = 1;
+    process.exit(1);
+  }
+  await writeFileAtomic(OUT, JSON.stringify(data), 'utf8');
+};
+
 let page = (data.meta.lastPage || 0) + 1;
 let fetchedPages = 0;
 while (true) {
@@ -93,18 +115,24 @@ while (true) {
   if (!data.meta.total) data.meta.total = Number(d.total) || 0;
   data.meta.pages = Math.ceil((Number(d.total) || data.meta.total) / PAGE_SIZE);
   const results = Array.isArray(d.result) ? d.result : [];
+  if (!results.length) {
+    // 空页：只有 hasNext=false 才当正常结束；否则是分页失效/上游异常，
+    // 不能把当前累计当全量覆盖旧索引。
+    if (d.hasNext) throw new Error(`第 ${page} 页为空但 hasNext=true，拒绝写入截断索引`);
+    break;
+  }
   results.forEach((c) => data.list.push(slim(c)));
   data.meta.lastPage = page;
   data.meta.generatedAt = new Date().toISOString();
   fetchedPages += 1;
   page += 1;
   if (fetchedPages % 20 === 0 || !results.length || !d.hasNext) {
-    await writeFileAtomic(OUT, JSON.stringify(data), 'utf8');
+    await safeWrite();
     console.log(`  第 ${data.meta.lastPage}/${data.meta.pages} 页，累计 ${data.list.length} 条`);
   }
   if (!d.hasNext || !results.length || page > data.meta.pages) break;
   await sleep(DELAY_MS);
 }
 
-await writeFileAtomic(OUT, JSON.stringify(data), 'utf8');
+await safeWrite();
 console.log(`完成：${data.list.length} 条 / ${data.meta.pages} 页，缓存 ${OUT}`);

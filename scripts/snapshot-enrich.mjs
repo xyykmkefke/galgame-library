@@ -97,7 +97,10 @@ try {
     console.log('\n快照无变化，未写入');
     process.exit(0);
   }
-} catch { /* 首次生成或旧文件不可读，直接写 */ }
+} catch (err) {
+  // 文件存在但解析失败不能当首次生成：prevCount=0 会让缩水保护失效并直接覆盖。
+  if (err.code !== 'ENOENT') throw new Error(`现有补全快照不可读（${err.message}），拒绝覆盖`);
+}
 // 快照是全量覆盖：主库变小（部分重建/人工删条目）时同步缩小会把老快照里的补全
 // 永久抹掉，之后重建再也叠不回来。与 fetch-* 同口径，缩水 ≥10% 拒写。
 if (shrinkBlocked('补全快照', prevCount, Object.keys(out).length, FORCE)) {
