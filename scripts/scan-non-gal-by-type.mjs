@@ -18,7 +18,7 @@
 // 标记 k="off" 仍由 mark-non-gal.mjs 负责，两步分开便于回滚。
 
 import { readFile } from 'node:fs/promises';
-import { readdirSync, readFileSync } from 'node:fs';
+import { readdirSync, readFileSync, existsSync } from 'node:fs';
 import path from 'node:path';
 import { parseWindow } from './window-data.mjs';
 import { writeFileAtomic } from './util.mjs';
@@ -30,10 +30,13 @@ const BLOCK = path.join(ROOT, 'data', 'blocklist-main.json');
 const JSON_ONLY = process.argv.includes('--json');
 const WRITE = process.argv.includes('--write');
 
-// Bangumi 上被广泛用于标记 galgame 的标签；命中任一即视为「用户认为是 gal」，不排除
+// Bangumi 上被广泛用于标记 galgame 的标签；命中任一即视为「用户认为是 gal」，不排除。
+// 必须与 genres.mjs 的 GAL_WHITELIST 对齐（视觉小说/百合/BL/拔作/ビジュアルノベル/
+// yuri/ボーイズラブ）：漏掉百合/BL/拔作会把管道专门收录的作品判成非 gal。
 const GAL_TAGS = new Set([
   'galgame', 'gal', '视觉小说', '視覚小説', 'vn', 'avg', 'adv',
   '黄油', 'eroge', '美少女游戏', 'ビジュアルノベル',
+  '百合', 'bl', '拔作', 'yuri', 'ボーイズラブ',
 ]);
 
 // 可玩性主导的游戏类型：这些类型说明作品核心不是文字阅读。
@@ -47,8 +50,10 @@ const GAL_TAGS = new Set([
 const HARD_TYPE = /(?:SRPG|RPG|ACT|FTG|TPS|FPS|パズル|カード|アクション|シューティング|音ゲー|リズム)/i;
 
 // 只要类型里出现这些词，说明文字阅读仍是核心玩法之一（如「AVG、RPG」「视觉小说RPG」），
-// 即使同时命中 HARD_TYPE 也不能判为非 gal —— 实测这类混合类型绝大多数是真 galgame
-const NARRATIVE_TYPE = /(?:AVG|ADV|アドベンチャー|ノベル|ビジュアルノベル|视觉小说|視覚小説|interactive|visual\s*novel|\bVN\b)/i;
+// 即使同时命中 HARD_TYPE 也不能判为非 gal —— 实测这类混合类型绝大多数是真 galgame。
+// 中文「冒险/文字/小说/互动」必须收：HARD_TYPE 的 RPG 会子串命中 rpgmaker，
+// 而「冒险 rpgmaker …」这类中文文字冒险作品此前因此被误判成非 gal。
+const NARRATIVE_TYPE = /(?:AVG|ADV|アドベンチャー|ノベル|ビジュアルノベル|视觉小说|視覚小説|interactive|visual\s*novel|\bVN\b|冒险|冒險|文字|小说|小說|互动|互動)/i;
 
 // 规则兜不住、但人工核对确认应排除的条目（补充名单）。
 // 只收「类型词表覆盖不到」或「标签与类型冲突但类型证据更强」的情况，逐条注明依据。
@@ -67,6 +72,12 @@ const MANUAL = [
 
 function loadBuildTags() {
   const map = new Map();
+  if (!existsSync(BUILD)) {
+    // data/build 是 gitignore 的构建缓存：干净检出时不存在。不能直接 readdirSync 崩溃，
+    // 也不能假装「没有标签」——标记为无法判定，交由 noBuild 路径报告。
+    console.warn(`构建缓存目录不存在：${BUILD}（先跑抓取脚本；本轮全部按无法判定处理）`);
+    return map;
+  }
   for (const file of readdirSync(BUILD)) {
     if (!file.endsWith('.json')) continue;
     let arr;
@@ -151,7 +162,8 @@ candidates.slice(0, 30).forEach((c) => {
 
 if (WRITE) {
   const block = JSON.parse(await readFile(BLOCK, 'utf8'));
-  const exist = new Set((block.items || []).map((x) => Number(x.i)));
+  if (!Array.isArray(block.items)) throw new Error(`黑名单结构不正确（${BLOCK}）：items 不是数组`);
+  const exist = new Set(block.items.map((x) => Number(x.i)));
   let added = 0;
   for (const c of candidates) {
     if (exist.has(Number(c.i))) continue;
@@ -163,10 +175,15 @@ if (WRITE) {
     });
     added += 1;
   }
-  block.updatedAt = new Date().toISOString().slice(0, 10);
-  block.note = '非 gal 主库黑名单：手工核对（逆转裁判 / FF / GTA 等）+ 按类型规则筛出（无 galgame 标签的可玩性主导作品）。';
-  await writeFileAtomic(BLOCK, JSON.stringify(block, null, 2) + '\n', 'utf8');
-  console.log(`\n已写入黑名单：新增 ${added} 条，现有 ${block.items.length} 条`);
+  // 无新增不写盘：否则每次例行运行只改 updatedAt，制造无意义 diff。
+  if (!added) {
+    console.log('\n黑名单无新增，未写入');
+  } else {
+    block.updatedAt = new Date().toISOString().slice(0, 10);
+    block.note = '非 gal 主库黑名单：手工核对（逆转裁判 / FF / GTA 等）+ 按类型规则筛出（无 galgame 标签的可玩性主导作品）。';
+    await writeFileAtomic(BLOCK, JSON.stringify(block, null, 2) + '\n', 'utf8');
+    console.log(`\n已写入黑名单：新增 ${added} 条，现有 ${block.items.length} 条`);
+  }
   console.log('下一步：node scripts/mark-non-gal.mjs --apply 才会真正标记 k="off"');
 } else {
   console.log('\n当前为预演模式，未写文件。确认清单无误后加 --write 合并进黑名单。');
