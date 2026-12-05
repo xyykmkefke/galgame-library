@@ -203,6 +203,14 @@ async function getJson(pathname) {
         signal: AbortSignal.timeout(30000),
       });
       if (res.status === 404) return null;
+      // 429 需要 60s 级冷却：固定 2/4/6s 的短退避撑不过镜像的限流窗口，
+      // 批量扫描会成批落到 fetch-failed，而失败条目只是不进 list、缩水 <10% 时不被拦。
+      if (res.status === 429) {
+        if (attempt === 4) throw new Error('HTTP 429（重试耗尽）');
+        console.warn('    限流，等待 60s');
+        await sleep(60000);
+        continue;
+      }
       if (!res.ok) throw new Error('HTTP ' + res.status);
       return await res.json();
     } catch (err) {
@@ -253,19 +261,25 @@ async function writeIfChanged(list, meta) {
   let prev = null;
   try {
     const prevRaw = await readFile(OUT_FILE, 'utf8');
-    prev = JSON.parse(prevRaw.match(/window\.GL_BGM_EXTRA\s*=\s*(\{[\s\S]*\});/)[1]);
+    const m = prevRaw.match(/window\.GL_BGM_EXTRA\s*=\s*(\{[\s\S]*\});/);
+    if (!m) throw new Error('缺少 window.GL_BGM_EXTRA 赋值');
+    prev = JSON.parse(m[1]);
     if (JSON.stringify(prev.list) === JSON.stringify(list) &&
         JSON.stringify(strip(prev.meta)) === JSON.stringify(strip(meta))) {
       return false;
     }
-  } catch { /* 首次生成或旧文件不可读，直接写 */ }
+  } catch (err) {
+    // 只有文件不存在能当首次生成。解析失败若也放行，prev=null 会跳过下面的缩水保护，
+    // 用本次（可能被截断的）结果覆盖原文件。
+    if (err.code !== 'ENOENT') throw new Error(`现有 ${OUT_FILE} 不可读，拒绝覆盖：${err.message}`);
+  }
   // 缩水保护：默认只扫 500 个种子，而上一次全量是 --scan（1968）。不带 --scan 的例行重跑会把
   // 「没被扫到的种子带来的条目」整批丢掉——实测一次把关联库 20 条缩到 8 条，check-data 的
   // 10 条下限只是兜底、拦不住。种子变少或条数掉 ≥10% 一律拒写；确认要覆盖加 --force。
   if (prev && !FORCE) {
     const prevSeeds = Number((prev.meta || {}).seeds) || 0;
     const prevCount = Array.isArray(prev.list) ? prev.list.length : 0;
-    if (prevSeeds > Number(meta.seeds || 0) || (prevCount > 0 && list.length < prevCount * 0.9)) {
+    if (prevSeeds > Number(meta.seeds || 0) || (prevCount > 0 && list.length <= prevCount * 0.9)) {
       console.error(`拒写：本次种子 ${meta.seeds} / 条数 ${list.length}，现有种子 ${prevSeeds} / 条数 ${prevCount}`);
       console.error('  种子变少说明本次不是全量扫描（应加 --scan）；条数缩水 ≥10% 视为异常。确认覆盖请加 --force。');
       process.exitCode = 1;
@@ -333,8 +347,10 @@ async function main() {
     const rows = [];
     let failed = 0;
     Object.entries(details).forEach(([id, d]) => {
+      // fetch-failed 记录刻意不带 item（见 --scan 分支），必须先判失败再判 item，
+      // 否则这些记录会被静默跳过、failed 恒 0，退出码也永远不会置 1。
+      if (d && d.ok === false && d.reason === 'fetch-failed') { failed += 1; return; }
       if (!d || !d.item) return;
-      if (d.ok === false && d.reason === 'fetch-failed') { failed += 1; return; }
       if (!d.ok) return;
       const reason = classify(d.item, otomeBgm);
       if (d.reason !== reason) reclassified.push(`${id}:${d.reason || '?'}->${reason}`);
@@ -474,6 +490,9 @@ async function main() {
     console.log(`近似候选 ${nearMiss.length} 条`);
     nearMiss.sort((a, b) => (b.h || 0) - (a.h || 0)).slice(0, 25).forEach((x) =>
       console.log(`  ~[${x.id}] ${x.cn || x.name} | ${x.gt || '无类型'} | ${(x.tg || []).join(',') || '无题材'} | h${x.h || 0}`));
+    // 本分支只写缓存、不写数据，但抓取失败同样要给出非零退出码，否则 cron/CI 会把
+    // 「详情抓了一半就限流」当成成功。
+    if (buckets['fetch-failed']) process.exitCode = 1;
     console.log(`输出：${SCAN_OUT}`);
     return;
   }

@@ -24,8 +24,28 @@ const REQUEST_TIMEOUT_MS = 60000;
 
 const args = process.argv.slice(2);
 const REFRESH = args.includes('--refresh');
-const LIMIT = Number((args.find((a) => a.startsWith('--limit=')) || '').slice(8)) || 0;
-const DELAY_MS = Number((args.find((a) => a.startsWith('--delay=')) || '').slice(8)) || 1600;
+// 未知参数直接报错：此前 --limit 拼错 / --limit=abc 会被 Number(...)||0 归零，
+// 静默变成「全量抓取并写盘」；--dry-run 之类也会被忽略后照常写。
+const KNOWN_ARGS = new Set(['--refresh']);
+args.forEach((a) => {
+  if (!a.startsWith('--')) return;
+  const name = a.split('=')[0];
+  if (!KNOWN_ARGS.has(name) && name !== '--limit' && name !== '--delay') {
+    console.error('未知参数：' + name);
+    process.exit(2);
+  }
+});
+function positiveIntArg(name, fallback) {
+  const raw = (args.find((a) => a.startsWith(`--${name}=`)) || '').slice(name.length + 3);
+  if (!raw) return fallback;
+  if (!/^\d+$/.test(raw) || Number(raw) <= 0) {
+    console.error(`--${name} 需要正整数，收到：${raw}`);
+    process.exit(2);
+  }
+  return Number(raw);
+}
+const LIMIT = positiveIntArg('limit', 0);
+const DELAY_MS = positiveIntArg('delay', 1600);
 
 // 与 fetch-vndb-extra.mjs 保持一致：只保留官方作品关系，跳过 char（共用角色）与 fan（同人）
 const RELATION_TYPES = new Set(['seq', 'preq', 'set', 'alt', 'side', 'par', 'ser', 'sub', 'orig']);
@@ -49,16 +69,29 @@ async function collectIds() {
 
 async function loadCache() {
   if (REFRESH) return { edges: {}, processed: [] };
+  let raw;
   try {
-    const raw = await readFile(OUT_FILE, 'utf8');
-    const data = JSON.parse(raw);
-    return {
-      edges: data && typeof data.edges === 'object' && data.edges ? data.edges : {},
-      processed: Array.isArray(data && data.processed) ? data.processed : [],
-    };
-  } catch {
-    return { edges: {}, processed: [] };
+    raw = await readFile(OUT_FILE, 'utf8');
+  } catch (err) {
+    // 只有文件不存在能当首跑；读坏/无权限继续会以空缓存起步，随后每批 save 覆盖原文件。
+    if (err.code === 'ENOENT') return { edges: {}, processed: [] };
+    throw new Error(`关系缓存不可读（${OUT_FILE}）：${err.message}`);
   }
+  let data;
+  try {
+    data = JSON.parse(raw);
+  } catch (err) {
+    throw new Error(`关系缓存不是合法 JSON（${OUT_FILE}）：${err.message}`);
+  }
+  // 结构必须严格：数组也算 object，放进 edges 会让 entries/for…of 得到数字下标键。
+  if (!data || typeof data !== 'object' || Array.isArray(data) ||
+      !data.edges || typeof data.edges !== 'object' || Array.isArray(data.edges)) {
+    throw new Error(`关系缓存结构不正确（${OUT_FILE}）：edges 必须是对象`);
+  }
+  if (!Array.isArray(data.processed)) {
+    throw new Error(`关系缓存结构不正确（${OUT_FILE}）：processed 必须是数组`);
+  }
+  return { edges: data.edges, processed: data.processed };
 }
 
 // 一批 id 查 relations；返回 id -> [[目标 id, 关系类型], ...]
