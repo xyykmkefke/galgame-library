@@ -4773,8 +4773,28 @@
     return parts;
   }
 
+  // 搜索热路径缓存：这些字段（标题 / 别名 / 归一文本）在条目进页面后不再变化——
+  // decorateData 只在初始加载与扩展库合并时各跑一次，运行时的收藏、筛选都不写条目字段。
+  // 而匹配与排序会按「每个按键 × 每条数据 × 每个关键词」反复拼别名、做 NFKC 归一，
+  // 9000 条时每次输入都是数万次重复字符串处理；按对象缓存后每次只算一遍。
+  var aliasListCache = new WeakMap();
+  function aliasListCached(x) {
+    var hit = aliasListCache.get(x);
+    if (hit === undefined) {
+      hit = aliasList(x);
+      aliasListCache.set(x, hit);
+    }
+    return hit;
+  }
+
+  var aliasTextCache = new WeakMap();
   function aliasText(x) {
-    return aliasList(x).join(' ').toLowerCase();
+    var hit = aliasTextCache.get(x);
+    if (hit === undefined) {
+      hit = aliasListCached(x).join(' ').toLowerCase();
+      aliasTextCache.set(x, hit);
+    }
+    return hit;
   }
 
   // 宽松归一：全角转半角、忽略大小写、空格与标点，用于「steinsgate」「ＦＡＴＥ」这类输入
@@ -4783,9 +4803,29 @@
   // 会被整串剥成空串，进而牵连两处：`isPunctOnly()` 把韩文关键词误判成纯标点直接丢弃，
   // `matchesQueryLoose()` 也无从匹配 —— 表现为「韩文别名一条都搜不到」。
   // 已补：谚文音节 \uac00-\ud7af、谚文字母 \u1100-\u11ff、兼容字母 \u3130-\u318f。
+  // 归一结果按输入串缓存：同一关键词会在每条数据上各调一次，标题/别名串也是固定的。
+  // 上限 5000 防止长会话里输入过的每个前缀都留下一条；超限后不再新增，只衰减旧行为。
+  var looseCacheByString = new Map();
   function looseText(s) {
-    return String(s == null ? '' : s).normalize('NFKC').toLowerCase()
-      .replace(/[^0-9a-z\u00c0-\u024f\u3040-\u30ff\u3400-\u9fff\uf900-\ufaff\uac00-\ud7af\u1100-\u11ff\u3130-\u318f]+/g, '');
+    var key = String(s == null ? '' : s);
+    var hit = looseCacheByString.get(key);
+    if (hit === undefined) {
+      hit = key.normalize('NFKC').toLowerCase()
+        .replace(/[^0-9a-z\u00c0-\u024f\u3040-\u30ff\u3400-\u9fff\uf900-\ufaff\uac00-\ud7af\u1100-\u11ff\u3130-\u318f]+/g, '');
+      if (looseCacheByString.size < 5000) looseCacheByString.set(key, hit);
+    }
+    return hit;
+  }
+
+  // 单条数据的宽松归一三件套（中文名 / 原名 / 别名），同样按对象缓存。
+  var looseFieldsCache = new WeakMap();
+  function looseFields(x) {
+    var hit = looseFieldsCache.get(x);
+    if (!hit) {
+      hit = { cn: looseText(x.cn), n: looseText(x.n), alias: looseText(aliasText(x)) };
+      looseFieldsCache.set(x, hit);
+    }
+    return hit;
   }
 
   // 严格匹配失败时的兜底命中：标题 / 别名 / 开发商 / 平台去掉空格与标点后仍包含关键词
@@ -4796,14 +4836,28 @@
   function matchesQueryLoose(x, token) {
     var t = looseText(token);
     if (!t) return false;
-    return looseText(x.cn).indexOf(t) >= 0 || looseText(x.n).indexOf(t) >= 0 ||
-      looseText(aliasText(x)).indexOf(t) >= 0 ||
+    var f = looseFields(x);
+    return f.cn.indexOf(t) >= 0 || f.n.indexOf(t) >= 0 ||
+      f.alias.indexOf(t) >= 0 ||
       anyEntityMatches((x.dev || []).concat(x.dva || []), token) ||
       anyEntityMatches((x.pl || []).concat(x.pla || []), token);
   }
 
+  // searchRank 里与条目无关的解析（关键词切分、宽松串、拼音判定）每次查询只该算一次。
+  function rankContext(q) {
+    var tokens = searchTokens(q).filter(function (t) { return t.charAt(0) !== '-' || t.length < 2; });
+    return {
+      q: q,
+      alnum: /^[a-z0-9]+$/.test(q),
+      tokens: tokens,
+      headAlnum: /^[a-z0-9]+$/.test(tokens[0] || ''),
+      loose: looseText(q),
+    };
+  }
+
   // 搜索相关度：0 完全一致 > 1 前缀 > 2 包含，越靠前越优先
-  function searchRank(x, q) {
+  function searchRank(x, q, ctx) {
+    if (!ctx) ctx = rankContext(q);
     var cn = String(x.cn || '').toLowerCase();
     var n = String(x.n || '').toLowerCase();
     var py = String(x.py || '');
@@ -4816,7 +4870,7 @@
       else if (f.indexOf(q) === 0) best = Math.min(best, 1);
       else if (f.indexOf(q) >= 0) best = Math.min(best, 2);
     });
-    if (py && /^[a-z0-9]+$/.test(q)) {
+    if (py && ctx.alnum) {
       if (py === q) best = Math.min(best, 0);
       else if (py.indexOf(q) === 0) best = Math.min(best, 1);
       else if (py.indexOf(q) >= 0) best = Math.min(best, 2);
@@ -4832,7 +4886,7 @@
           anyEntityMatches((x.pl || []).concat(x.pla || []), q)) best = 2;
     }
     // 多关键词时整串通常不会命中，退而用首个关键词的匹配档位排序
-    var tokens = searchTokens(q).filter(function (t) { return t.charAt(0) !== '-' || t.length < 2; });
+    var tokens = ctx.tokens;
     if (best === 3 && tokens.length > 1) {
       var head = tokens[0];
       fields.forEach(function (f) {
@@ -4840,14 +4894,15 @@
         if (f.indexOf(head) === 0) best = Math.min(best, 1);
         else if (f.indexOf(head) >= 0) best = Math.min(best, 2);
       });
-      if (py && /^[a-z0-9]+$/.test(head) && py.indexOf(head) >= 0) best = Math.min(best, 2);
+      if (py && ctx.headAlnum && py.indexOf(head) >= 0) best = Math.min(best, 2);
       if (best === 3 && alias.indexOf(head) >= 0) best = 2;
     }
     // 严格匹配都未命中时按宽松归一档位排序，保证「steinsgate」这类输入也有合理顺序
     if (best === 3) {
-      var lq = looseText(q);
+      var lq = ctx.loose;
       if (lq) {
-        [looseText(cn), looseText(n), looseText(alias)].forEach(function (f) {
+        var lf = looseFields(x);
+        [lf.cn, lf.n, lf.alias].forEach(function (f) {
           if (!f) return;
           if (f === lq) best = Math.min(best, 0);
           else if (f.indexOf(lq) === 0) best = Math.min(best, 1);
@@ -4973,7 +5028,7 @@
   // 跨源别名逐个按词边界匹配；别名是多个短标题拼起来的，整串 indexOf 会连片误命中
   function nameAliasMatches(x, token) {
     if (aliasText(x).indexOf(token) < 0) return false;   // 先做便宜的整串预筛
-    return anyNameMatches(aliasList(x), token);
+    return anyNameMatches(aliasListCached(x), token);
   }
 
   // 排除词判定：`-词` 表示排除。
@@ -5137,17 +5192,26 @@
       });
     }
 
-    // 搜索结果按相关度优先，同档再按评分/热度，避免长名条目被淹没
+    // 搜索结果按相关度优先，同档再按评分/热度，避免长名条目被淹没。
+    // searchRank 内含多处字符串扫描（aliasText / looseText / searchTokens），
+    // 放进比较器会被调用 O(n log n) 次；先对每条算一次再排序，9000 条时少两个数量级。
     if (q) {
-      return list.slice().sort(function (a, b) {
-        return searchRank(a, q) - searchRank(b, q) ||
-          (b.s || 0) - (a.s || 0) ||
-          (b.h || 0) - (a.h || 0);
+      var ctx = rankContext(q);
+      var ranked = list.map(function (x) { return { x: x, r: searchRank(x, q, ctx) }; });
+      ranked.sort(function (a, b) {
+        return a.r - b.r ||
+          (b.x.s || 0) - (a.x.s || 0) ||
+          (b.x.h || 0) - (a.x.h || 0);
       });
+      return ranked.map(function (e) { return e.x; });
     }
 
     return sortList(list);
   }
+
+  // 中文名排序用同一个 Collator 实例：String#localeCompare 在比较器里会按调用重建规则，
+  // 9000 条排序约 12 万次比较，实例化开销比排序本身还大。
+  var zhNameCollator = new Intl.Collator('zh');
 
   function sortList(list) {
     var copy = list.slice();
@@ -5157,7 +5221,7 @@
         var ea = myMap[String(a.i)] || {};
         var eb = myMap[String(b.i)] || {};
         if (mineSort === 'name') {
-          return String(a.cn || a.n).localeCompare(String(b.cn || b.n), 'zh');
+          return zhNameCollator.compare(String(a.cn || a.n), String(b.cn || b.n));
         }
         if (mineSort === 'date') {
           return String(b.d).localeCompare(String(a.d)) || (eb.t || 0) - (ea.t || 0);
@@ -5177,7 +5241,7 @@
           return String(b.d).localeCompare(String(a.d));
         });
       case 'name':
-        return copy.sort(function (a, b) { return String(a.cn || a.n).localeCompare(String(b.cn || b.n), 'zh'); });
+        return copy.sort(function (a, b) { return zhNameCollator.compare(String(a.cn || a.n), String(b.cn || b.n)); });
       default:
         return copy.sort(function (a, b) {
           return (b.s || 0) - (a.s || 0) || (b.h || 0) - (a.h || 0);
