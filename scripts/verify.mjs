@@ -901,11 +901,13 @@ await acquireBrowserLock({ label: 'galgame-verify' });
     const copyToast = await cdp.evaluate("document.getElementById('toast').textContent");
     check('复制视图链接拿到的是当前 URL 并给出提示',
       typeof copiedUrl[0] === 'string' && copiedUrl[0] === copiedUrl[1] &&
-      /q=/.test(copiedUrl[0]) && /已复制/.test(copyToast),
+      /q=/.test(copiedUrl[0]) && /#/.test(copiedUrl[0]) && /已复制/.test(copyToast),
       String(copiedUrl[0]).slice(0, 60) + '… vs ' + String(copiedUrl[1]).slice(0, 60) + '… · toast=' + copyToast);
-    if (typeof copiedUrl[0] === 'string' && copiedUrl[0].includes('#')) {
-      const base = copiedUrl[0].slice(0, copiedUrl[0].indexOf('#'));
-      await cdp.send('Page.navigate', { url: base + '?rt=' + Date.now() + copiedUrl[0].slice(copiedUrl[0].indexOf('#')) });
+    // 必须真的重新导航才算还原：没有 hash 时若跳过导航，下面会拿当前页面自比自己。
+    const copiedHashAt = typeof copiedUrl[0] === 'string' ? copiedUrl[0].indexOf('#') : -1;
+    if (copiedHashAt > 0) {
+      const base = copiedUrl[0].slice(0, copiedHashAt);
+      await cdp.send('Page.navigate', { url: base + '?rt=' + Date.now() + copiedUrl[0].slice(copiedHashAt) });
       for (let i = 0; i < 100; i += 1) {
         await sleep(200);
         if (await cdp.evaluate('window.__FULL_DATA_READY === true').catch(() => false)) break;
@@ -913,7 +915,9 @@ await acquireBrowserLock({ label: 'galgame-verify' });
       await sleep(500);
     }
     const restoredView = await cdp.evaluate("document.getElementById('search').value + ':' + document.querySelectorAll('.card').length + ':' + document.getElementById('resultCount').textContent.replace(/\D/g,'')");
-    check('打开复制出的链接能还原搜索词与命中数', restoredView === `时空轮回:${viewCount}`, `${restoredView} vs 时空轮回:${viewCount}`);
+    check('打开复制出的链接能还原搜索词与命中数',
+      copiedHashAt > 0 && restoredView === `时空轮回:${viewCount}`,
+      `hash=${copiedHashAt} · ${restoredView} vs 时空轮回:${viewCount}`);
     await clearSearch();
 
     // ---------- 视图菜单：能打开、能收起 ----------
@@ -1524,7 +1528,7 @@ await acquireBrowserLock({ label: 'galgame-verify' });
     await requireWaitFor("document.getElementById('modal').hidden === false");
     const detailLinks = await cdp.evaluate(
       "(() => ({ pl: document.querySelectorAll('#detailMeta [data-jump-type]').length, dev: document.querySelectorAll('#detailMeta [data-jump-dev]').length }))()");
-    check('详情平台与开发商逐项可点', detailLinks.pl >= 1, JSON.stringify(detailLinks));
+    check('详情平台与开发商逐项可点', detailLinks.pl >= 1 && detailLinks.dev >= 1, JSON.stringify(detailLinks));
     const jumpedDev = await cdp.evaluate(
       "(() => { const b=document.querySelector('#detailMeta [data-jump-dev]'); if (!b) return ''; const v=b.dataset.jumpDev; b.click(); return v; })()");
     await sleep(450);
@@ -1681,13 +1685,17 @@ await acquireBrowserLock({ label: 'galgame-verify' });
     const seriesState = await cdp.evaluate(
       "(() => { const ids=[...document.querySelectorAll('.card')].map((c)=>String(c.dataset.id));" +
       " const S=window.GL_SERIES||{n:[],m:{}}; const key=(x)=>x.vx?String(x.vx):(x.vo&&x.vo.v?String(x.vo.v):'b:'+String(x.i));" +
-      " const sname=(x)=>S.n[S.m[key(x)]]||'';" +
-      " const ok=ids.every((id)=>{ const x=(window.GL_DATA||[]).find((y)=>String(y.i)===id);" +
-      ` return x && sname(x)===${JSON.stringify(seriesName)}; });` +
-      " return { hidden: document.getElementById('modal').hidden, ids: ids, ok: ok, chips: document.getElementById('filterChips').textContent, hash: location.hash }; })()");
+      " const byId=new Map((window.GL_DATA||[]).map((x)=>[String(x.i),x]));" +
+      // 只校验「有系列关系映射」的卡片：其余是标题前缀兜底成员，页面侧还有 seriesInfo 门槛，测试无法等价复算。
+      " const mapped=ids.filter((id)=>{ const x=byId.get(id); return x && S.m[key(x)]; });" +
+      " const bad=mapped.filter((id)=>{ const x=byId.get(id); return (S.n[S.m[key(x)]]||'')!==" + JSON.stringify(seriesName) + "; });" +
+      " return { hidden: document.getElementById('modal').hidden, ids: ids, mapped: mapped.length, ok: mapped.length>0 && bad.length===0," +
+      " chips: document.getElementById('filterChips').textContent, hash: location.hash }; })()");
     check('点系列即筛选该系列全部作品',
-      seriesState.hidden === true && seriesCount >= 2 && seriesState.ids.length === seriesCount,
-      seriesState.ids.length + ' 张（详情标注 ' + seriesCount + ' 部）');
+      seriesState.hidden === true && seriesState.ok === true &&
+      seriesCount >= 2 && seriesState.ids.length === seriesCount,
+      seriesState.ids.length + ' 张（详情标注 ' + seriesCount + ' 部）· 关系映射一致 ' +
+        seriesState.mapped + ' 条=' + seriesState.ok);
     check('系列筛选写入 hash 与筛选标签',
       /se=/.test(seriesState.hash) && /系列/.test(seriesState.chips) && seriesState.chips.includes(seriesName),
       String(seriesState.chips).slice(0, 40));
@@ -3777,8 +3785,10 @@ await acquireBrowserLock({ label: 'galgame-verify' });
 
     // 最近浏览去重并置顶
     const recentOrder = await cdp.evaluate("(() => { const l=JSON.parse(localStorage.getItem('yuc_gl_recent_v1')||'[]'); return [l.length, new Set(l).size, l[0]]; })()");
-    check('最近浏览去重且最新在前', recentOrder[0] === recentOrder[1] && recentOrder[0] > 0, String(recentOrder));
-    check('最近浏览上限 20 条', recentOrder[0] <= 20, recentOrder[0] + ' 条');
+    check('最近浏览去重且最新在前',
+      recentOrder[0] === recentOrder[1] && recentOrder[0] > 0 && recentOrder[2] === timelinePanel.firstId,
+      String(recentOrder) + ' · 最新应=' + timelinePanel.firstId);
+    check('最近浏览上限 20 条', recentOrder[0] > 0 && recentOrder[0] <= 20, recentOrder[0] + ' 条');
 
     // 摇一部：只在当前筛选结果内抽取
     await cdp.evaluate("document.querySelector('[data-year=\"2020\"]').click()");
@@ -3841,7 +3851,7 @@ await acquireBrowserLock({ label: 'galgame-verify' });
       width: 375, height: 812, deviceScaleFactor: 2, mobile: true,
     });
     await cdp.send('Page.navigate', { url: `http://127.0.0.1:${PORT}/?mobile=${Date.now()}` });
-    await waitFor("document.querySelectorAll('.card').length > 0", 12000);
+    await requireWaitFor("document.querySelectorAll('.card').length > 0", 12000);
     const overflow = await cdp.evaluate(
       "(() => [document.documentElement.scrollWidth, window.innerWidth])()");
     check('375×812 无横向滚动', overflow[0] <= overflow[1] + 1, overflow.join(' / '));
