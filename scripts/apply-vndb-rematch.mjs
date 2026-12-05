@@ -34,13 +34,16 @@ const replaceMap = corrections.replace || {};
 const acceptMap = corrections.accept || {};
 
 // 修正表自校验：同一 id 不能既 reject 又 replace/accept（否则先删后写会复活），
+// 也不能同时出现在 replace 与 accept（replace 先占 v，accept 再覆盖，计数与占位都会错），
 // 目标值必须是合法 VNDB id。
-const fixConflicts = [...rejectIds].filter((id) => replaceMap[id] || acceptMap[id]);
+const rejectConflicts = [...rejectIds].filter((id) => replaceMap[id] || acceptMap[id]);
+const overlapConflicts = Object.keys(replaceMap).filter((id) => acceptMap[id]);
+const fixConflicts = [...new Set([...rejectConflicts, ...overlapConflicts])];
 const badFixes = [...Object.entries(replaceMap), ...Object.entries(acceptMap)]
   .filter(([, fix]) => !/^v\d+$/.test(String((fix && fix.v) || '')))
   .map(([id, fix]) => `${id}→${fix && fix.v}`);
 if (fixConflicts.length || badFixes.length) {
-  if (fixConflicts.length) console.error(`修正表冲突（同时 reject 与 replace/accept）：${fixConflicts.join(', ')}`);
+  if (fixConflicts.length) console.error(`修正表冲突（reject 与 replace/accept 并存，或 replace 与 accept 同时出现）：${fixConflicts.join(', ')}`);
   if (badFixes.length) console.error(`修正表目标不是合法 VNDB id：${badFixes.join(', ')}`);
   process.exit(1);
 }
@@ -110,12 +113,13 @@ function mapEntry(src, length) {
 
 removed.forEach((id) => { delete vndb.map[id]; });
 
-// VNDB 作品唯一性：同一个 v 不能分配给多条主库。先登记「本次不改动」条目的 v，
-// 再按 replace → 探测新增 → accept 的顺序贪心占用，冲突跳过并计数。
-const changedIds = new Set([...Object.keys(replaceMap), ...Object.keys(acceptMap), ...added.map((a) => a.id)]);
+// VNDB 作品唯一性：同一个 v 不能分配给多条主库。先把现有映射全部登记（含本次
+// 会被 replace/accept 的条目与 no-op 条目），再按 replace → 探测新增 → accept 的顺序
+// 贪心占用；claimV 允许 owner === id（自身复用）。此前排除 changedIds，会让
+// 「accept 已是目标 v」的 no-op 条目不占位，后续 added 可再分配同一个 v。
 const takenV = new Map();
 Object.entries(vndb.map).forEach(([id, e]) => {
-  if (!changedIds.has(id) && e && e.v) takenV.set(String(e.v), id);
+  if (e && e.v) takenV.set(String(e.v), id);
 });
 const vConflicts = [];
 const claimV = (id, v) => {
@@ -157,6 +161,8 @@ Object.entries(acceptMap).forEach(([id, fix]) => {
 });
 if (vConflicts.length) {
   console.warn(`VN 冲突跳过 ${vConflicts.length} 条：${vConflicts.slice(0, 5).join('；')}`);
+  // 冲突说明有不变量没被满足：仍写已确认的部分，但必须让外层知道这次不完整。
+  process.exitCode = 1;
 }
 
 const srcOf = new Map();

@@ -90,9 +90,15 @@ function fromGameType(gt = '', names = []) {
       if (words.some((w) => g.includes(norm(w)))) hit.add(id);
     }
   }
-  // gt 没写清楚时，退一步看标签里有没有题材词的宽松形态
+  // gt 没写清楚时，退一步看标签里有没有题材词的宽松形态（如「百合向」含「百合」）。
+  // 只对中日文词做包含匹配：ASCII 短词（gl/bl）做子串会命中大量无关标签。
+  // 这里必须与 L1 的精确匹配区分开，否则整个循环永远补不出 id（L1 为空才会走到这里）。
+  const cjk = (s) => /[\u3040-\u30ff\u3400-\u9fff]/.test(s);
   for (const [id, words] of Object.entries(TAG_RULES)) {
-    if (words.some((w) => lower.includes(norm(w)))) hit.add(id);
+    if (words.some((w) => {
+      const kw = norm(w);
+      return kw.length >= 2 && cjk(kw) && lower.some((n) => n.includes(kw));
+    })) hit.add(id);
   }
   return [...hit];
 }

@@ -30,10 +30,25 @@ const all = parseWindow(raw, 'GL_DATA');
 const ymap = parseWindow(await readFile(YMGAL, 'utf8'), 'GL_YMGAL').map || {};
 
 const changes = [];
+const cleanedIds = [];
+// 月幕 o 里的联合署名单条写法：两侧带空格的 /，或中文顿号/逗号。
+// 不能见到任意 / 或 & 就判脏：PIL/SLASH、Oracle & Bone Studios 都是单个社名。
+const COMPOSITE_DEV = /\s\/\s|[、，]/;
 for (const x of all) {
-  if (x.k === 'off' || (x.dev && x.dev.length)) continue;
+  if (x.k === 'off') continue;
   const y = ymap[String(x.i)];
-  const dev = cleanDev(y && y.o);
+  const yDevRaw = String((y && y.o) || '').trim();
+  if (x.dev && x.dev.length) {
+    // 旧版曾把月幕 o 原样回填，联合署名会变成一条脏 dev（实测 105700）。
+    // 只清理「dev 与当前月幕 o 完全相同且 o 是拼接形态」的条目，不动人工维护的多社数组。
+    if (x.dev.length === 1 && yDevRaw && String(x.dev[0]) === yDevRaw && COMPOSITE_DEV.test(yDevRaw)) {
+      changes.push({ id: x.i, name: x.cn || x.n, dev: '', cleaned: true });
+      cleanedIds.push(String(x.i));
+      if (APPLY) delete x.dev;
+    }
+    continue;
+  }
+  const dev = cleanDev(yDevRaw);
   if (!dev) continue;
   // 月幕的 o 字段不总是开发商：联合署名（A / B、A、B）与标题值都会出现，
   // 直接回填会写脏 dev（实测 id 105700 被写成「莱普特共和国 / 精神文明建设办公室」）。
@@ -45,8 +60,8 @@ for (const x of all) {
   if (APPLY) x.dev = [dev];
 }
 
-console.log(`可由月幕补开发商：${changes.length} 条`);
-changes.slice(0, 20).forEach((c) => console.log(`  [${c.id}] ${c.name} -> ${c.dev}`));
+console.log(`可由月幕补开发商：${changes.filter((c) => !c.cleaned).length} 条；清理旧版联合署名脏值：${cleanedIds.length} 条`);
+changes.slice(0, 20).forEach((c) => console.log(`  [${c.id}] ${c.name} -> ${c.cleaned ? '清空（联合署名）' : c.dev}`));
 
 if (!APPLY) {
   console.log('\n预演完成，未写数据。确认后运行：node scripts/fill-main-devs-ymgal.mjs --apply');
@@ -59,7 +74,33 @@ if (!changes.length) {
   process.exit(0);
 }
 
-meta.ymDevFilled = { at: new Date().toISOString(), count: changes.length };
+// 清理脏 dev 后必须同步补全快照：fetch-games 重建时会从 enrich-main.json 按 id
+// 回填 dev，只改主库的话下次重建又把脏值带回来。
+if (cleanedIds.length) {
+  const SNAP = path.join(ROOT, 'data', 'enrich-main.json');
+  try {
+    const snap = JSON.parse(await readFile(SNAP, 'utf8'));
+    let n = 0;
+    const items = (snap && snap.items) || {};
+    cleanedIds.forEach((id) => {
+      const rec = items[id];
+      if (rec && rec.dev) { delete rec.dev; n += 1; }
+    });
+    if (n) {
+      snap.updatedAt = new Date().toISOString().slice(0, 10);
+      await writeFileAtomic(SNAP, JSON.stringify(snap), 'utf8');
+      console.log(`已同步清理补全快照：${n} 条`);
+    }
+  } catch (err) {
+    if (err.code !== 'ENOENT') throw new Error(`补全快照不可读，无法清理脏 dev：${err.message}`);
+  }
+}
+
+meta.ymDevFilled = {
+  at: new Date().toISOString(),
+  count: changes.filter((c) => !c.cleaned).length,
+  cleaned: cleanedIds.length,
+};
 const content = '// 由 scripts/fetch-games.mjs 生成，请勿手动修改\n' +
   `window.GL_META = ${JSON.stringify(meta)};\n` +
   `window.GL_DATA = ${JSON.stringify(all)};\n`;
