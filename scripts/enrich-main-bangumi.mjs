@@ -29,6 +29,13 @@ const CONCURRENCY = Math.max(1, Math.min(4, Number((process.argv.find((a) => a.s
 const FIELD_ARG = (process.argv.find((a) => a.startsWith('--fields=')) || '').slice(9);
 const FIELDS = new Set((FIELD_ARG || 'dev,sc,ar,mu,cn').split(',').map((s) => s.trim()).filter(Boolean));
 const ALLOWED = new Set(['dev', 'sc', 'ar', 'mu', 'cn']);
+// --fields 拼错时 missing() 对未知字段恒为 true，会把全部可见条目当成目标并全量重抓。
+for (const f of FIELDS) {
+  if (!ALLOWED.has(f)) {
+    console.error(`未知字段：${f}（可选 ${[...ALLOWED].join(', ')}）`);
+    process.exit(2);
+  }
+}
 
 
 function cleanDev(raw) {
@@ -144,8 +151,15 @@ if (LIMIT > 0) targets = targets.slice(0, LIMIT);
 
 let cache = {};
 // 总是读旧缓存：--refresh 只强制重抓 targets，不应丢弃未参与本次运行的条目；
-// 抓取失败时也不要覆盖已有的成功记录。
-try { cache = JSON.parse(await readFile(CACHE, 'utf8')); } catch { /* 首次运行 */ }
+// 抓取失败时也不要覆盖已有的成功记录。只有「文件不存在」能当首次运行：
+// 解析失败若也退化成空表，首批成功写盘就会把已有缓存整表覆盖、已补条目全部重抓。
+try {
+  cache = JSON.parse(await readFile(CACHE, 'utf8'));
+} catch (err) {
+  if (err.code !== 'ENOENT') throw new Error(`现有抓取缓存不可读（${CACHE}）：${err.message}`);
+}
+// 缓存目录必须早于第一批进度写盘存在（data/build 被 .gitignore，干净检出时没有）。
+await mkdir(path.dirname(CACHE), { recursive: true });
 
 console.log(`字段：${[...FIELDS].join(', ')}`);
 console.log(`缺失目标：${targets.length} 条（缓存 ${Object.keys(cache).length} 条）`);
@@ -193,7 +207,6 @@ async function worker() {
   }
 }
 await Promise.all(Array.from({ length: CONCURRENCY }, () => worker()));
-await mkdir(path.dirname(CACHE), { recursive: true });
 await writeFileAtomic(CACHE, JSON.stringify(cache), 'utf8');
 
 // 全部抓取失败时主库不会有任何可补项，但仍会走到下面的写盘并刷新 meta，看起来像成功。

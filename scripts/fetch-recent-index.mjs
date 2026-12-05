@@ -141,7 +141,8 @@ async function queryPage(page) {
       await sleep(attempt * 3000);
     }
   }
-  throw new Error('分页请求失败');
+  // 429 连续耗尽：不能抛通用文案，否则日志里分不清限流与 5xx/解析失败。
+  throw new Error(`第 ${page} 页请求失败：429 重试耗尽`);
 }
 
 // 读现有库里的 VNDB id，用于去重（已有的不再抓进新作索引）。
@@ -166,13 +167,17 @@ async function loadBlocklist() {
 }
 
 // 现有索引（含补全字段）：写入前用于缩水判定，写入时按 vx 保留已补的 al/l/py。
+// 只有「文件不存在」能当首次运行；读坏/截断必须抛错，否则 prevCount=0 会让
+// 缩水保护整个失效，随后用本次（可能被截断的）结果整体覆盖。
 async function loadPrev() {
+  let src;
   try {
-    const src = await readFile(OUT_FILE, 'utf8');
-    return parseWindow(src, 'GL_RECENT');
-  } catch {
-    return null;
+    src = await readFile(OUT_FILE, 'utf8');
+  } catch (err) {
+    if (err.code === 'ENOENT') return null;
+    throw new Error(`现有新作索引不可读（${OUT_FILE}）：${err.message}`);
   }
+  return parseWindow(src, 'GL_RECENT');
 }
 
 async function main() {
@@ -274,12 +279,15 @@ async function main() {
 
   const prevCount = prev && Array.isArray(prev.list) ? prev.list.length : 0;
   const floor = Math.floor(prevCount * 0.9);
-  const wouldReject = !list.length || (!FORCE && prevCount && list.length < floor);
+  // 恰好缩水 10%（list.length === floor）也拒写，与 util.shrinkBlocked 的严格 >90% 同口径。
+  const wouldReject = !list.length || (!FORCE && prevCount && list.length <= floor);
 
   if (!APPLY) {
     console.log('');
     if (wouldReject) {
       console.log(`注意：按当前结果 --apply 会被缩水保护拒绝（本次 ${list.length}，现有 ${prevCount}，下限 ${floor}）`);
+      // dry-run 也要给失败信号：否则截断的抓取在巡检里永远是「成功」。
+      process.exitCode = 1;
     }
     console.log('dry-run 结束，未写文件。加 --apply 写入 data/recent-extra.js');
     return;
@@ -291,7 +299,7 @@ async function main() {
     console.log(`拒绝写入：抓取结果为空（现有 ${prevCount} 条），data/recent-extra.js 未改动`);
     process.exit(1);
   }
-  if (!FORCE && prevCount && list.length < floor) {
+  if (!FORCE && prevCount && list.length <= floor) {
     console.log(`拒绝写入：本次 ${list.length} 条，比现有 ${prevCount} 条少 ${prevCount - list.length} 条（低于 90%）。`);
     console.log('若确认是上游真实下架，加 --force 重跑；否则先排查抓取是否被截断。');
     process.exit(1);
