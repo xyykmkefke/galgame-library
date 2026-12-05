@@ -76,7 +76,9 @@ while (true) {
       await sleep(attempt * 3000);
     }
   }
-  const results = (json && json.results) || [];
+  // 429 连续 5 次后 json 仍为 null：必须显式失败，否则 !json.more 只会抛 TypeError。
+  if (!json) throw new Error(`第 ${pages + 1} 页 429 重试耗尽`);
+  const results = (json.results) || [];
   for (const c of results) data.list.push(slim(c));
   if (results.length) data.meta.lastId = Number(String(results[results.length - 1].id).replace(/^v/, ''));
   data.meta.count = data.list.length;

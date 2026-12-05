@@ -59,6 +59,8 @@ for (let i = 0; i < batches.length; i += 1) {
       await sleep(attempt * 3000);
     }
   }
+  // 429 连续 4 次后 json 仍为 null：必须显式失败，否则下面解引用只会抛 TypeError。
+  if (!json) throw new Error(`批次 ${i + 1}/${batches.length} 429 重试耗尽`);
   (json.results || []).forEach((c) => byVn.set(String(c.id), Number(c.length_minutes) || 0));
   if ((i + 1) % 10 === 0 || i === batches.length - 1) {
     console.log(`  批次 ${i + 1}/${batches.length}`);
