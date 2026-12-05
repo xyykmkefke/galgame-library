@@ -1073,7 +1073,7 @@ VNDB 匹配规则：把中文名、原名及其副标题前段做归一（NFKC�
 | `index.html` | `<meta name="version">` 与页脚 `vN` | 2.51.35 |
 | `README.md` | 「状态：**vN**」 | v2.51.35 |
 | `manifest.webmanifest` | `version` | 2.51.35 |
-| `sw.js` | `CACHE = 'yuc-gl-shell-vN'` | v87 |
+| `sw.js` | `CACHE = 'yuc-gl-shell-vN'` | v88 |
 | `HANDOVER.md` | 文档头「当前状态」（表格值由 `check-version` 校验；旧说法「末节当前状态」指的 45.3 节是历史快照，不是发布同步点） | v2.51.35 |
 
 - v2.23.1 之前曾漏更新 `manifest.webmanifest`（停在 2.0.0）与 `package-lock.json`（停在 1.1.0），本次已补齐；两者不影响运行，但会造成 PWA 元数据与依赖锁文件的版本不一致。

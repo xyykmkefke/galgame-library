@@ -86,6 +86,10 @@ function candidateKeys(c) {
   addKeys(keys, c.title);
   addKeys(keys, c.alttitle);
   (c.titles || []).forEach((t) => addKeys(keys, t.title));
+  // buildItem 会把 aliases 与白名单语言的原生/罗马字标题写进 item.al；
+  // 去重键若不同源，「候选别名 = 已有条目别名」的重复就拦不住。
+  String(c.aliases || '').split(/\n+/).forEach((a) => addKeys(keys, a));
+  (c.titles || []).forEach((t) => { if (AL_LANGS.has(t.lang)) addKeys(keys, t.latin); });
   return keys;
 }
 
@@ -405,9 +409,13 @@ async function main() {
     if (err.code !== 'ENOENT') throw new Error(`data/vndb.js 不可读：${err.message}`);
   }
 
-  // 主库标题键：中文名、原名、VNDB 英文标题、月幕原名 / 中文名 / 别名
+  // 主库标题键：中文名、原名、别名、VNDB 英文标题、月幕原名 / 中文名 / 别名
   const mainKeys = new Set();
-  main.forEach((x) => { addKeys(mainKeys, x.cn); addKeys(mainKeys, x.n); });
+  main.forEach((x) => {
+    addKeys(mainKeys, x.cn);
+    addKeys(mainKeys, x.n);
+    (x.al || []).forEach((a) => addKeys(mainKeys, a));
+  });
   try {
     const vraw = await readFile(path.join(ROOT, 'data', 'vndb.js'), 'utf8');
     const vm = vraw.match(/window\.GL_VNDB\s*=\s*(\{[\s\S]*\});/);
@@ -461,6 +469,7 @@ async function main() {
         if (x.vx) usedVndb.add(String(x.vx));
         addKeys(extraKeys, x.n);
         addKeys(extraKeys, x.cn);
+        (x.al || []).forEach((a) => addKeys(extraKeys, a));
       });
       console.log(`热度补全模式：复用现有 ${list.length} 条扩展，目标抓取前 ${LIMIT} 条候选`);
     } catch (err) {
@@ -495,6 +504,8 @@ async function main() {
       }
       list.push(item);
       keys.forEach((k) => extraKeys.add(k));
+      // buildItem 产出的别名同样要进去重表，否则后续候选撞上它不会被视为重复。
+      (item.al || []).forEach((a) => addKeys(extraKeys, a));
     });
 
     console.log(`  第 ${page}/${targetPages} 页：累计 ${list.length} 条（本页候选 ${results.length}，已跳过 主库 ${skippedUsed} / 重名 ${skippedDup} / 无效 ${skippedInvalid}）`);
@@ -586,6 +597,7 @@ async function main() {
       list.push(item);
       relAdded += 1;
       keys.forEach((k) => extraKeys.add(k));
+      (item.al || []).forEach((a) => addKeys(extraKeys, a));
     });
     await sleep(REL_DELAY_MS);
   }
@@ -646,6 +658,7 @@ async function main() {
         currentVx.add(String(item.vx));
         devAdded += 1;
         keys.forEach((k) => extraKeys.add(k));
+        (item.al || []).forEach((a) => addKeys(extraKeys, a));
       });
       if (!json.more) break;
       pageNo += 1;

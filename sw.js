@@ -1,5 +1,5 @@
 // 应用壳离线缓存：首页网络优先并带超时回退，其余同源资源缓存优先、后台更新
-var CACHE = 'yuc-gl-shell-v87';
+var CACHE = 'yuc-gl-shell-v88';
 
 var CORE = ['./', './index.html', './manifest.webmanifest', './icon.svg', './icons/icon-180.png', './icons/icon-192.png', './icons/icon-512.png'];
 var DATA = ['./data/galgames.js', './data/vndb.js', './data/ymgal.js', './data/vndb-extra.js', './data/bgm-extra.js', './data/recent-extra.js', './data/series.js', './data/dev-alias.js', './data/alias-groups.js'];
@@ -66,7 +66,8 @@ self.addEventListener('install', function (e) {
       // 整个 install 失败、新 SW 永不激活且完全静默。DATA 改为逐个 add、失败不阻断，
       // 缺的条目由首次 fetch 命中时再补。
       var dataPuts = DATA.map(function (url) {
-        return cache.add(url).catch(function () { /* 单个数据文件失败不阻断安装 */ });
+        // 用 reload 绕开浏览器 HTTP 缓存：否则可能装进上一版数据文件。
+        return cache.add(new Request(url, { cache: 'reload' })).catch(function () { /* 单个数据文件失败不阻断安装 */ });
       });
       return Promise.all([
         cache.addAll(CORE.map(function (url) {
@@ -84,11 +85,34 @@ self.addEventListener('activate', function (e) {
   e.waitUntil(
     caches.keys().then(function (keys) {
       // 同源还部署着番剧、轻小说等项目，只清理本项目前缀的旧缓存
-      return Promise.all(keys.map(function (key) {
-        if (key === CACHE) return null;
-        if (key.indexOf('yuc-gl-') !== 0) return null;
-        return caches.delete(key);
-      }));
+      var olds = keys.filter(function (key) {
+        if (key === CACHE) return false;
+        // 同源其他项目（yuc-anime-/yuc-ln-…）的缓存不碰
+        if (key.indexOf('yuc-gl-') !== 0) return false;
+        return true;
+      });
+      // DATA 安装失败被容忍（弱网），但旧缓存不能立刻删：先从旧缓存把新缓存缺的
+      // 壳/数据条目补齐。「部分安装 + 无条件清旧」会让离线用户整块数据源丢失，
+      // 而「首次 fetch 再补」只有在能联网时才成立。
+      return caches.open(CACHE).then(function (cache) {
+        return Promise.all(CORE.concat(DATA).map(function (url) {
+          return cache.match(url).then(function (hit) {
+            if (hit) return null;
+            var i = 0;
+            function next() {
+              if (i >= olds.length) return null;
+              var old = olds[i++];
+              return caches.match(url, { cacheName: old }).then(function (m) {
+                if (m) return cache.put(url, m);
+                return next();
+              });
+            }
+            return next();
+          });
+        }));
+      }).then(function () {
+        return Promise.all(olds.map(function (key) { return caches.delete(key); }));
+      });
     }).then(function () {
       // 清理旧版本写进缓存的一次性查询串副本（?v= / ?check=<ts>）：这些 URL 每次都不同，
       // 不参与 trimImageCache，会永久留在缓存里。只清同源条目，跨域封面可能带查询串，保留。
@@ -107,6 +131,25 @@ self.addEventListener('activate', function (e) {
   );
 });
 
+// 页面确认加载失败的图片 URL。跨域 <img> 在 404/500 时也是 opaque(status 0)，
+// 会被图片分支当成功缓存；页面通过 postMessage 回报后删除，并在本生命周期内
+// 不再回写（避免并发 put 把刚删的坏图复活）。
+var FAILED_IMAGES = Object.create(null);
+
+self.addEventListener('message', function (e) {
+  var d = e.data || {};
+  if (!d || d.type !== 'img-error' || typeof d.url !== 'string') return;
+  // 只接受受控页面窗口发来的消息，避免任意页面清缓存。
+  if (!e.source || e.source.type !== 'window') return;
+  var u;
+  try { u = new URL(d.url, self.location.origin); } catch (err) { return; }
+  if (u.protocol !== 'https:' && u.protocol !== 'http:') return;
+  // 同源只处理本项目 scope 内的资源
+  if (u.origin === self.location.origin && u.href.indexOf(self.registration.scope) !== 0) return;
+  FAILED_IMAGES[u.href] = 1;
+  e.waitUntil(caches.open(CACHE).then(function (cache) { return cache.delete(u.href); }));
+});
+
 self.addEventListener('fetch', function (e) {
   var req = e.request;
   if (req.method !== 'GET') return;
@@ -117,8 +160,9 @@ self.addEventListener('fetch', function (e) {
       caches.match(req).then(function (hit) {
         if (hit) return hit;
         return fetch(req).then(function (res) {
-          // 封面多为跨域 opaque 响应（status 0），同样可以缓存供离线使用
-          if (res.ok || res.type === 'opaque') {
+          // 封面多为跨域 opaque 响应（status 0），同样可以缓存供离线使用；
+          // 但页面已报告加载失败的 URL 不再写入。
+          if ((res.ok || res.type === 'opaque') && !FAILED_IMAGES[req.url]) {
             var copy = res.clone();
             var put = caches.open(CACHE).then(function (cache) {
               return cache.put(req, copy).then(function () { return trimImageCache(cache); });

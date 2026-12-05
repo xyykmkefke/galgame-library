@@ -9135,6 +9135,17 @@
   }
   // 注册 Service Worker，提供应用壳与封面的离线缓存；有新版本时提示刷新
   if ('serviceWorker' in navigator) {
+    // 封面加载失败（含跨域 opaque 404）时通知 SW 删掉缓存条目，联网后可重新拉取。
+    // error 事件不冒泡，必须在捕获阶段监听；srcset 下必须用 currentSrc。
+    document.addEventListener('error', function (e) {
+      var img = e.target;
+      if (!img || img.tagName !== 'IMG') return;
+      var sw = navigator.serviceWorker.controller;
+      if (!sw) return;
+      var src = img.currentSrc || img.src;
+      if (!src) return;
+      sw.postMessage({ type: 'img-error', url: src });
+    }, true);
     window.addEventListener('load', function () {
       navigator.serviceWorker.register('sw.js').then(function (reg) {
         // 更新可能在本页注册前就已进入 waiting（另一标签页触发或浏览器自动检查）；

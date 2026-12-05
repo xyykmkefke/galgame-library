@@ -11,7 +11,17 @@ import { readFile } from 'node:fs/promises';
 
 function extractAssignment(raw, name) {
   const marker = 'window.' + name;
-  const at = raw.indexOf(marker);
+  // 变量名要有边界：`window.GL_VNDB` 是 `window.GL_VNDB_EXTRA` 的前缀，
+  // 纯 indexOf 会让误传文件静默解析成另一个全局。下一个字符不能是标识符字符。
+  let at = -1;
+  let from = 0;
+  while (true) {
+    const hit = raw.indexOf(marker, from);
+    if (hit < 0) break;
+    const next = raw[hit + marker.length] || '';
+    if (!/[A-Za-z0-9_$]/.test(next)) { at = hit; break; }
+    from = hit + marker.length;
+  }
   if (at < 0) throw new Error('未找到 ' + name);
   const eq = raw.indexOf('=', at + marker.length);
   if (eq < 0) throw new Error('未找到 ' + name + ' 的赋值');
@@ -53,9 +63,13 @@ export function parseMeta(raw) {
 }
 
 export async function readWindowVar(file, name) {
+  let raw;
   try {
-    return parseWindow(await readFile(file, 'utf8'), name);
-  } catch {
-    return null;
+    raw = await readFile(file, 'utf8');
+  } catch (err) {
+    // 只有「文件不存在」能降级成 null；读坏/无权限不是同一件事，必须抛出。
+    if (err.code === 'ENOENT') return null;
+    throw err;
   }
+  return parseWindow(raw, name);
 }
