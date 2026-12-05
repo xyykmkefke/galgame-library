@@ -57,7 +57,10 @@ console.log(`月幕未匹配可见条目 ${targets.length} 条`);
 const targetIds = new Set(targets.map((x) => String(x.i)));
 const usedG = new Set(Object.values(ymgal.map || {}).map((x) => Number(x.g)).filter(Boolean));
 Object.entries(cache).forEach(([id, h]) => {
-  if (targetIds.has(id)) return;
+  // --refresh 时 target 的旧命中会被重算或清掉，其 gid 应视为空闲；
+  // 增量模式下这些命中仍会被 apply 写回，必须占位 —— 否则同一 gid 会再分配给
+  // 另一个 target，缓存里出现两条不同 id 指向同一 g。
+  if (REFRESH && targetIds.has(id)) return;
   if (h && h.ok && h.g) usedG.add(Number(h.g));
 });
 
@@ -140,10 +143,11 @@ proposals.forEach((p) => {
 });
 // --refresh 要能纠正旧命中：本次没再命中的 target，旧 ok 记录必须清掉，
 // 否则旧 gid 永远留在缓存里、还被当作「已占用」。
+// 只清本脚本写的记录（src:'index'）：同一文件里还有 match-ymgal-aliases 的命中。
 if (REFRESH) {
   const proposed = new Set(proposals.map((p) => String(p.id)));
   targetIds.forEach((id) => {
-    if (!proposed.has(id) && cache[id] && cache[id].ok) delete cache[id];
+    if (!proposed.has(id) && cache[id] && cache[id].ok && cache[id].src === 'index') delete cache[id];
   });
 }
 await writeFileAtomic(OUT, JSON.stringify(cache), 'utf8');

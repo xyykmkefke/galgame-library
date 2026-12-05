@@ -53,6 +53,13 @@ if (!added.length) {
   process.exit(0);
 }
 
+// 先把抓取缓存读出来并解析：它损坏时要在写任何数据文件之前失败，
+// 否则 ymgal.js 已改、缓存仍旧，下一次 fetch-ymgal 会当未匹配重搜。
+let mapCache = null;
+if (existsSync(MAP_CACHE)) {
+  mapCache = JSON.parse(await readFile(MAP_CACHE, 'utf8'));
+}
+
 added.forEach(({ id, hit }) => {
   ymgal.map[id] = {
     g: hit.g,
@@ -71,15 +78,12 @@ ymgal.meta = Object.assign({}, ymgal.meta, {
   aliasMatchedAt: new Date().toISOString(),
   aliasAdded: (Number(ymgal.meta.aliasAdded) || 0) + added.length,
 });
-await writeFileAtomic(YMGAL, '// 由 scripts/fetch-ymgal.mjs 生成，请勿手动修改\n' +
-  'window.GL_YMGAL = ' + JSON.stringify(ymgal) + ';\n', 'utf8');
-console.log(`\n已写回 ${YMGAL}：+${added.length} 条，累计匹配 ${ymgal.meta.matched}`);
 
-// 同步抓取缓存，避免下次 fetch-ymgal 把新命中当未匹配重新搜一遍
-if (existsSync(MAP_CACHE)) {
-  const mapCache = JSON.parse(await readFile(MAP_CACHE, 'utf8'));
+// 先同步抓取缓存，再写数据文件：前者失败不会让 ymgal.js 领先于缓存。
+// 合并而非覆盖：既有缓存记录可能带 al / 详情字段，最小形状覆盖会把它们丢掉。
+if (mapCache) {
   added.forEach(({ id, hit }) => {
-    mapCache[id] = {
+    mapCache[id] = Object.assign({}, mapCache[id], {
       g: hit.g,
       n: hit.n || '',
       cn: hit.cn || '',
@@ -88,8 +92,12 @@ if (existsSync(MAP_CACHE)) {
       i: hit.i || '',
       s: hit.s == null ? '' : String(hit.s),
       hc: hit.hc ? 1 : 0,
-    };
+    });
   });
   await writeFileAtomic(MAP_CACHE, JSON.stringify(mapCache), 'utf8');
   console.log(`已同步 ${MAP_CACHE}：${Object.keys(mapCache).length} 条`);
 }
+
+await writeFileAtomic(YMGAL, '// 由 scripts/fetch-ymgal.mjs 生成，请勿手动修改\n' +
+  'window.GL_YMGAL = ' + JSON.stringify(ymgal) + ';\n', 'utf8');
+console.log(`\n已写回 ${YMGAL}：+${added.length} 条，累计匹配 ${ymgal.meta.matched}`);
