@@ -32,7 +32,7 @@ async function queryStaff(ids) {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'User-Agent': UA },
         body: JSON.stringify({
-          filters: ['or'].concat(ids.map((id) => ['id', '=', id])),
+          filters: ids.length === 1 ? ['id', '=', ids[0]] : ['or'].concat(ids.map((id) => ['id', '=', id])),
           fields: 'id,staff{id,name,original,role,note}',
           results: ids.length,
         }),
@@ -109,6 +109,9 @@ const pending = targets.filter((x) => {
 });
 const ids = pending.map((x) => vmap[String(x.i)].v);
 let fetched = 0;
+// 缓存目录必须早于第一批写盘就存在：data/build 被 .gitignore，干净检出时不存在，
+// writeFileAtomic 不会自动建目录，否则首次运行在抓完第一批后 ENOENT 崩溃。
+await mkdir(path.dirname(CACHE), { recursive: true });
 for (let i = 0; i < ids.length; i += BATCH) {
   const chunk = ids.slice(i, i + BATCH);
   const results = await queryStaff(chunk);
@@ -162,7 +165,8 @@ if (!changes.length) {
 }
 
 // 写前自检：本脚本用模板整份重写主库，只允许「规模不变、只含 GL_META/GL_DATA、
-// changes 都指向现有条目」。任一不满足就拒绝，避免解析口径漂移时写出残缺主库。
+// patch 字段合法」三类。原来的 id 归属检查恒真（changes 本就取自 all），改为校验
+// 真正可能出错的 patch：字段名、非空字符串、400 字上限与条目去重。
 if (all.length !== Number(meta.count)) {
   throw new Error(`主库条数 ${all.length} 与 meta.count ${meta.count} 不一致，拒绝重写`);
 }
@@ -170,9 +174,16 @@ const globals = [...new Set([...raw.matchAll(/window\.(GL_[A-Z_]+)/g)].map((m) =
 if (globals.join(',') !== 'GL_DATA,GL_META') {
   throw new Error(`主库包含意外的全局变量（${globals.join(', ')}），拒绝重写`);
 }
-const allIds = new Set(all.map((x) => String(x.i)));
+const changeIds = new Set();
 changes.forEach((c) => {
-  if (!allIds.has(String(c.id))) throw new Error(`待写条目 ${c.id} 不在主库，拒绝重写`);
+  const key = String(c.id);
+  if (changeIds.has(key)) throw new Error(`待写条目 ${c.id} 重复，拒绝重写`);
+  changeIds.add(key);
+  Object.entries(c.patch || {}).forEach(([field, value]) => {
+    if (!['sc', 'ar', 'mu'].includes(field) || typeof value !== 'string' || !value.trim() || value.length > 400) {
+      throw new Error(`待写条目 ${c.id} 的 ${field} 字段不合法（长度 ${String(value).length}），拒绝重写`);
+    }
+  });
 });
 if (staffDropped) console.warn(`提示：${staffDropped} 个姓名因过长/重复/超 400 字被跳过`);
 
@@ -184,6 +195,5 @@ meta.vndbStaffFilled = { at: new Date().toISOString(), ...counts };
 const content = '// 由 scripts/fetch-games.mjs 生成，请勿手动修改\n' +
   `window.GL_META = ${JSON.stringify(meta)};\n` +
   `window.GL_DATA = ${JSON.stringify(all)};\n`;
-await mkdir(path.dirname(CACHE), { recursive: true });
 await writeFileAtomic(MAIN, content, 'utf8');
 console.log(`\n已写回：${changes.length} 条`);

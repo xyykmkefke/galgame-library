@@ -31,8 +31,12 @@ const obj = JSON.parse(m[1]);
 const list = obj.list || [];
 const headComment = (raw.slice(0, m.index).match(/^\s*\/\/[^\n]*/gm) || []).join('\n');
 
-const already = list.filter((x) => ['sc', 'ar', 'mu'].some((f) => Array.isArray(x[f]))).length;
-if (already === list.length && Array.isArray(obj.staffDict)) {
+// 幂等：所有条目现存的 sc/ar/mu 都是数组、且词典已是数组，才算已转换完。
+// 只看「任一字段是数组」并按全库条数比较是错的：部分条目根本没有 staff 字段，
+// 该条件恒假，--apply 每次都会重算并重写整份 1.85MB。
+const fullyPacked = list.every((x) =>
+  ['sc', 'ar', 'mu'].every((f) => x[f] == null || Array.isArray(x[f])));
+if (fullyPacked && Array.isArray(obj.staffDict)) {
   console.log(`已是词典化形态（staffDict ${obj.staffDict.length} 个），无需转换。`);
   process.exit(0);
 }
@@ -74,6 +78,14 @@ for (const rec of nameArrays.values()) {
   }
 }
 if (!freq.size) {
+  // 有 id 数组却一个姓名都还原不出来（通常是 staffDict 丢失）：这不是「没有可转换
+  // 字段」，而是数据异常。若静默 exit 0，下面的 unresolved 警告与 --apply 拒绝都
+  // 永远走不到，错误状态会被当成成功。
+  if (unresolved.length) {
+    console.error(`⚠ ${unresolved.length} 处 id 数组无法还原（旧词典缺失或越界），拒绝继续`);
+    console.error(`示例：${unresolved.slice(0, 3).join(', ')}`);
+    process.exit(1);
+  }
   console.log('没有可转换的制作人员字段，退出。');
   process.exit(0);
 }
