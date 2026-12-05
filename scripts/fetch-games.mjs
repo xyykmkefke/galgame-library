@@ -34,7 +34,9 @@ const TAGS = tagArg
   ? tagArg.split(',').map((s) => s.trim()).filter(Boolean)
   : ['galgame', '视觉小说', '百合', 'BL', '拔作'];
 const TAG_SLUG = new Map([['galgame', 'g'], ['视觉小说', 'vn'], ['ADV', 'adv']]);
-const tagSlug = (tag) => TAG_SLUG.get(tag) || `t${Buffer.from(tag).toString('hex').slice(0, 8)}`;
+// 完整 hex：只取前 8 位会让「百合 / 百合向」「拔作 / 拔作向」这类短词共用同一个
+// 桶缓存文件名，增量模式第二个标签直接复用第一个标签的缓存，永不抓取。
+const tagSlug = (tag) => TAG_SLUG.get(tag) || `t${Buffer.from(tag).toString('hex')}`;
 
 const rootDir = path.resolve(import.meta.dirname, '..');
 const buildDir = path.join(rootDir, 'data', 'build');
@@ -369,21 +371,36 @@ async function exists(file) {
 async function crawlBucket(bucket, cacheKey) {
   const items = [];
   let offset = 0;
+  let expected = null;
 
   while (offset < OFFSET_LIMIT) {
     const payload = { keyword: '', sort: bucket.sort || 'heat', filter: bucket.filter };
     const data = await requestPage(payload, offset);
+    // 上游声明 total 时以它为完整性基准（镜像 offset 上限 1000，按上限截断）。
+    if (data && Number.isFinite(Number(data.total))) {
+      expected = Math.min(Number(data.total), OFFSET_LIMIT);
+    }
     const page = data?.data || [];
     page.forEach((raw) => items.push(slim(raw)));
     offset += page.length;
-    if (page.length < PAGE_SIZE) break;
+    if (page.length < PAGE_SIZE) {
+      // 200 + 空/短页但 total 说还有更多：这是截断，不是「本桶只有这么多」。
+      // 必须抛错交给调用方的按桶 fail-closed，否则本次主库会静默少一整桶。
+      if (expected != null && offset < expected) {
+        throw new Error(`分页被截断：已取 ${offset} / total ${expected}`);
+      }
+      break;
+    }
     await sleep(DELAY_MS);
   }
 
   // 空响应不能落缓存：镜像返回 200 + 空体/畸形体时，data?.data 退化成 []，
   // 写下的空桶会被之后所有增量运行命中并复用，该桶的作品在手动 --refresh 前静默消失。
-  // 不写缓存直接返回 0，让调用方的「读取缓存失败」分支接管（有旧缓存用旧的，没有就跳过）。
-  if (!items.length) return 0;
+  // 只有 total 确实为 0 才算合法空桶；total>0 却一条没拿到已在上面按截断抛错。
+  if (!items.length) {
+    if (expected != null && expected > 0) throw new Error(`空响应但 total ${expected}`);
+    return 0;
+  }
 
   await writeFileAtomic(path.join(buildDir, `${cacheKey}.json`), JSON.stringify(items), 'utf8');
   return items.length;
@@ -574,10 +591,31 @@ async function main() {
       // build 缓存被清空（全新 clone / --refresh 前清理）时宁可不写主库，也不能静默丢掉。
       const missing = [...want].filter((k) => !found.has(k) && !byId.has(Number(k)));
       if (missing.length) {
-        // 不阻断写盘（--refresh 会删掉唯一的旧桶来源，阻断会让刷新永久失败），
-        // 但必须以非 0 退出码明确报告，不能再静默。
-        console.error(`保留白名单缺失 ${missing.length} 条（build 缓存里没有）：${missing.slice(0, 5).join(', ')}`);
-        process.exitCode = 1;
+        // 缓存里找不到时先从现有主库按 id 取回：白名单条目本来就在主库里。
+        // 只告警不恢复的话，clean clone / --refresh 会静默删掉这 3 条，
+        // 0.15% 的缩水不触发全局 10% 保护，而 keep-main.json 只存 id/title，无法重建完整记录。
+        let recovered = 0;
+        try {
+          const prevRaw = await readFile(outFile, 'utf8');
+          const mData = prevRaw.match(/window\.GL_DATA\s*=\s*(\[[\s\S]*\]);/);
+          const prevItems = mData ? JSON.parse(mData[1]) : [];
+          const prevById = new Map((Array.isArray(prevItems) ? prevItems : []).map((x) => [String(x.i), x]));
+          missing.forEach((id) => {
+            const rec = prevById.get(id);
+            if (!rec || byId.has(Number(id))) return;
+            byId.set(Number(id), rec);
+            recovered += 1;
+          });
+          if (recovered) console.log(`保留白名单：从现有主库恢复 ${recovered} 条`);
+        } catch (err) {
+          console.warn(`保留白名单：主库回读失败（${err.message}）`);
+        }
+        const still = missing.filter((k) => !byId.has(Number(k)));
+        if (still.length) {
+          // 连主库都没有（真·全新环境）：仍然告警并以非 0 退出，但没有可恢复的来源。
+          console.error(`保留白名单缺失 ${still.length} 条（build 缓存与主库都没有）：${still.slice(0, 5).join(', ')}`);
+          process.exitCode = 1;
+        }
       }
     }
   } catch (err) {
