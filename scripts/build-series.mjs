@@ -4,6 +4,7 @@
 // 用法：
 //   node scripts/build-series.mjs            # 读取 data/build/vndb-relations.json，生成 data/series.js
 //   node scripts/build-series.mjs --dry       # 只打印统计，不写文件
+//   node scripts/build-series.mjs --force     # 关系图残缺导致系列数大幅缩水时仍覆盖
 //
 // 设计要点：
 //   - 只有多成员强关系组才登记为系列；单例不登记。
@@ -16,7 +17,7 @@
 import { readFile } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 import path from 'node:path';
-import { writeFileAtomic } from './util.mjs';
+import { writeFileAtomic, shrinkBlocked } from './util.mjs';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
 const DATA = path.join(ROOT, 'data');
@@ -24,6 +25,7 @@ const REL_FILE = path.join(DATA, 'build', 'vndb-relations.json');
 const OUT_FILE = path.join(DATA, 'series.js');
 const BLOCK_FILE = path.join(ROOT, 'scripts', 'series-blocklist.json');
 const DRY = process.argv.includes('--dry');
+const FORCE = process.argv.includes('--force');
 const TYPES = ['preq', 'seq', 'ser'];
 const STRONG = new Set(TYPES);
 
@@ -85,8 +87,21 @@ async function main() {
   const bgm = await readWindow(path.join(DATA, 'bgm-extra.js'), 'GL_BGM_EXTRA');
   const rel = JSON.parse(await readFile(REL_FILE, 'utf8'));
   let blockRaw = null;
-  try { blockRaw = JSON.parse(await readFile(BLOCK_FILE, 'utf8')); } catch { /* 可选文件 */ }
+  try {
+    blockRaw = JSON.parse(await readFile(BLOCK_FILE, 'utf8'));
+  } catch (err) {
+    // 文件不存在可以（可选）；存在却读坏不能按空规则继续，否则被屏蔽的条目会重新进入系列。
+    if (err.code !== 'ENOENT') throw new Error(`系列黑名单不可读（${BLOCK_FILE}）：${err.message}`);
+  }
   const rules = loadBlocklist(blockRaw);
+
+  // 现有 series.js：用于「输入未变不重写」与「系列数大幅缩水拒写」。
+  let prevSeries = null;
+  try {
+    prevSeries = await readWindow(OUT_FILE, 'GL_SERIES');
+  } catch (err) {
+    if (err.code !== 'ENOENT') throw new Error(`现有系列文件不可读（${OUT_FILE}）：${err.message}`);
+  }
 
   const vmap = (vndb && vndb.map) || {};
   const items = [];
@@ -335,6 +350,21 @@ async function main() {
   console.log(`系列 ${meta.series} 个，覆盖 ${meta.items} 条；别名 ${meta.alias}；强关系边 ${edgeCount}`);
   console.log(`最大系列：${series.slice(0, 20).map((s) => s.name + '(' + s.items.length + ')').join(' / ')}`);
   console.log(`体积约 ${(Buffer.byteLength(content) / 1024).toFixed(1)}KB`);
+
+  const prevMeta = (prevSeries && prevSeries.meta) || {};
+
+  // 输入指纹未变就不重写：generatedAt 每次都会变，无谓重写只会制造 diff、逼着升 SW。
+  if (!DRY && prevMeta.fingerprint && prevMeta.fingerprint === meta.fingerprint &&
+      Number(prevMeta.fingerprintVersion) === meta.fingerprintVersion) {
+    console.log('输入指纹未变，未重写 series.js');
+    return;
+  }
+  // 关系图残缺/为空时只剩标题兜底，系列数会断崖下跌（实测 edges={} 时 621→202）：
+  // 与抓取脚本同口径，缩水 ≥10% 拒写，确认覆盖加 --force。
+  if (!DRY && shrinkBlocked('系列', Number(prevMeta.series) || 0, series.length, FORCE)) {
+    process.exitCode = 1;
+    return;
+  }
 
   if (!DRY) {
     await writeFileAtomic(OUT_FILE, content, 'utf8');
