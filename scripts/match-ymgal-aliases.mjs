@@ -67,7 +67,9 @@ async function search(keyword) {
       await sleep(attempt * 3000);
     }
   }
-  return [];
+  // 401/429 重试耗尽时不能返回空数组：调用方会把它当「搜索无结果」写 ok:false，
+  // 该条从此被增量模式永久跳过（唯一恢复手段是 --refresh，而它又会清缓存）。
+  throw new Error(`月幕搜索 401/429 重试耗尽：${keyword}`);
 }
 
 const main = parseWindow(await readFile(path.join(ROOT, 'data', 'galgames.js'), 'utf8'), 'GL_DATA');
@@ -78,7 +80,12 @@ const index = existsSync(INDEX) ? JSON.parse(await readFile(INDEX, 'utf8')) : { 
 const vnById = new Map();
 index.list.forEach((vn) => vnById.set(vn.i, vn));
 
-const cache = !REFRESH && existsSync(OUT) ? JSON.parse(await readFile(OUT, 'utf8')) : {};
+const prevCache = existsSync(OUT) ? JSON.parse(await readFile(OUT, 'utf8')) : {};
+// --refresh 只该清掉本脚本写的结果（无 src），不能连 index 脚本的命中一起清：
+// 两者共用 data/build/ymgal-alias.json，index 记录带 src:'index'。
+const cache = REFRESH
+  ? Object.fromEntries(Object.entries(prevCache).filter(([, h]) => h && h.src))
+  : prevCache;
 const targets = main.filter((x) => {
   if (x.k === 'off') return false;
   const id = String(x.i);

@@ -48,13 +48,16 @@ const RELATION_TYPES = new Set(['seq', 'preq', 'set', 'alt', 'side', 'par', 'ser
 const AL_LANGS = new Set(['ja', 'zh-Hans', 'zh-Hant', 'zh']);
 
 
-// 非 gal 黑名单（按 VNDB id）；缺失时返回空集，不阻塞抓取
+// 非 gal 黑名单（按 VNDB id）；文件不存在时返回空集，不阻塞抓取。
+// 但「存在却读坏」不能当空集：那等于把人工排除的非 gal / 乙女条目在下一次全量重建时
+// 全部放回，而缩水保护只挡变小，挡不住这种变大。
 async function loadBlockSet() {
   try {
     const data = JSON.parse(await readFile(BLOCK_FILE, 'utf8'));
     return new Set((data.items || []).map((x) => String(x.vx)).filter(Boolean));
-  } catch {
-    return new Set();
+  } catch (err) {
+    if (err.code === 'ENOENT') return new Set();
+    throw new Error(`黑名单不可读（${BLOCK_FILE}）：${err.message}`);
   }
 }
 
@@ -63,8 +66,9 @@ async function loadOtomeSet() {
   try {
     const data = JSON.parse(await readFile(OTOME_FILE, 'utf8'));
     return new Set((data.vndb || []).map((x) => String(x.vx)).filter(Boolean));
-  } catch {
-    return new Set();
+  } catch (err) {
+    if (err.code === 'ENOENT') return new Set();
+    throw new Error(`乙女黑名单不可读（${OTOME_FILE}）：${err.message}`);
   }
 }
 
@@ -298,7 +302,7 @@ async function queryPage(page) {
       await sleep(attempt * 3000);
     }
   }
-  throw new Error('请求失败');
+  throw new Error(`第 ${page} 页请求失败：429 重试耗尽`);
 }
 
 // 一批 producer id 查其全部 VN；release 子过滤器支持 producer OR
@@ -326,7 +330,7 @@ async function queryByProducers(ids, page) {
       await sleep(attempt * 3000);
     }
   }
-  throw new Error('请求失败');
+  throw new Error(`producer 页 ${page} 请求失败：429 重试耗尽`);
 }
 
 
@@ -338,7 +342,8 @@ async function queryIds(ids, fields) {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'User-Agent': UA },
         body: JSON.stringify({
-          filters: ['or'].concat(ids.map((id) => ['id', '=', id])),
+          // 单条 id 不能用 ['or', ...]（VNDB 要求 or 至少两个操作数），否则 1 条批次整批 400。
+          filters: ids.length === 1 ? ['id', '=', ids[0]] : ['or'].concat(ids.map((id) => ['id', '=', id])),
           fields,
           results: Math.min(100, ids.length),
         }),
@@ -357,7 +362,7 @@ async function queryIds(ids, fields) {
       await sleep(attempt * 3000);
     }
   }
-  throw new Error('请求失败');
+  throw new Error(`${ids.length} 个 id 查询失败：429 重试耗尽`);
 }
 
 // 缩水保护：整包重抓依赖热度 / 关系 / 开发商三类补页，任一环节失败都会让结果变小；
@@ -389,13 +394,16 @@ async function main() {
   try {
     const vraw = await readFile(path.join(ROOT, 'data', 'vndb.js'), 'utf8');
     const vm = vraw.match(/window\.GL_VNDB\s*=\s*(\{[\s\S]*\});/);
-    if (vm) {
-      const map = (JSON.parse(vm[1]).map) || {};
-      Object.keys(map).forEach((id) => {
-        if (map[id] && map[id].v) usedVndb.add(String(map[id].v));
-      });
-    }
-  } catch { /* 没有第二数据源时仍可生成扩展库 */ }
+    if (!vm) throw new Error('缺少 window.GL_VNDB 赋值');
+    const map = (JSON.parse(vm[1]).map) || {};
+    Object.keys(map).forEach((id) => {
+      if (map[id] && map[id].v) usedVndb.add(String(map[id].v));
+    });
+  } catch (err) {
+    // 文件不存在可以接受（没有第二数据源仍能生成扩展库）；存在但解析失败则必须停：
+    // 否则 usedVndb 为空，主库已匹配的作品会被整批当新条目加进扩展库。
+    if (err.code !== 'ENOENT') throw new Error(`data/vndb.js 不可读：${err.message}`);
+  }
 
   // 主库标题键：中文名、原名、VNDB 英文标题、月幕原名 / 中文名 / 别名
   const mainKeys = new Set();
@@ -403,24 +411,26 @@ async function main() {
   try {
     const vraw = await readFile(path.join(ROOT, 'data', 'vndb.js'), 'utf8');
     const vm = vraw.match(/window\.GL_VNDB\s*=\s*(\{[\s\S]*\});/);
-    if (vm) {
-      const map = (JSON.parse(vm[1]).map) || {};
-      Object.keys(map).forEach((id) => { if (map[id] && map[id].t) addKeys(mainKeys, map[id].t); });
-    }
-  } catch { /* 同上 */ }
+    if (!vm) throw new Error('缺少 window.GL_VNDB 赋值');
+    const map = (JSON.parse(vm[1]).map) || {};
+    Object.keys(map).forEach((id) => { if (map[id] && map[id].t) addKeys(mainKeys, map[id].t); });
+  } catch (err) {
+    if (err.code !== 'ENOENT') throw new Error(`data/vndb.js 标题不可读：${err.message}`);
+  }
   try {
     const yraw = await readFile(path.join(ROOT, 'data', 'ymgal.js'), 'utf8');
     const ym = yraw.match(/window\.GL_YMGAL\s*=\s*(\{[\s\S]*\});/);
-    if (ym) {
-      const map = (JSON.parse(ym[1]).map) || {};
-      Object.keys(map).forEach((id) => {
-        const y = map[id] || {};
-        addKeys(mainKeys, y.n);
-        addKeys(mainKeys, y.cn);
-        (y.al || []).forEach((a) => addKeys(mainKeys, a));
-      });
-    }
-  } catch { /* 同上 */ }
+    if (!ym) throw new Error('缺少 window.GL_YMGAL 赋值');
+    const map = (JSON.parse(ym[1]).map) || {};
+    Object.keys(map).forEach((id) => {
+      const y = map[id] || {};
+      addKeys(mainKeys, y.n);
+      addKeys(mainKeys, y.cn);
+      (y.al || []).forEach((a) => addKeys(mainKeys, a));
+    });
+  } catch (err) {
+    if (err.code !== 'ENOENT') throw new Error(`data/ymgal.js 标题不可读：${err.message}`);
+  }
 
   const blockSet = await loadBlockSet();
   const otomeSet = await loadOtomeSet();

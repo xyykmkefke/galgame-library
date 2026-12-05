@@ -143,6 +143,7 @@ async function main() {
   let done = 0;
   let matched = 0;
   let failed = 0;
+  let consecutiveFailed = 0;
 
   for (const item of pool) {
     const title = item.n || item.cn;
@@ -163,9 +164,17 @@ async function main() {
       } else {
         cache[String(item.i)] = { v: '', r: 0, l: 0, d: '', t: '', dv: '', vc: 0 };
       }
+      consecutiveFailed = 0;
     } catch (err) {
       failed += 1;
+      consecutiveFailed += 1;
       console.warn(`  [${item.i}] ${title} 失败：${err.message}`);
+      // 连续失败基本只会是限流/断网：单条 query 已各自等过 3×60s，
+      // 再按 350 条池跑下去会空转数小时。中止本轮并保留已有缓存，退出码置 1。
+      if (consecutiveFailed >= 5) {
+        console.warn('连续 5 条失败，疑似限流或网络中断，提前中止本轮');
+        break;
+      }
     }
     done += 1;
     if (done % 25 === 0) {
@@ -176,6 +185,8 @@ async function main() {
   }
 
   await writeFileAtomic(CACHE_FILE, JSON.stringify(cache), 'utf8');
+  // 有失败就非零退出：否则自动化/人看到 exit 0 会以为「跑完了只是没补到」。
+  if (failed) process.exitCode = 1;
 
   // 先读现有映射再构建：本脚本的缓存只覆盖它自己匹配过的条目，
   // 重匹配（apply-vndb-rematch）/ 离线标题索引 / 人工修正写进来的映射不在缓存里，
