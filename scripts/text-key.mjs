@@ -20,3 +20,12 @@ export function titleKey(value) {
     .replace(/[\s\u3000]+/g, '')
     .replace(/[\u0021-\u0025\u0027-\u002a\u002c-\u002f:-@\[-`{-~！-／：-＠［-｀｛-～・、。…‥「」『』【】《》（）〈〉〔〕~～〜]/g, '');
 }
+
+// 归一后的键太短容易误配：中文/假名 2 字起，拉丁/数字 3 字起，纯数字一律拒绝。
+// 重匹配与离线匹配必须共用这一口径，否则「1 字 CJK / 2 字拉丁别名」在一边被
+// 过滤、在另一边却构成完全相等命中，同一条数据会因走哪条链而不同。
+export function usableKey(key) {
+  if (!key) return false;
+  if (/^\d+$/.test(key)) return false;
+  return /[\u3040-\u30ff\u3400-\u9fff\uf900-\ufaff]/.test(key) ? key.length >= 2 : key.length >= 3;
+}

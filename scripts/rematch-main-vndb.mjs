@@ -8,10 +8,10 @@
 // 匹配仍保持保守：标题归一后必须完全命中，发售年差 ≤ 3 年；不做模糊接受。
 // 一次请求用 OR 组合多个关键词，降低 VNDB 请求数与限流风险。
 
-import { readFile } from 'node:fs/promises';
+import { readFile, mkdir } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import path from 'node:path';
-import { titleKey } from './text-key.mjs';
+import { titleKey, usableKey } from './text-key.mjs';
 import { sleep, writeFileAtomic } from './util.mjs';
 import { parseWindow } from './window-data.mjs';
 
@@ -40,7 +40,7 @@ function candidateKeys(c) {
   const keys = new Set();
   const push = (v) => {
     const k = titleKey(v);
-    if (k) keys.add(k);
+    if (usableKey(k)) keys.add(k);
   };
   push(c.title);
   push(c.alttitle);
@@ -67,7 +67,7 @@ function pickMatch(item, results, probeKeys) {
   const want = new Set();
   const push = (v) => {
     const k = titleKey(v);
-    if (k) want.add(k);
+    if (usableKey(k)) want.add(k);
   };
   push(item.cn);
   push(item.n);
@@ -92,8 +92,8 @@ function pickMatch(item, results, probeKeys) {
     (b.overlap - a.overlap) ||
     (a.gap - b.gap) ||
     ((b.c.votecount || 0) - (a.c.votecount || 0)));
-  // 同分视为歧义：与 match-vndb-offline / match-ymgal-index 一致，宁可漏也不要错配
-  if (hits.length > 1 && hits[1].overlap === hits[0].overlap && hits[1].gap === hits[0].gap) return null;
+  // 同分视为歧义：与 match-vndb-offline 一致，只比重合数（不看年份差），宁可漏也不要错配
+  if (hits.length > 1 && hits[1].overlap === hits[0].overlap) return null;
   return hits[0] ? hits[0].c : null;
 }
 
@@ -148,11 +148,18 @@ const unmatched = visible.filter((x) => !(vmap[String(x.i)] && vmap[String(x.i)]
 unmatched.sort((a, b) => (b.h || 0) - (a.h || 0));
 
 let cache = {};
-if (!REFRESH && existsSync(OUT)) {
-  try { cache = JSON.parse(await readFile(OUT, 'utf8')); } catch { /* ignore */ }
+if (existsSync(OUT)) {
+  try {
+    cache = JSON.parse(await readFile(OUT, 'utf8'));
+  } catch (err) {
+    // 解析失败不能当空表：那会用本轮部分结果覆盖掉尚未 apply 的旧命中。
+    throw new Error(`现有重匹配缓存不可读（${OUT}），请先修复或移走：${err.message}`);
+  }
 }
 
-const targets = unmatched.filter((x) => !cache[String(x.i)]).slice(0, LIMIT);
+// --refresh 只重测目标，未触及的旧条目保留在原表里；原实现从空表重建，
+// 中途失败/中断时会用部分结果整表覆盖，apply-vndb-rematch 的输入随之丢失。
+const targets = (REFRESH ? unmatched : unmatched.filter((x) => !cache[String(x.i)])).slice(0, LIMIT);
 console.log(`未匹配可见条目：${unmatched.length} 条；本轮探测：${targets.length} 条（上限 ${LIMIT}，并发 ${CONCURRENCY}）`);
 
 function keywordsOf(x) {
@@ -161,7 +168,7 @@ function keywordsOf(x) {
   const push = (v) => {
     const s = String(v || '').trim();
     const k = titleKey(s);
-    if (!s || !k || seen.has(k)) return;
+    if (!s || !usableKey(k) || seen.has(k)) return;
     seen.add(k);
     out.push(s);
   };
@@ -180,9 +187,13 @@ function keywordsOf(x) {
 let tested = 0;
 let matched = 0;
 let failed = 0;
+let uncertainCount = 0;
 const matchedRows = [];
 const bySource = {};
 let cursor = 0;
+
+// data/build 是构建缓存目录（.gitignore），干净检出时不存在；writeFileAtomic 不会建目录。
+await mkdir(path.dirname(OUT), { recursive: true });
 
 async function worker() {
   while (cursor < targets.length) {
@@ -199,7 +210,9 @@ async function worker() {
       const data = await searchMany(keywords);
       hit = pickMatch(x, data.results, keywords);
       if (hit) used = whichKeyword(hit, keywords);
-      if (!hit && data.more) uncertain = true;
+      // 窗口被截断（more=true）时命中也只能算「暂定」：窗口外可能存在重合更高或
+      // 并列的候选，直接写 ok:true 等于把不完整检索当成结论。
+      if (data.more) uncertain = true;
       if (VERBOSE) console.log(`    [${x.i}] ${keywords.join(' | ')} -> ${data.results.length} 结果${hit ? '，命中 ' + hit.title : ''}`);
     } catch (err) {
       // 网络/限流失败不是「未命中」：不写缓存，下一轮重试。
@@ -210,9 +223,10 @@ async function worker() {
     }
     await sleep(DELAY);
     if (uncertain) {
-      // 结果窗口被截断且没命中：结论不确定，不缓存，留给下一轮（可能需要更细的关键词）。
+      // 结果窗口被截断：结论不确定，不缓存（命中也不写），留给下一轮更细的关键词。
       tested += 1;
-      console.warn(`  [${x.i}] ${x.cn || x.n} 未命中但结果被截断（more=true），不缓存`);
+      uncertainCount += 1;
+      console.warn(`  [${x.i}] ${x.cn || x.n} 结果被截断（more=true），不缓存`);
       continue;
     }
     tested += 1;
@@ -247,7 +261,7 @@ async function worker() {
 await Promise.all(Array.from({ length: CONCURRENCY }, () => worker()));
 await writeFileAtomic(OUT, JSON.stringify(cache), 'utf8');
 
-console.log(`\n本轮：${tested} 条，命中 ${matched}（${(matched / Math.max(1, tested) * 100).toFixed(1)}%），失败 ${failed}`);
+console.log(`\n本轮：${tested} 条，命中 ${matched}（${(matched / Math.max(1, tested) * 100).toFixed(1)}%），失败 ${failed}，截断未定 ${uncertainCount}`);
 console.log('命中来源：', bySource);
 if (matched) {
   console.log('样例：');

@@ -13,7 +13,7 @@
 import { readFile } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import path from 'node:path';
-import { titleKey } from './text-key.mjs';
+import { titleKey, usableKey } from './text-key.mjs';
 import { parseWindow } from './window-data.mjs';
 import { writeFileAtomic } from './util.mjs';
 
@@ -51,12 +51,7 @@ function devCompatible(mainDev, vnDev) {
   return a.some((x) => b.some((y) => x === y));
 }
 
-// 归一后的键太短容易误配：中文 2 字起，拉丁 / 假名 3 字起
-function usableKey(key) {
-  if (!key) return false;
-  if (/^\d+$/.test(key)) return false;
-  return isCjk(key) ? key.length >= 2 : key.length >= 3;
-}
+// 归一后的键太短容易误配：口径统一在 text-key.mjs（rematch-main-vndb 共用）。
 
 const index = JSON.parse(await readFile(INDEX, 'utf8'));
 // 索引可能只抓了一部分（--limit 试跑 / 第一页后中断）：残缺索引会把上一轮可用的
