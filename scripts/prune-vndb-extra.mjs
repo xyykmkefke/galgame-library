@@ -49,7 +49,11 @@ const parseWindowData = (text, key) => {
 
 const raw = await readFile(FILE, 'utf8');
 const data = parseWindowData(raw, 'GL_VNDB_EXTRA');
-const list = Array.isArray(data.list) ? data.list : [];
+// 结构损坏时不能按空库继续：--apply 会把整份扩展库覆盖成空。空数组同理。
+if (!Array.isArray(data.list) || !data.list.length) {
+  throw new Error(`${FILE} 的 list 不是非空数组，拒绝裁剪`);
+}
+const list = data.list;
 const isLowOld = (x) => Number(x.h) < policy.maxHeat && Boolean(x.d) && String(x.d) < policy.before;
 
 const beforeBytes = Buffer.byteLength(JSON.stringify(list), 'utf8');
@@ -89,6 +93,15 @@ if (policyName !== 'graph') {
       process.exit(1);
     }
   }
+  // edges 为空不等于「所有作品都没有关系」：抓取失败、缓存被清空都会得到 {},
+  // 此时每个条目都是孤立点，graph 策略会把冷门老作整批删掉。
+  if (!Object.keys(rel.edges).length) {
+    console.error(`VNDB 关系图为空（edges={}）：${REL_FILE}`);
+    if (!FORCE) {
+      console.error('空关系图无法用于连通分量裁剪；补抓关系或加 --force 明确越过。');
+      process.exit(1);
+    }
+  }
   const anchors = new Set(
     Object.values(mainData && mainData.map ? mainData.map : {})
       .map((o) => o && o.v)
@@ -96,6 +109,15 @@ if (policyName !== 'graph') {
   );
   const byId = new Map(list.map((x) => [x.vx, x]));
   const ids = new Set(byId.keys());
+  // 主库锚点是「整组保留」的唯一依据：vndb.js 解析出空 map（损坏/重建中）时
+  // 所有冷门老组都会失去保护，必须显式拒绝。
+  if (!anchors.size) {
+    console.error(`主库锚点为空（${MAIN_FILE} 的 map 没有 v 值）`);
+    if (!FORCE) {
+      console.error('没有锚点就无法判断哪些系列要保护；修复主库映射或加 --force。');
+      process.exit(1);
+    }
+  }
 
   // 只保留两端都在扩展库内的边，视为无向图；同时记录与主库锚点相邻的扩展条目。
   // 注意关系可能只记录在主库一侧（实测 303 条锚点边中有 141 条如此），必须双向判断。

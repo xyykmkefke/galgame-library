@@ -40,11 +40,20 @@ if (CLEAN) {
     });
     if (JSON.stringify(out) !== JSON.stringify(x.dev)) { x.dev = out; changed += 1; }
   });
+  // 与文件头承诺一致：默认 dry-run，必须 --apply 才落盘；无变更也不重写。
+  console.log(`开发商后缀清理：${changed} 条${APPLY ? '，写入' : '待更新'}`);
+  if (!changed) {
+    console.log('无需写盘');
+    process.exit(0);
+  }
+  if (!APPLY) {
+    console.log('\n当前为预演模式，未写入；确认后加 --apply。');
+    process.exit(0);
+  }
   const content = '// 由 scripts/fetch-games.mjs 生成，请勿手动修改\n' +
     `window.GL_META = ${JSON.stringify(meta)};\n` +
     `window.GL_DATA = ${JSON.stringify(all)};\n`;
   await writeFileAtomic(MAIN, content, 'utf8');
-  console.log(`开发商后缀清理：${changed} 条已更新`);
   process.exit(0);
 }
 

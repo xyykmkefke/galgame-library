@@ -21,7 +21,11 @@ const raw = await readFile(FILE, 'utf8');
 const m = raw.match(/window\.GL_VNDB_EXTRA\s*=\s*(\{[\s\S]*\});/);
 if (!m) throw new Error('未找到 window.GL_VNDB_EXTRA');
 const data = JSON.parse(m[1]);
-const list = Array.isArray(data.list) ? data.list : [];
+// 结构损坏时按空库继续会让 --apply 写回空列表；必须拒绝。
+if (!Array.isArray(data.list) || !data.list.length) {
+  throw new Error(`${FILE} 的 list 不是非空数组，拒绝过滤`);
+}
+const list = data.list;
 
 const block = JSON.parse(await readFile(BLOCK, 'utf8'));
 const blocked = new Set((block.items || []).map((x) => String(x.vx)).filter(Boolean));
