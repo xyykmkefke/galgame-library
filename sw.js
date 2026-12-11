@@ -1,7 +1,7 @@
 // 应用壳离线缓存：首页网络优先并带超时回退，其余同源资源缓存优先、后台更新
-var CACHE = 'yuc-gl-shell-v88';
+var CACHE = 'yuc-gl-shell-v89';
 
-var CORE = ['./', './index.html', './manifest.webmanifest', './icon.svg', './icons/icon-180.png', './icons/icon-192.png', './icons/icon-512.png'];
+var CORE = ['./', './index.html', './manifest.webmanifest', './icon.svg', './icons/icon-180.png', './icons/icon-192.png', './icons/icon-512.png', './fonts/ark-pixel-12-latin.woff2', './fonts/ark-pixel-12-ja.woff2', './fonts/ark-pixel-12-zh_hans.woff2', './fonts/fontfaces.css'];
 var DATA = ['./data/galgames.js', './data/vndb.js', './data/ymgal.js', './data/vndb-extra.js', './data/bgm-extra.js', './data/recent-extra.js', './data/series.js', './data/dev-alias.js', './data/alias-groups.js'];
 var IMG_LIMIT = 500;
 

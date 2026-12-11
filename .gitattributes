@@ -1,0 +1,11 @@
+# 统一行尾为 LF：Windows core.autocrlf 会把工作区洗成 CRLF，与 git 索引字节不一致。
+# 与 bangumi/cs2 同款约定。
+* text=auto eol=lf
+
+# 二进制文件不要做行尾转换
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.ico binary
+*.woff binary
+*.woff2 binary

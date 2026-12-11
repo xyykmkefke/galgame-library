@@ -355,6 +355,22 @@ await acquireBrowserLock({ label: 'galgame-verify' });
         throw new Error('页面数据 25s 内未就绪（__FULL_DATA_READY 未置位），后续断言不再执行');
       }
     };
+    // 打字机标题：30ms/字，打完后光标转入 blink。
+    // 读标题前必须等到 blink，否则读到半截文本会让「名字牌=作品名」这类断言假失败。
+    const waitTitleDone = async (ms = 8000) => {
+      await requireWaitFor(
+        "(() => { const c = document.querySelector('#modalTitle .type-cursor'); return !!(c && c.classList.contains('blink')); })()",
+        ms);
+    };
+    // 冷启动导航并等数据就绪（扩展库合并完成）
+    const coldNav = async (url) => {
+      await cdp.send('Page.navigate', { url });
+      for (let i = 0; i < 100; i += 1) {
+        await sleep(200);
+        if (await cdp.evaluate('window.__FULL_DATA_READY === true').catch(() => false)) break;
+      }
+      await sleep(600);
+    };
 ;
 
     const shot = async (name) => {
@@ -843,8 +859,8 @@ await acquireBrowserLock({ label: 'galgame-verify' });
       afterReset[0] > 0 && afterReset[1] === true && afterReset[2] === '',
       `${afterReset[0]} 张 · emptyHidden=${afterReset[1]} · q=${JSON.stringify(afterReset[2])}`);
 
-    // ② 我的 tab（本套验收是全新 profile，收藏为空）
-    await cdp.evaluate("document.querySelector('[data-tab=\"mine\"]').click()");
+    // ② 游玩记录页（本套验收是全新 profile，收藏为空）
+    await cdp.evaluate("document.querySelector('#advMenu [data-page=\"records\"]').click()");
     await sleep(450);
     const emptyMine = await cdp.evaluate(`(() => {
       const e=document.getElementById('empty');
@@ -852,7 +868,7 @@ await acquireBrowserLock({ label: 'galgame-verify' });
       return [!!(e && !e.hidden), b ? b.textContent.trim() : ''];
     })()`);
     // Esc 清空搜索：焦点在搜索框、有输入时按 Esc 应清空并恢复列表
-    await cdp.evaluate("document.querySelector('[data-tab=\"all\"]').click()");
+    await cdp.evaluate("document.querySelector('#advMenu [data-page=\"works\"]').click()");
     await sleep(200);
     await typeSearch('时空轮回');
     const escSearch = await cdp.evaluate(`(() => {
@@ -870,18 +886,19 @@ await acquireBrowserLock({ label: 'galgame-verify' });
       escSearch === null && escSearchState[0] === '' && escSearchState[1] > 0 && escSearchState[2] === true,
       JSON.stringify(escSearchState));
 
-    check('我的 tab 空收藏时给出「去全部 Galgame」出口',
-      emptyMine[0] === true && /去全部/.test(emptyMine[1]),
+    check('游玩记录页空收藏时给出「去作品一览」出口',
+      emptyMine[0] === true && /去作品一览/.test(emptyMine[1]),
       `empty=${emptyMine[0]} 按钮=${emptyMine[1] || '无'}`);
     await cdp.evaluate("(() => { const b=document.getElementById('browseAllBtn'); if (b) b.click(); })()");
     await sleep(500);
-    const afterBrowse = await cdp.evaluate(`(() => {
-      const active=document.querySelector('.tab.active');
-      return [document.querySelectorAll('.card').length, active ? active.getAttribute('data-tab') : ''];
-    })()`);
-    check('「去全部 Galgame」回到全部 tab 且有结果',
-      afterBrowse[0] > 0 && afterBrowse[1] === 'all',
-      `${afterBrowse[0]} 张 · tab=${afterBrowse[1] || '无'}`);
+    const afterBrowse = await cdp.evaluate(`(() => ({
+      n: document.querySelectorAll('#page-works .card').length,
+      worksOpen: document.getElementById('page-works').hidden === false,
+      recordsClosed: document.getElementById('page-records').hidden === true
+    }))()`);
+    check('「去作品一览」回到作品一览且有结果',
+      afterBrowse.n > 0 && afterBrowse.worksOpen && afterBrowse.recordsClosed,
+      `${afterBrowse.n} 张 · worksOpen=${afterBrowse.worksOpen}`);
 
     // ---------- 复制视图链接：分享出去的 URL 必须能还原同一视图 ----------
     // 之前零覆盖。判据不看「有 toast」，而是：复制到的串等于当前 URL、
@@ -920,60 +937,155 @@ await acquireBrowserLock({ label: 'galgame-verify' });
       `hash=${copiedHashAt} · ${restoredView} vs 时空轮回:${viewCount}`);
     await clearSearch();
 
-    // ---------- 视图菜单：能打开、能收起 ----------
-    await cdp.evaluate("document.getElementById('viewsBtn').click()");
-    await sleep(200);
-    const viewMenuOpen = await cdp.evaluate("(() => { const m=document.getElementById('viewsMenu'); return [m.hidden, m.textContent.indexOf('保存当前筛选为视图') >= 0, document.getElementById('viewsBtn').getAttribute('aria-expanded')]; })()");
-    check('视图菜单可打开且含保存入口', viewMenuOpen[0] === false && viewMenuOpen[1] === true && viewMenuOpen[2] === 'true', JSON.stringify(viewMenuOpen));
-    await cdp.evaluate("document.getElementById('viewsBtn').click()");
-    await sleep(200);
-    const viewMenuClosed = await cdp.evaluate("(() => [document.getElementById('viewsMenu').hidden, document.getElementById('viewsBtn').getAttribute('aria-expanded')])()");
-    check('视图菜单再点收起', viewMenuClosed[0] === true && viewMenuClosed[1] === 'false', JSON.stringify(viewMenuClosed));
-
-    // ---------- 视图保存 / 套用 / 删除：跨刷新也能复现同一组筛选 ----------
-    // prompt 打桩成固定名字；保存后清掉搜索再套用，断言搜索词回来、toast 正确、最后能删掉。
-    await typeSearch('时空轮回');
-    const viewSaved = await cdp.evaluate(`(() => {
-      const origPrompt = window.prompt;
-      window.prompt = () => '验收视图';
-      document.getElementById('viewsBtn').click();
-      const save = document.querySelector('#viewsMenu [data-view-save]');
-      if (save) save.click();
-      window.prompt = origPrompt;
-      document.getElementById('viewsBtn').click();
-      const raw = localStorage.getItem('yuc_gl_views_v1') || '';
-      const names = (JSON.parse(raw || '[]') || []).map((v) => v.name);
-      return [names, raw.indexOf('时空轮回') >= 0];
+    // ---------- 新信息架构：主菜单 / 视图系统移除 ----------
+    const iaMenu = await cdp.evaluate(`(() => {
+      const items = [...document.querySelectorAll('#advMenu .advmenu-item')].map((b) => b.dataset.page);
+      return {
+        n: items.length, items: items,
+        palette: !!document.getElementById('palette'),
+        viewSelect: !!document.getElementById('viewSelect'),
+        viewsBtn: !!document.getElementById('viewsBtn'),
+        themeBtn: !!document.getElementById('themeBtn'),
+        tabs: document.querySelectorAll('nav.tabs .tab').length
+      };
     })()`);
-    check('视图保存写入本地并带当前搜索词',
-      viewSaved[0].indexOf('验收视图') >= 0 && viewSaved[1] === true, JSON.stringify(viewSaved[0]));
+    check('主菜单 10 项齐全且旧 tab/视图/面板/主题入口已移除',
+      iaMenu.n === 10 &&
+      iaMenu.items.join(',') === 'works,records,series,staffs,devs,genres,platforms,timeline,stats,system' &&
+      iaMenu.palette === false && iaMenu.viewSelect === false &&
+      iaMenu.viewsBtn === false && iaMenu.themeBtn === false && iaMenu.tabs === 0,
+      iaMenu.items.join(','));
 
-    await clearSearch();
-    const viewApplied = await cdp.evaluate(`(() => {
-      document.getElementById('viewsBtn').click();
-      const items = [...document.querySelectorAll('#viewsMenu [data-view-apply]')];
-      const idx = items.findIndex((b) => /验收视图/.test(b.textContent));
-      if (idx < 0) return [null, '', ''];
-      items[idx].click();
-      return [true, document.getElementById('search').value, document.getElementById('toast').textContent];
-    })()`);
-    check('套用视图后搜索词恢复且给出提示',
-      viewApplied[0] === true && viewApplied[1] === '时空轮回' && /已套用视图/.test(viewApplied[2]),
-      JSON.stringify(viewApplied));
+    // 旧 URL 参数 v（视图）/ gb（分组）/ t（主题）必须失效且不回写进 hash
+    await coldNav(`http://127.0.0.1:${PORT}/?legacy=${Date.now()}#tab=all&y=all&f=all&v=list&gb=status&t=light`);
+    const legacyHash = await cdp.evaluate("decodeURIComponent(location.hash)");
+    check('v / gb / t 参数失效且不回写',
+      !/(^|&)v=/.test(legacyHash) && !/(^|&)gb=/.test(legacyHash) && !/(^|&)t=/.test(legacyHash),
+      legacyHash.slice(0, 100));
+    await cdp.send('Page.navigate', { url: `http://127.0.0.1:${PORT}/?aftlegacy=${Date.now()}` });
+    await waitFor("document.querySelectorAll('.card').length > 0", 15000);
+    await waitReady();
 
-    const viewDeleted = await cdp.evaluate(`(() => {
-      document.getElementById('viewsBtn').click();
-      const del = document.querySelector('#viewsMenu [data-view-del]');
-      if (del) del.click();
-      const raw = localStorage.getItem('yuc_gl_views_v1') || '[]';
-      document.getElementById('viewsBtn').click();
-      return [(JSON.parse(raw) || []).length, raw.indexOf('验收视图') >= 0];
+    // ---------- PC-98 视觉与字体（静态可测部分） ----------
+    const scan = await cdp.evaluate(
+      "(() => { const s=getComputedStyle(document.body,'::after'); return [s.position === 'fixed', s.pointerEvents === 'none', /repeating-linear-gradient/.test(s.backgroundImage)]; })()");
+    check('全屏扫描线叠层存在（fixed + pointer-events:none）',
+      scan[0] === true && scan[1] === true && scan[2] === true, String(scan));
+    const fontfaces = await cdp.evaluate("fetch('fonts/fontfaces.css').then((r)=>r.text())");
+    const ffCount = (fontfaces.match(/@font-face/g) || []).length;
+    const ffFamily = (fontfaces.match(/font-family:\s*"Ark Pixel 12"/g) || []).length;
+    check('三条 Ark Pixel 12 @font-face（latin / ja / zh_hans）',
+      ffCount === 3 && ffFamily === 3, ffCount + ' 条 @font-face');
+    const cspMeta = await cdp.evaluate(
+      "(document.querySelector('meta[http-equiv=\"Content-Security-Policy\"]') || {}).content || ''");
+    check('CSP 放行字体本源（font-src self）', /font-src\s+'self'/.test(cspMeta));
+    const transCount = await cdp.evaluate(`(() => {
+      let bad = 0;
+      const scanRules = (rules) => {
+        for (const r of rules) {
+          if (r.style) {
+            const t = r.style.transition || r.style.transitionProperty;
+            if (t && t.trim()) bad += 1;
+          }
+          if (r.cssRules) scanRules(r.cssRules);
+        }
+      };
+      [...document.styleSheets].forEach((s) => { try { scanRules(s.cssRules); } catch (e) {} });
+      return bad;
     })()`);
-    check('删除视图后不再出现在存储里',
-      viewDeleted[0] === 0 && viewDeleted[1] === false, JSON.stringify(viewDeleted));
-    // 还原到「从未保存过视图」的状态：后面「写失败」用例靠 key 为 null 判断不是失败路径
-    await cdp.evaluate("localStorage.removeItem('yuc_gl_views_v1')");
-    await clearSearch();
+    check('全站无 transition（PC-98 硬切，唯一允许 steps()）', transCount === 0, transCount + ' 条');
+    const fontFamily = await cdp.evaluate(
+      "(() => { const s=getComputedStyle(document.body); return [s.fontFamily.indexOf('Ark Pixel 12') >= 0, s.fontSize]; })()");
+    check('全站像素字体与 12px 基准字号',
+      fontFamily[0] === true && fontFamily[1] === '12px', String(fontFamily));
+
+    // ---------- 作品一览 = 存档槽阵列 ----------
+    const slotInfo = await cdp.evaluate(`(() => {
+      const grid = document.getElementById('grid');
+      const first = grid.querySelector('.card.slot');
+      return {
+        cols: getComputedStyle(grid).gridTemplateColumns,
+        slot: !!first,
+        no: first ? !!first.querySelector('.slot-no') : false,
+        cover: first ? !!first.querySelector('.cover') : false,
+        badge: first ? !!first.querySelector('.badge.status') : false
+      };
+    })()`);
+    check('作品一览为存档槽阵列（120px 列 + 封面 + 编号 + 状态章）',
+      /120px/.test(slotInfo.cols) && slotInfo.slot && slotInfo.no && slotInfo.cover && slotInfo.badge,
+      slotInfo.cols);
+
+    // SYSTEM 消息行：位于对话框上方
+    const sysRow = await cdp.evaluate(
+      "(() => { const t=document.getElementById('toast'); const m=document.getElementById('modal'); return [t.classList.contains('sysmsg'), t.previousElementSibling === m || m.previousElementSibling === t]; })()");
+    check('SYSTEM 消息行（toast=sysmsg 且紧邻对话框）',
+      sysRow[0] === true && sysRow[1] === true, String(sysRow));
+
+    // 系统页收纳全部 data-more 入口
+    const sysMore = await cdp.evaluate(
+      "(() => [...document.querySelectorAll('#page-system [data-more]')].map((b) => b.dataset.more).sort().join(','))()");
+    check('系统页收纳全部 data-more 入口',
+      ['export-json','export-csv','export-md','import','sync','settings','help','check-update','random','recent','install']
+        .every((k) => sysMore.split(',').indexOf(k) >= 0),
+      sysMore);
+
+    // 搜索输入位于主菜单顶部（命令面板已删除，检索职责并入搜索行）
+    const searchInMenu = await cdp.evaluate(
+      "(() => { const s=document.getElementById('search'); return !!(s && s.closest('#advMenu')); })()");
+    check('搜索输入位于主菜单顶部', searchInMenu === true);
+
+    // ADV 对话框：详情弹层必须保留对话框语义（PC-98 改版的结构前提；role 在内层面板上）
+    const advDialog = await cdp.evaluate(
+      "(() => { const p=document.querySelector('#modal .modal-panel'); return [document.getElementById('modal').classList.contains('adv-dialog'), p.getAttribute('role'), p.getAttribute('aria-modal'), document.getElementById('modal').hidden]; })()");
+    check('详情对话框保留 ADV 语义（adv-dialog + role=dialog + aria-modal）',
+      advDialog[0] === true && advDialog[1] === 'dialog' && advDialog[2] === 'true' && advDialog[3] === true,
+      String(advDialog));
+
+    // P0-3：用户输入里的 HTML 必须先转义再进 DOM。
+    // 预置一条含标签的搜索历史，冷启动后聚焦搜索框让历史 chip 渲染：
+    // 若 escapeHtml 被绕过，<img onerror> 会真的插入 DOM 并执行。
+    await cdp.evaluate(
+      "localStorage.setItem('yuc_gl_hist_v1', JSON.stringify(['<img src=x onerror=window.__p03=1>]'])); 'ok'");
+    await coldNav(`http://127.0.0.1:${PORT}/?p03=${Date.now()}`);
+    await cdp.evaluate(
+      "(() => { const s=document.getElementById('search'); s.value=''; s.focus(); s.dispatchEvent(new Event('input',{bubbles:true})); })()");
+    await sleep(400);
+    const p03 = await cdp.evaluate(`(() => {
+      const box = document.getElementById('searchHist');
+      return {
+        fired: window.__p03 !== undefined,
+        onerr: box.querySelectorAll('[onerror]').length,
+        escaped: box.innerHTML.indexOf('&lt;img') >= 0,
+        injected: !!box.querySelector('img'),
+        visible: box.hidden === false
+      };
+    })()`);
+    check('用户输入的 HTML 特殊字符被转义（P0-3）',
+      p03.visible === true && p03.fired === false && p03.onerr === 0 && p03.escaped === true && p03.injected === false,
+      JSON.stringify(p03));
+    await cdp.evaluate("localStorage.removeItem('yuc_gl_hist_v1'); document.getElementById('search').blur(); 'ok'");
+
+    // ---------- 7 个统计页全屏可达 ----------
+    // 实现为独立全屏 section（#statsModal 等历史命名），由主菜单 data-page 硬切
+    const STAT_PANEL_ID = {
+      series: 'seriesModal', staffs: 'staffModal', devs: 'devModal', genres: 'genreModal',
+      platforms: 'platformModal', timeline: 'timelineModal', stats: 'statsModal'
+    };
+    for (const p of ['series', 'staffs', 'devs', 'genres', 'platforms', 'timeline', 'stats']) {
+      const pid = STAT_PANEL_ID[p];
+      await cdp.evaluate(`document.querySelector('#advMenu [data-page="${p}"]').click()`);
+      await sleep(250);
+      const st = await cdp.evaluate(`(() => ({
+        open: document.getElementById('${pid}').hidden === false,
+        worksClosed: document.getElementById('page-works').hidden === true,
+        content: document.getElementById('${pid}').textContent.trim().length
+      }))()`);
+      check(`统计页 ${pid} 全屏可达且有内容`,
+        st.open === true && st.worksClosed === true && st.content > 0,
+        `open=${st.open} · 内容 ${st.content} 字`);
+    }
+    await cdp.evaluate("document.querySelector('#advMenu [data-page=\"works\"]').click()");
+    await sleep(250);
 
     // ---------- 题材同义词：中文标签 / 英文 / 日文写法必须等价 ----------
     // 题材别名表曾经生成了却完全没接入（构建脚本还把 id 当成数组下标 0/1/2），
@@ -1271,9 +1383,13 @@ await acquireBrowserLock({ label: 'galgame-verify' });
       await sleep(300);
     };
     await pickYear('2020');
-    const y2020 = await cdp.evaluate(
-      "(() => { const ds=[...document.querySelectorAll('.card .meta')].map((m)=>m.textContent); return [ds.length, ds.filter((d)=>/^2020/.test(d)).length]; })()");
-    check('年份筛选结果均为该年', y2020[0] > 0 && y2020[0] === y2020[1], String(y2020));
+    // PC-98 槽位卡不渲染日期 .meta，改用数据源对账：卡片集必须全部是 2020 年发售
+    const y2020 = await cdp.evaluate(`(() => {
+      const map = {}; (window.GL_DATA || []).forEach((x) => { map[String(x.i)] = x; });
+      const ids = [...document.querySelectorAll('.card')].map((c) => String(c.dataset.id));
+      return [ids.length, ids.every((id) => { const x = map[id]; return x && String(x.d || '').indexOf('2020') === 0; })];
+    })()`);
+    check('年份筛选结果均为该年', y2020[0] > 0 && y2020[1] === true, String(y2020));
     await pickYear('all');
 
     const setSelect = async (id, value) => {
@@ -1339,9 +1455,18 @@ await acquireBrowserLock({ label: 'galgame-verify' });
 
     await cdp.evaluate("document.getElementById('highScoreBtn').click()");
     await sleep(300);
-    const scores = await cdp.evaluate(
-      "(() => [...document.querySelectorAll('.card .badge.score')].map((b)=>b.textContent).filter((t)=>t!=='暂无').map(Number))()");
-    check('高分筛选只保留 ≥8.0', scores.length > 0 && scores.every((s) => s >= 8), scores.length + ' 张');
+    // 槽位卡不渲染评分徽章，用数据源对账：结果数与卡片集评分都必须 ≥8
+    const scoreFilter = await cdp.evaluate(`(() => {
+      const map = {}; (window.GL_DATA || []).forEach((x) => { map[String(x.i)] = x; });
+      const ids = [...document.querySelectorAll('.card')].map((c) => String(c.dataset.id));
+      const total = Number(document.getElementById('resultCount').textContent) || 0;
+      const expected = (window.GL_DATA || []).filter((x) => x.k !== 'off' && (Number(x.s) || 0) >= 8).length;
+      return [ids.length, total, expected,
+        ids.every((id) => (Number((map[id] || {}).s) || 0) >= 8)];
+    })()`);
+    check('高分筛选只保留 ≥8.0',
+      scoreFilter[0] > 0 && scoreFilter[1] < totalAll && scoreFilter[1] === scoreFilter[2] && scoreFilter[3] === true,
+      JSON.stringify(scoreFilter));
 
     await cdp.evaluate("document.getElementById('highScoreBtn').click()");
     await cdp.evaluate("document.getElementById('clearFiltersBtn').click()");
@@ -1708,9 +1833,7 @@ await acquireBrowserLock({ label: 'galgame-verify' });
     await sleep(300);
 
     // 系列一览：列出全部系列，点击即筛选，Esc 关闭
-    await cdp.evaluate("document.getElementById('moreBtn').click()");
-    await sleep(150);
-    await cdp.evaluate("document.querySelector('[data-more=\"series\"]').click()");
+    await cdp.evaluate("document.querySelector('#advMenu [data-page=\"series\"]').click()");
     await requireWaitFor("document.getElementById('seriesModal') && document.getElementById('seriesModal').hidden === false");
     const seriesPanel = await cdp.evaluate(`(() => {
       const rows = [...document.querySelectorAll('#seriesBody [data-series-pick]')];
@@ -1758,21 +1881,17 @@ await acquireBrowserLock({ label: 'galgame-verify' });
       seriesPanelJump.hidden === true && seriesPanelJump.n === seriesPanel.firstCount &&
       seriesPanelJump.chips.includes(seriesPanel.first) && /se=/.test(seriesPanelJump.hash),
       seriesPanel.first + ' → ' + seriesPanelJump.n + ' 张');
-    await cdp.evaluate("document.getElementById('moreBtn').click()");
-    await sleep(150);
-    await cdp.evaluate("document.querySelector('[data-more=\"series\"]').click()");
+    await cdp.evaluate("document.querySelector('#advMenu [data-page=\"series\"]').click()");
     await requireWaitFor("document.getElementById('seriesModal').hidden === false");
-    await cdp.evaluate("document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}))");
-    await sleep(200);
-    check('Esc 可关闭系列一览',
+    await cdp.evaluate("document.querySelector('#advMenu [data-page=\"works\"]').click()");
+    await sleep(250);
+    check('主菜单可离开系列一览（页面硬切）',
       await cdp.evaluate("document.getElementById('seriesModal').hidden") === true);
     await cdp.evaluate("document.getElementById('clearFiltersBtn').click()");
     await sleep(300);
 
     // 开发商一览：默认列出 ≥2 部开发商，面板内可搜索、可切换显示全部，点击即筛选
-    await cdp.evaluate("document.getElementById('moreBtn').click()");
-    await sleep(150);
-    await cdp.evaluate("document.querySelector('[data-more=\"devs\"]').click()");
+    await cdp.evaluate("document.querySelector('#advMenu [data-page=\"devs\"]').click()");
     await requireWaitFor("document.getElementById('devModal') && document.getElementById('devModal').hidden === false");
     const devPanel = await cdp.evaluate(`(() => {
       const d = window.GL_DATA || [];
@@ -1821,9 +1940,7 @@ await acquireBrowserLock({ label: 'galgame-verify' });
     await sleep(300);
 
     // 制作人员一览：默认剧本 ≥2 部，可切换类型、搜索、点击筛选与 Esc
-    await cdp.evaluate("document.getElementById('moreBtn').click()");
-    await sleep(150);
-    await cdp.evaluate("document.querySelector('[data-more=\"staffs\"]').click()");
+    await cdp.evaluate("document.querySelector('#advMenu [data-page=\"staffs\"]').click()");
     await requireWaitFor("document.getElementById('staffModal') && document.getElementById('staffModal').hidden === false");
     const staffPanel = await cdp.evaluate(`(() => {
       ${STAFF_JS}
@@ -1896,19 +2013,15 @@ await acquireBrowserLock({ label: 'galgame-verify' });
     await cdp.evaluate("document.getElementById('clearFiltersBtn').click()");
     await sleep(300);
 
-    await cdp.evaluate("document.getElementById('moreBtn').click()");
-    await sleep(150);
-    await cdp.evaluate("document.querySelector('[data-more=\"staffs\"]').click()");
+    await cdp.evaluate("document.querySelector('#advMenu [data-page=\"staffs\"]').click()");
     await requireWaitFor("document.getElementById('staffModal').hidden === false");
-    await cdp.evaluate("document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}))");
-    await sleep(200);
-    check('Esc 可关闭制作人员一览',
+    await cdp.evaluate("document.querySelector('#advMenu [data-page=\"works\"]').click()");
+    await sleep(250);
+    check('主菜单可离开制作人员一览（页面硬切）',
       await cdp.evaluate("document.getElementById('staffModal').hidden") === true);
 
     // 题材一览：列出全部有作品的题材，显示汇总卡与我的进度，点击即筛选
-    await cdp.evaluate("document.getElementById('moreBtn').click()");
-    await sleep(150);
-    await cdp.evaluate("document.querySelector('[data-more=\"genres\"]').click()");
+    await cdp.evaluate("document.querySelector('#advMenu [data-page=\"genres\"]').click()");
     await requireWaitFor("document.getElementById('genreModal') && document.getElementById('genreModal').hidden === false");
     const genrePanel = await cdp.evaluate(`(() => {
       const ids = new Set();
@@ -1942,19 +2055,15 @@ await acquireBrowserLock({ label: 'galgame-verify' });
     await cdp.evaluate("document.getElementById('clearFiltersBtn').click()");
     await sleep(300);
 
-    await cdp.evaluate("document.getElementById('moreBtn').click()");
-    await sleep(150);
-    await cdp.evaluate("document.querySelector('[data-more=\"genres\"]').click()");
+    await cdp.evaluate("document.querySelector('#advMenu [data-page=\"genres\"]').click()");
     await requireWaitFor("document.getElementById('genreModal').hidden === false");
-    await cdp.evaluate("document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}))");
-    await sleep(200);
-    check('Esc 可关闭题材一览',
+    await cdp.evaluate("document.querySelector('#advMenu [data-page=\"works\"]').click()");
+    await sleep(250);
+    check('主菜单可离开题材一览（页面硬切）',
       await cdp.evaluate("document.getElementById('genreModal').hidden") === true);
 
     // 平台一览：列出全部平台，显示汇总卡，点击即筛选，Esc 关闭
-    await cdp.evaluate("document.getElementById('moreBtn').click()");
-    await sleep(150);
-    await cdp.evaluate("document.querySelector('[data-more=\"platforms\"]').click()");
+    await cdp.evaluate("document.querySelector('#advMenu [data-page=\"platforms\"]').click()");
     await requireWaitFor("document.getElementById('platformModal') && document.getElementById('platformModal').hidden === false");
     const platformPanel = await cdp.evaluate(`(() => {
       const names = new Set();
@@ -1988,13 +2097,11 @@ await acquireBrowserLock({ label: 'galgame-verify' });
     await cdp.evaluate("document.getElementById('clearFiltersBtn').click()");
     await sleep(300);
 
-    await cdp.evaluate("document.getElementById('moreBtn').click()");
-    await sleep(150);
-    await cdp.evaluate("document.querySelector('[data-more=\"platforms\"]').click()");
+    await cdp.evaluate("document.querySelector('#advMenu [data-page=\"platforms\"]').click()");
     await requireWaitFor("document.getElementById('platformModal').hidden === false");
-    await cdp.evaluate("document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}))");
-    await sleep(200);
-    check('Esc 可关闭平台一览',
+    await cdp.evaluate("document.querySelector('#advMenu [data-page=\"works\"]').click()");
+    await sleep(250);
+    check('主菜单可离开平台一览（页面硬切）',
       await cdp.evaluate("document.getElementById('platformModal').hidden") === true);
 
     // ---------- 加入 / 状态 / 批量 ----------
@@ -2006,10 +2113,71 @@ await acquireBrowserLock({ label: 'galgame-verify' });
     const badge = await cdp.evaluate("document.querySelector('.card .badge.status') ? document.querySelector('.card .badge.status').textContent : ''");
     check('卡片显示「想玩」状态', badge === '想玩', badge);
 
-    await cdp.evaluate("(() => { const t=[...document.querySelectorAll('.tab')].find((b)=>b.dataset.tab==='mine'); t.click(); })()");
+    await cdp.evaluate("(() => { const t=document.querySelector('#advMenu [data-page=\"records\"]'); t.click(); })()");
     await sleep(300);
-    const mineN = await cdp.evaluate("document.querySelectorAll('.card').length");
+    const mineN = await cdp.evaluate("document.querySelectorAll('#mineGrid .card').length");
     check('我的游玩显示已加入条目', mineN === 1, mineN + ' 张');
+
+    // ---------- 存档槽 SLOT 1-8 与「全部记录」 ----------
+    // 槽位是 UI 演出：只展示最近 8 部，完整列表由「全部记录」承担。
+    // 用应用自己的「加入/移出」路径临时补 7 条收藏（直接写 localStorage 不会进内存 myMap），
+    // 测完逐一移出还原，不影响后续断言的「仅 1 条收藏」前提。
+    await cdp.evaluate("(() => { const t=document.querySelector('#advMenu [data-page=\"works\"]').click(); })()");
+    await sleep(400);
+    // 每次点击后界面重绘、节点失效，必须逐次重新查询再点（同批量模式注释）
+    const slotExtras = [];
+    for (let i = 0; i < 7; ) {
+      const got = await cdp.evaluate(`(() => {
+        const b = [...document.querySelectorAll('.card [data-act="toggle"]')].find((x) => {
+          const id = x.closest('.card').dataset.id;
+          return id !== ${JSON.stringify(targetId)} && ${JSON.stringify(slotExtras)}.indexOf(id) < 0;
+        });
+        if (!b) return null;
+        const id = b.closest('.card').dataset.id;
+        b.click();
+        return id;
+      })()`);
+      await sleep(250);
+      if (got === null) break;
+      if (slotExtras.indexOf(got) < 0) { slotExtras.push(got); i += 1; }
+    }
+    await cdp.evaluate("(() => { const t=document.querySelector('#advMenu [data-page=\"records\"]').click(); })()");
+    await sleep(400);
+    await cdp.evaluate("document.getElementById('allRecordsBtn').click()");
+    await sleep(350);
+    const slot8 = await cdp.evaluate(`(() => ({
+      slots: [...document.querySelectorAll('#slotGrid .card.slot .slot-no')].map((el) => el.textContent.trim()),
+      head: (document.querySelector('#page-records .slots-head b') || {}).textContent || '',
+      mineOpen: document.getElementById('mineGrid').hidden === false,
+      mineCards: document.querySelectorAll('#mineGrid .card').length,
+      btnText: document.getElementById('allRecordsBtn').textContent
+    }))()`);
+    check('存档槽展示 SLOT 1-8 编号',
+      slot8.slots.length === 8 && slot8.slots.every((s, i) => s === 'SLOT ' + (i + 1)) &&
+        /SLOT 1[–—-]+8/.test(slot8.head),
+      JSON.stringify(slot8.slots) + ' · ' + slot8.head);
+    check('全部记录展开完整列表并可收起',
+      slot8.mineOpen === true && slot8.mineCards === 8 && /收起|列表/.test(slot8.btnText),
+      slot8.btnText + ' · ' + slot8.mineCards + ' 张');
+    await cdp.evaluate("document.getElementById('allRecordsBtn').click()");
+    await sleep(250);
+    // 还原：回作品一览，逐一点掉刚才补进的那 7 张（works 槽位卡才带 toggle 按钮）
+    await cdp.evaluate("(() => { const t=document.querySelector('#advMenu [data-page=\"works\"]').click(); })()");
+    await sleep(400);
+    for (const id of (slotExtras || [])) {
+      await cdp.evaluate(`(() => {
+        const card = document.querySelector('.card[data-id="${id}"] [data-act="toggle"]');
+        if (card) card.click();
+        return null;
+      })()`);
+      await sleep(250);
+    }
+    await cdp.evaluate("(() => { const t=document.querySelector('#advMenu [data-page=\"records\"]').click(); })()");
+    await sleep(400);
+    const slotRestored = await cdp.evaluate(
+      "(() => [document.getElementById('mineGrid').hidden, document.querySelectorAll('#slotGrid .card.slot').length])()");
+    check('存档槽探针还原（仅剩 1 条收藏、列表收起）',
+      slotRestored[0] === true && slotRestored[1] === 1, String(slotRestored));
 
     await cdp.evaluate("document.querySelector('.card .card-link').click()");
     await requireWaitFor("document.getElementById('modal').hidden === false");
@@ -2089,10 +2257,22 @@ await acquireBrowserLock({ label: 'galgame-verify' });
         return 'ok';
       })()
     `);
-    // 走真实 UI：卡片上的「加入/移出」按钮
+    // 走真实 UI：明确回「作品一览」，并在 #grid 里挑一张**未收藏**的卡点「＋ 加入」，
+    // 保证走的是 saveMine 的失败路径。旧版不限定页面：document 第一个 .card 可能是
+    // 游玩记录页里已收藏的槽位卡，点「移出」会把记录页清空，后续断言全部落空。
+    await cdp.evaluate(`
+      (() => {
+        var t = document.querySelector('#advMenu [data-page="works"]');
+        if (t) t.click();
+        return 'ok';
+      })()
+    `);
+    await sleep(350);
     const failClick = await cdp.evaluate(`
       (() => {
-        var b = [...document.querySelectorAll('.card [data-act="toggle"]')][0];
+        var mine = JSON.parse(localStorage.getItem('yuc_gl_mine_v1') || '{}');
+        var b = [...document.querySelectorAll('#grid .card [data-act="toggle"]')]
+          .find((btn) => { var c = btn.closest('.card'); return c && !mine[c.dataset.id]; });
         if (!b) return 'no-btn';
         b.click();
         return 'clicked';
@@ -2124,20 +2304,15 @@ await acquireBrowserLock({ label: 'galgame-verify' });
     // 守卫：必须确认进入这一步时横幅**是显示着的**（即上一步的失败确实挂上了它）。
     // 否则「点一下之后 hidden===true」在缺陷态也能通过 —— 因为横幅从来没出现过，
     // hidden 天然为真，这条就成了恒真断言。
-    await cdp.evaluate(`
-      (() => {
-        var a = [...document.querySelectorAll('.tab')].find((b) => b.dataset.tab === 'all');
-        if (a) a.click();
-        return 'ok';
-      })()
-    `);
+    // 失败点击那次的 myMap 已在内存里加上、只是没写盘。恢复 setItem 后，在 #grid
+    // 里随便挑一张卡点一下 → saveMine 成功 → 失败记账清空 → 横幅应自动收回。
     await sleep(350);
     const autoHide = await cdp.evaluate(`
       (() => {
         var el = document.getElementById('storageWarn');
         var shownBefore = el && !el.hidden;      // 守卫前提：横幅此刻确实可见
-        var b = [...document.querySelectorAll('.card [data-act="toggle"]')][0];
-        if (!b) return 'no-btn(' + document.querySelectorAll('.card').length + ')';
+        var b = document.querySelector('#grid .card [data-act="toggle"]');
+        if (!b) return 'no-btn(' + document.querySelectorAll('#grid .card').length + ')';
         b.click();
         if (!shownBefore) return 'not-shown-before';   // 前提不成立就明确失败，不要空跑
         return el.hidden ? 'hidden' : 'visible';
@@ -2194,7 +2369,7 @@ await acquireBrowserLock({ label: 'galgame-verify' });
     // 走真实 UI：先在「我的游玩」里补一条收藏，再点「移出」
     await cdp.evaluate(`
       (() => {
-        var t = [...document.querySelectorAll('.tab')].find((b) => b.dataset.tab === 'mine');
+        var t = document.querySelector('#advMenu [data-page="records"]');
         if (t) t.click();
         return 'ok';
       })()
@@ -2205,19 +2380,24 @@ await acquireBrowserLock({ label: 'galgame-verify' });
     const ensured = await cdp.evaluate(`
       (() => {
         var m = JSON.parse(localStorage.getItem('yuc_gl_mine_v1') || '{}');
-        if (Object.keys(m).length) return 'have:' + Object.keys(m).length;
-        var a = [...document.querySelectorAll('.tab')].find((b) => b.dataset.tab === 'all');
-        if (a) a.click();
-        return 'empty';
+        return 'have:' + Object.keys(m).length;
       })()
     `);
-    if (ensured === 'empty') {
+    if (ensured === 'have:0') {
+      // 记录页空了：回「作品一览」补一条收藏，再回记录页
+      await cdp.evaluate(`
+        (() => {
+          var t = document.querySelector('#advMenu [data-page="works"]');
+          if (t) t.click();
+          return 'ok';
+        })()
+      `);
       await sleep(350);
-      await cdp.evaluate("document.querySelector('.card [data-act=\"toggle\"]').click()");
+      await cdp.evaluate("document.querySelector('#grid .card [data-act=\"toggle\"]').click()");
       await sleep(350);
       await cdp.evaluate(`
         (() => {
-          var t = [...document.querySelectorAll('.tab')].find((b) => b.dataset.tab === 'mine');
+          var t = document.querySelector('#advMenu [data-page="records"]');
           if (t) t.click();
           return 'ok';
         })()
@@ -2259,137 +2439,40 @@ await acquireBrowserLock({ label: 'galgame-verify' });
           `误报成功${delSawOk ? '有' : '无'} · tombstone${tombMissing ? '确实没存进去' : '存进去了(测的不是失败路径)'}`
         : '找不到可移出的收藏');
 
-    // 前面的失败点击把那条收藏从「想玩」变走了，后面「按年份分组」「看板四列」
-    // 都依赖「我的游玩」里有卡片。这里补一条回去，恢复到本段开始时的状态。
+    // 前面的失败点击把那条收藏移出了，后面「按年份分组」等都依赖记录页有卡片。
+    // 这里回「作品一览」补一条回去（挑未收藏的卡，点「加入」），再回记录页。
     await cdp.evaluate(`
       (() => {
-        var t = [...document.querySelectorAll('.tab')].find((b) => b.dataset.tab === 'mine');
+        var t = document.querySelector('#advMenu [data-page="works"]');
         if (t) t.click();
         return 'ok';
       })()
     `);
     await sleep(300);
-    const mineCount = await cdp.evaluate("document.querySelectorAll('.card').length");
-    if (mineCount === 0) {
-      await cdp.evaluate(`
-        (() => {
-          var a = [...document.querySelectorAll('.tab')].find((b) => b.dataset.tab === 'all');
-          if (a) a.click();
-          return 'ok';
-        })()
-      `);
-      await sleep(300);
-      await cdp.evaluate("document.querySelector('.card [data-act=\"toggle\"]').click()");
-      await sleep(300);
-      await cdp.evaluate(`
-        (() => {
-          var t = [...document.querySelectorAll('.tab')].find((b) => b.dataset.tab === 'mine');
-          if (t) t.click();
-          return 'ok';
-        })()
-      `);
-      await sleep(300);
-    }
-
-    // ---------- 保存筛选视图：写失败要如实告知、超上限要说明挤掉了谁 ----------
-    // 缺陷形态（与第 77 章收藏本体完全同一形状，第 3 处）：
-    //   saveViews() 是 `catch (e) { /* 忽略 */ }`，调用方紧接着无条件 toast('已保存视图：X')。
-    //   toast 是单例元素，失败提示在同一帧被「已保存」盖掉 —— 用户看到的是保存成功。
-    //   而视图是用户自己命名的筛选组合，丢了不能再生，跟收藏本体同一等级。
-    // 另有一处：slice(0, 12) 会在第 13 个视图时静默挤掉最旧的，一个字都不提。
-    await cdp.evaluate(`(() => {
-      window.__viewSeen = [];
-      const t = document.getElementById('toast');
-      window.__viewMo = new MutationObserver(() => window.__viewSeen.push(t.textContent));
-      window.__viewMo.observe(t, { childList: true, subtree: true, characterData: true });
-      window.__viewOrig = Storage.prototype.setItem;
-      window.prompt = () => '验收视图';
-      return 'ok';
-    })()`);
-    await cdp.evaluate(`(() => {
-      Storage.prototype.setItem = function (k, v) {
-        if (String(k).indexOf('yuc_gl_views') === 0) throw new DOMException('quota', 'QuotaExceededError');
-        return window.__viewOrig.call(this, k, v);
-      };
-      return 'ok';
-    })()`);
-    const viewSaveBtn = await cdp.evaluate(`(() => {
-      const b = document.getElementById('viewsBtn');
-      if (!b) return false;
-      b.click();
-      return !!document.querySelector('[data-view-save]');
-    })()`);
-    await sleep(250);
-    await cdp.evaluate("document.querySelector('[data-view-save]').click()");
-    await sleep(700);
-    const viewFail = await cdp.evaluate(`(() => ({
-      seen: window.__viewSeen || [],
-      stored: localStorage.getItem('yuc_gl_views_v1'),
-      warnHidden: document.getElementById('storageWarn').hidden
-    }))()`);
-    await cdp.evaluate("Storage.prototype.setItem = window.__viewOrig; 'ok'");
-    const viewSawOk = viewFail.seen.some((t) => /已保存视图/.test(t));
-    const viewSawFail = viewFail.seen.some((t) => /视图没能保存/.test(t));
-    check('视图写失败时如实告知且不误报成功',
-      viewSaveBtn && viewFail.warnHidden === false && viewSawFail && !viewSawOk &&
-        // 守卫：确认这次确实没写进去。没有它，正常环境下这条也会 PASS（那时根本没走失败路径）
-        !viewFail.stored,
-      `入口${viewSaveBtn ? '有' : '无'} · 横幅${viewFail.warnHidden ? '未显示' : '已显示'} · ` +
-        `失败提示${viewSawFail ? '有' : '无'} · 误报成功${viewSawOk ? '有' : '无'} · ` +
-        `存储${viewFail.stored ? '写进去了(测的不是失败路径)' : '确实没写进去'} · ` +
-        `history=${JSON.stringify(viewFail.seen)}`);
-
-    // 超上限要说明挤掉了谁。独立性质，单独测：上限内保存不该提「已移除」。
-    await cdp.evaluate(`(() => {
-      const arr = [];
-      for (let i = 0; i < 12; i++) arr.push({ name: 'v' + i, tab: 'all' });
-      localStorage.setItem('yuc_gl_views_v1', JSON.stringify(arr));
-      return 'ok';
-    })()`);
-    await cdp.evaluate("document.getElementById('viewsBtn').click()");
-    await sleep(250);
-    await cdp.evaluate("document.querySelector('[data-view-save]').click()");
-    await sleep(600);
-    const viewCap = await cdp.evaluate(`(() => {
-      const s = JSON.parse(localStorage.getItem('yuc_gl_views_v1') || '[]');
-      return { n: s.length, names: s.map((x) => x.name), toast: document.getElementById('toast').textContent };
-    })()`);
-    check('视图超出上限时说明挤掉了几条',
-      viewCap.n === 12 && viewCap.names[0] === '验收视图' &&
-        /已达 12 个上限/.test(viewCap.toast) && /最旧的 1 个已移除/.test(viewCap.toast),
-      `${viewCap.n} 个 · 首位 ${viewCap.names[0]} · ${viewCap.toast}`);
-
-    // 上限内保存不该出现「已移除」—— 否则上面那条断言只证明了「会提」，没证明「只在超限时提」
-    await cdp.evaluate(`(() => {
-      localStorage.setItem('yuc_gl_views_v1', JSON.stringify([{ name: 'only', tab: 'all' }]));
-      document.getElementById('viewsBtn').click();
-      return 'ok';
-    })()`);
-    await sleep(250);
-    await cdp.evaluate("document.querySelector('[data-view-save]').click()");
-    await sleep(500);
-    const viewUnder = await cdp.evaluate("document.getElementById('toast').textContent");
-    check('视图未超上限时不误报移除',
-      // 不用 $ 锚定：toast 元素里可能还有撤销按钮的文字，锚定会假失败
-      /已保存视图：验收视图/.test(viewUnder) && !/已移除/.test(viewUnder), viewUnder);
-    // 清理：别把测试视图留给后续断言
-    await cdp.evaluate("localStorage.removeItem('yuc_gl_views_v1'); 'ok'");
-    await cdp.evaluate("document.getElementById('viewsBtn').click(); 'ok'");
-    await sleep(200);
+    await cdp.evaluate(`
+      (() => {
+        var mine = JSON.parse(localStorage.getItem('yuc_gl_mine_v1') || '{}');
+        var b = [...document.querySelectorAll('#grid .card [data-act="toggle"]')]
+          .find((btn) => { var c = btn.closest('.card'); return c && !mine[c.dataset.id]; });
+        if (b) b.click();
+        return b ? 'added' : 'no-candidate';
+      })()
+    `);
+    await sleep(300);
+    await cdp.evaluate(`
+      (() => {
+        var t = document.querySelector('#advMenu [data-page="records"]');
+        if (t) t.click();
+        return 'ok';
+      })()
+    `);
+    await sleep(300);
 
     await cdp.evaluate("document.getElementById('groupBtn').click()");
     await sleep(300);
     const tlGroups = await cdp.evaluate("document.querySelectorAll('.tl-group').length");
     check('我的游玩可按年份分组', tlGroups > 0, tlGroups + ' 组');
     await cdp.evaluate("document.getElementById('groupBtn').click()");
-
-    await setSelect('viewSelect', 'board');
-    const boardCols = await cdp.evaluate("document.querySelectorAll('.board-col').length");
-    check('看板视图四列状态', boardCols === 4, boardCols + ' 列');
-    await setSelect('viewSelect', 'list');
-    const listClass = await cdp.evaluate("document.getElementById('grid').classList.contains('list')");
-    check('列表视图生效', listClass === true);
-    await setSelect('viewSelect', 'grid');
 
     await shot('desktop-mine');
 
@@ -2413,7 +2496,7 @@ await acquireBrowserLock({ label: 'galgame-verify' });
     await cdp.evaluate("document.getElementById('modalClose').click()");
     await sleep(250);
     // 分组方式支持按系列：同系列收藏聚为一组，未归系列单独成组
-    await cdp.evaluate("(() => { const t=[...document.querySelectorAll('.tab')].find((b)=>b.dataset.tab==='mine'); t.click(); })()");
+    await cdp.evaluate("(() => { const t=document.querySelector('#advMenu [data-page=\"records\"]').click(); })()");
     await sleep(250);
     const contSeries = await cdp.evaluate(`(() => {
       const el = document.getElementById('continueSeries');
@@ -2439,11 +2522,9 @@ await acquireBrowserLock({ label: 'galgame-verify' });
     check('系列分组写入 hash', /gb=series/.test(seriesGroup.hash), seriesGroup.hash.slice(0, 90));
     await cdp.evaluate("document.getElementById('groupBtn').click()");
     await sleep(150);
-    await cdp.evaluate("(() => { const t=[...document.querySelectorAll('.tab')].find((b)=>b.dataset.tab==='all'); t.click(); })()");
+    await cdp.evaluate("(() => { const t=document.querySelector('#advMenu [data-page=\\\"works\\\"]'); t.click(); })()");
     await sleep(250);
-    await cdp.evaluate("document.getElementById('moreBtn').click()");
-    await sleep(150);
-    await cdp.evaluate("document.querySelector('[data-more=\"series\"]').click()");
+    await cdp.evaluate("document.querySelector('#advMenu [data-page=\"series\"]').click()");
     await requireWaitFor("document.getElementById('seriesModal').hidden === false");
     const spPanel = await cdp.evaluate(`(() => {
       const row = [...document.querySelectorAll('#seriesBody [data-series-pick]')]
@@ -2480,9 +2561,7 @@ await acquireBrowserLock({ label: 'galgame-verify' });
     await sleep(300);
 
     // 题材一览我的进度：本地收藏与通关数在对应题材行右侧展示
-    await cdp.evaluate("document.getElementById('moreBtn').click()");
-    await sleep(150);
-    await cdp.evaluate("document.querySelector('[data-more=\"genres\"]').click()");
+    await cdp.evaluate("document.querySelector('#advMenu [data-page=\"genres\"]').click()");
     await requireWaitFor("document.getElementById('genreModal').hidden === false");
     const genreNotes = await cdp.evaluate(`(() => {
       const rows = [...document.querySelectorAll('#genreBody [data-genre-pick]')];
@@ -2495,7 +2574,8 @@ await acquireBrowserLock({ label: 'galgame-verify' });
       noteList.length > 0 && noteList.every((t) => /^我的 \d+ · 通关 \d+$/.test(t)) &&
       genreNotes.cards.some((t) => /我收藏的题材/.test(t)),
       noteList.slice(0, 3).join(' / '));
-    await cdp.evaluate("document.getElementById('genreClose').click()");
+    // 全屏统计页没有关闭按钮：与系列页一致，用 Escape 离开
+    await cdp.evaluate("document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}))");
     await sleep(200);
 
     // ---------- 导出 ----------
@@ -2577,13 +2657,13 @@ await acquireBrowserLock({ label: 'galgame-verify' });
     await cdp.send('Page.navigate', { url: `http://127.0.0.1:${PORT}/?ghost=${Date.now()}#tab=mine` });
     await waitReady();
     await sleep(700);
-    await cdp.evaluate("(() => { const t=[...document.querySelectorAll('.tab')].find(b=>b.dataset.tab==='mine'); if(t) t.click(); })()");
+    await cdp.evaluate("(() => { const t=document.querySelector('#advMenu [data-page=\\\"records\\\"]'); if(t) t.click(); })()");
     await sleep(600);
     const ghostState = await cdp.evaluate(`(() => {
       const stored = JSON.parse(localStorage.getItem('yuc_gl_mine_v1') || '{}');
       return {
         mineCount: Number(document.getElementById('mineCount').textContent),
-        cards: document.querySelectorAll('.card').length,
+        cards: document.querySelectorAll('#mineGrid .card').length,
         storedN: Object.keys(stored).length,
         emptyHidden: document.getElementById('empty').hidden,
         emptyText: (document.getElementById('empty').textContent || '').trim()
@@ -2615,7 +2695,7 @@ await acquireBrowserLock({ label: 'galgame-verify' });
     await cdp.send('Page.navigate', { url: `http://127.0.0.1:${PORT}/?ghost2=${Date.now()}#tab=mine` });
     await waitReady();
     await sleep(700);
-    await cdp.evaluate("(() => { const t=[...document.querySelectorAll('.tab')].find(b=>b.dataset.tab==='mine'); if(t) t.click(); })()");
+    await cdp.evaluate("(() => { const t=document.querySelector('#advMenu [data-page=\\\"records\\\"]'); if(t) t.click(); })()");
     await sleep(600);
     const onlyGhost = await cdp.evaluate(`(() => ({
       mineCount: Number(document.getElementById('mineCount').textContent),
@@ -2665,7 +2745,7 @@ await acquireBrowserLock({ label: 'galgame-verify' });
     // 导航会重置页面全局：confirm 必须在这之后重新打桩。
     // 无头浏览器里没打桩的原生 confirm() 会永久阻塞，整轮卡死（实测卡了 9 分钟才手动停掉）。
     await cdp.evaluate("window.confirm = () => true; 'ok'");
-    await cdp.evaluate("(() => { const t=[...document.querySelectorAll('.tab')].find(b=>b.dataset.tab==='mine'); if(t) t.click(); })()");
+    await cdp.evaluate("(() => { const t=document.querySelector('#advMenu [data-page=\\\"records\\\"]'); if(t) t.click(); })()");
     await sleep(600);
     const undoState = await cdp.evaluate(`(() => {
       // 先记下清空前的收藏（必须在 click() 之前读，否则读到的是清空后的空对象 ——
@@ -2677,7 +2757,7 @@ await acquireBrowserLock({ label: 'galgame-verify' });
       return { hasUndo: !!undoBtn, presetN: preset.length, preset: preset };
     })()`);
     // 清空后收藏为空，切到全部列表加一条新的
-    await cdp.evaluate("(() => { const t=[...document.querySelectorAll('.tab')].find(b=>b.dataset.tab==='all'); if(t) t.click(); })()");
+    await cdp.evaluate("(() => { const t=document.querySelector('#advMenu [data-page=\\\"works\\\"]'); if(t) t.click(); })()");
     for (let i = 0; i < 40; i++) { await sleep(250);
       if (await cdp.evaluate("document.querySelectorAll('.card').length > 0")) break; }
     const newlyAdded = await cdp.evaluate(`(() => {
@@ -2730,7 +2810,7 @@ await acquireBrowserLock({ label: 'galgame-verify' });
     await cdp.send('Page.navigate', { url: `http://127.0.0.1:${PORT}/?restore=${Date.now()}#tab=mine` });
     await waitReady();
     await sleep(700);
-    await cdp.evaluate("(() => { const t=[...document.querySelectorAll('.tab')].find(b=>b.dataset.tab==='mine'); if(t) t.click(); })()");
+    await cdp.evaluate("(() => { const t=document.querySelector('#advMenu [data-page=\\\"records\\\"]'); if(t) t.click(); })()");
     await sleep(600);
     // 导航会重置页面全局，前面装的下载拦截器（URL.createObjectURL）一起没了。
     // 不重新装的话，后面「备份导出带上删除标记」永远读到空串，会假失败在「无 deleted 字段」。
@@ -2750,7 +2830,7 @@ await acquireBrowserLock({ label: 'galgame-verify' });
     // 测法：走真实入口造一条墓碑 → 导出 → 抹掉本地 deleted（模拟换设备）→ 冷启动
     //       → 导入刚才那份备份 → 校验墓碑回来了、没把本地收藏误删、过期墓碑被丢弃。
     await cdp.evaluate(`(() => {
-      const t = [...document.querySelectorAll('.tab')].find((b) => b.dataset.tab === 'mine');
+      const t = document.querySelector('#advMenu [data-page="records"]');
       if (t) t.click();
     })()`);
     await sleep(300);
@@ -2949,9 +3029,8 @@ await acquireBrowserLock({ label: 'galgame-verify' });
     // 复原：把配置真正删掉，避免污染后续断言
     await cdp.evaluate("localStorage.removeItem('yuc_gl_gist_v1'); window.confirm = () => true;");
 
-    // ---------- 设置 / 命令面板 / 无障碍 ----------
-    await cdp.evaluate("document.getElementById('moreBtn').click()");
-    await cdp.evaluate("(() => { const b=[...document.querySelectorAll('#moreMenu [data-more]')].find((x)=>x.dataset.more==='settings'); b.click(); })()");
+    // ---------- 设置 / 无障碍 ----------
+    await cdp.evaluate("document.querySelector('#page-system [data-more=\"settings\"]').click()");
     await sleep(200);
     await cdp.evaluate("document.querySelector('#fontSeg [data-font=\"lg\"]').click()");
     await sleep(200);
@@ -2966,26 +3045,9 @@ await acquireBrowserLock({ label: 'galgame-verify' });
     await cdp.evaluate("document.getElementById('settingsReset').click()");
     await cdp.evaluate("document.getElementById('settingsClose').click()");
 
-    const themeBefore = await cdp.evaluate("document.documentElement.getAttribute('data-theme')");
-    await cdp.evaluate("document.getElementById('themeBtn').click()");
-    await sleep(200);
-    const themeAfter = await cdp.evaluate("document.documentElement.getAttribute('data-theme')");
-    check('明暗主题可切换', themeBefore !== themeAfter, themeBefore + ' → ' + themeAfter);
-    await cdp.evaluate("document.getElementById('themeBtn').click()");
-
-    await cdp.evaluate("document.dispatchEvent(new KeyboardEvent('keydown',{key:'k',ctrlKey:true,bubbles:true}))");
-    await sleep(250);
-    const paletteOpen = await cdp.evaluate("document.getElementById('palette').hidden === false");
-    check('Ctrl K 打开命令面板', paletteOpen === true);
-    if (paletteOpen) {
-      await cdp.evaluate("(() => { const i=document.getElementById('paletteInput'); i.value='导出'; i.dispatchEvent(new Event('input',{bubbles:true})); })()");
-      await sleep(250);
-      const paletteItems = await cdp.evaluate("document.querySelectorAll('.palette-item').length");
-      check('命令面板可搜索命令', paletteItems > 0, paletteItems + ' 项');
-      await cdp.evaluate("document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}))");
-      await sleep(200);
-    }
-
+    // ---------- 设置 / 无障碍 ----------
+    // 主题切换与命令面板已删除（PC-98 改版）：themeBtn / palette / Ctrl K 面板断言一并移除。
+    // Ctrl K 现在的行为是聚焦主菜单顶部的搜索输入行（见 index.html），由上面的搜索断言覆盖。
     await cdp.evaluate("document.dispatchEvent(new KeyboardEvent('keydown',{key:'?',bubbles:true}))");
     await sleep(200);
     const helpOpen = await cdp.evaluate("document.getElementById('help').hidden === false");
@@ -3185,7 +3247,7 @@ await acquireBrowserLock({ label: 'galgame-verify' });
       }
       document.getElementById('statsCopy').click();
       if (hadClip) navigator.clipboard.writeText = origWrite;
-      document.getElementById('statsClose').click();
+      document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}));
       return {
         count, hasNote: !!note, noteText,
         summaryHead: summary ? summary.split('\\n').slice(0, 2).join(' / ') : '(未截获)',
@@ -3232,7 +3294,7 @@ await acquireBrowserLock({ label: 'galgame-verify' });
       if (hadClip) navigator.clipboard.writeText = (t) => { summary = t; return Promise.resolve(); };
       document.getElementById('statsCopy').click();
       if (hadClip) navigator.clipboard.writeText = origWrite;
-      document.getElementById('statsClose').click();
+      document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}));
       return {
         count, hasNote, total: (window.GL_DATA || []).length,
         summaryHead: summary ? summary.split('\\n')[1] : '(未截获)',
@@ -3386,6 +3448,8 @@ await acquireBrowserLock({ label: 'galgame-verify' });
     await cdp.evaluate("localStorage.clear()");
     await cdp.send('Page.navigate', { url: `http://127.0.0.1:${PORT}/?deep=${Date.now()}#d=1126` });
     await waitFor("document.getElementById('modal').hidden === false", 12000);
+    // 标题有 30ms/字打字机开场：等到打完再断言（reduced-motion 下立即直出）
+    await waitFor("(document.getElementById('modalTitle').textContent || '').includes('时空轮回')", 8000);
     const deepTitle = await cdp.evaluate("document.getElementById('modalTitle').textContent");
     check('深链 #d=1126 直接打开详情', /时空轮回/.test(deepTitle), deepTitle);
 
@@ -3746,9 +3810,7 @@ await acquireBrowserLock({ label: 'galgame-verify' });
     await cdp.send('Page.navigate', { url: `http://127.0.0.1:${PORT}/?tl=${Date.now()}` });
     await waitFor("document.querySelectorAll('.card').length > 0", 15000);
     await waitReady();
-    await cdp.evaluate("document.getElementById('moreBtn').click()");
-    await sleep(150);
-    await cdp.evaluate("document.querySelector('[data-more=\"timeline\"]').click()");
+    await cdp.evaluate("document.querySelector('#advMenu [data-page=\"timeline\"]').click()");
     await requireWaitFor("document.getElementById('timelineModal').hidden === false");
     const timelinePanel = await cdp.evaluate(`(() => {
       const rows = [...document.querySelectorAll('#timelineBody [data-timeline-pick]')];
@@ -3774,13 +3836,11 @@ await acquireBrowserLock({ label: 'galgame-verify' });
     await cdp.evaluate("document.getElementById('modalClose').click()");
     await sleep(200);
 
-    await cdp.evaluate("document.getElementById('moreBtn').click()");
-    await sleep(150);
-    await cdp.evaluate("document.querySelector('[data-more=\"timeline\"]').click()");
+    await cdp.evaluate("document.querySelector('#advMenu [data-page=\"timeline\"]').click()");
     await requireWaitFor("document.getElementById('timelineModal').hidden === false");
-    await cdp.evaluate("document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}))");
-    await sleep(200);
-    check('Esc 可关闭我的足迹',
+    await cdp.evaluate("document.querySelector('#advMenu [data-page=\"works\"]').click()");
+    await sleep(250);
+    check('主菜单可离开我的足迹（页面硬切）',
       await cdp.evaluate("document.getElementById('timelineModal').hidden") === true);
 
     // 最近浏览去重并置顶
@@ -3804,8 +3864,7 @@ await acquireBrowserLock({ label: 'galgame-verify' });
     await sleep(300);
 
     // 安装引导
-    await cdp.evaluate("document.getElementById('moreBtn').click()");
-    await cdp.evaluate("(() => { const b=[...document.querySelectorAll('#moreMenu [data-more]')].find((x)=>x.dataset.more==='install'); b.click(); })()");
+    await cdp.evaluate("document.querySelector('#page-system [data-more=\"install\"]').click()");
     await sleep(300);
     const installVisible = await cdp.evaluate("document.getElementById('installTip').hidden === false");
     check('安装引导可显示', installVisible === true);
@@ -3817,17 +3876,9 @@ await acquireBrowserLock({ label: 'galgame-verify' });
       check('关闭安装引导后不再提示', installDismissed[0] === true && installDismissed[1] === '1', String(installDismissed));
     }
 
-    // 键盘帮助与命令面板
+    // 键盘帮助
     const helpText = await cdp.evaluate("document.getElementById('help').textContent");
     check('快捷键帮助包含统计与随机', /I/.test(helpText) && /R/.test(helpText) && /数据统计/.test(helpText) && /摇一部/.test(helpText));
-    await cdp.evaluate("document.dispatchEvent(new KeyboardEvent('keydown',{key:'k',ctrlKey:true,bubbles:true}))");
-    await sleep(250);
-    await cdp.evaluate("(() => { const i=document.getElementById('paletteInput'); i.value='摇'; i.dispatchEvent(new Event('input',{bubbles:true})); })()");
-    await sleep(250);
-    const paletteRandom = await cdp.evaluate("document.getElementById('paletteList').textContent");
-    check('命令面板可搜索新增命令', /摇一部/.test(paletteRandom), paletteRandom.slice(0, 40));
-    await cdp.evaluate("document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}))");
-    await sleep(200);
 
     // SEO 与体积预算
     const seo = await cdp.evaluate(
@@ -3857,7 +3908,7 @@ await acquireBrowserLock({ label: 'galgame-verify' });
     check('375×812 无横向滚动', overflow[0] <= overflow[1] + 1, overflow.join(' / '));
 
     const touch = await cdp.evaluate(`(() => {
-      const els = [document.querySelector('.tab'), document.getElementById('filterToggle'), document.querySelector('.card .ctool')].filter(Boolean);
+      const els = [document.querySelector('.advmenu-item'), document.getElementById('filterToggle'), document.querySelector('.card .ctool')].filter(Boolean);
       return els.map((el) => Math.round(el.getBoundingClientRect().height));
     })()`);
     check('主要触控目标高度 ≥44px', touch.length === 3 && touch.every((h) => h >= 44), String(touch));

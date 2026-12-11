@@ -1,7 +1,7 @@
 # Galgame 库 · 落实与交接
 
 - 文档日期：2026-11-30
-- 当前状态：**v2.51.35**（主库 1968 条，其中 205 条非 gal 默认隐藏；`npm run verify` **296/296**，`check-data` **0 问题**）
+- 当前状态：**v2.52.0**（主库 1968 条，其中 205 条非 gal 默认隐藏；`npm run verify` **305/305**，`check-data` **0 问题**）
 - 模板项目：`../番剧`（Bangumi Anime Library v1.6.8）
 - 模板线上：<https://xyykmkefke.github.io/bangumi-anime-library/>
 - 目标版本：v1.0.0（已达成，v1.1.0 增补数据源与交互改进）
@@ -67,7 +67,7 @@
 | v2.51.34 | 新作索引例行刷新 +1（1347→1348），三步补齐字段同步 | 见第 158 章 |
 | v2.51.35 | 新作索引例行刷新 +4（1348→1352），三步补齐字段同步 | 见第 161 章 |
 
-**当前验收基线：`check-version` 69/69、`check-data` 0 问题、`verify` 296/296。** 改动前先跑这三项确认基线。
+**当前验收基线：`check-version` 69/69、`check-data` 0 问题、`verify` 305/305。** 改动前先跑这三项确认基线。
 
 **已知遗留（第 69.9 节详述）：**
 - 含汉字的 2 个社名（`沥` / `岚娜36号`）仍无拉丁别名（v2.51.21 复核：别名组扩充后其余已覆盖；这两个是单字与带编号的中文社名，读音不唯一，按宁缺勿错不做）
@@ -1068,13 +1068,13 @@ VNDB 匹配规则：把中文名、原名及其副标题前段做归一（NFKC�
 
 | 文件 | 位置 | 当前值 |
 |---|---|---|
-| `package.json` | `version` | 2.51.35 |
-| `package-lock.json` | 顶层 `version` 与 `packages[""].version` **两处** | 2.51.35 |
-| `index.html` | `<meta name="version">` 与页脚 `vN` | 2.51.35 |
-| `README.md` | 「状态：**vN**」 | v2.51.35 |
-| `manifest.webmanifest` | `version` | 2.51.35 |
-| `sw.js` | `CACHE = 'yuc-gl-shell-vN'` | v88 |
-| `HANDOVER.md` | 文档头「当前状态」（表格值由 `check-version` 校验；旧说法「末节当前状态」指的 45.3 节是历史快照，不是发布同步点） | v2.51.35 |
+| `package.json` | `version` | 2.52.0 |
+| `package-lock.json` | `version`（顶层与 packages[""]） | 2.52.0 |
+| `index.html` | `<meta name="version">` + 页脚 `#appVersion` | 2.52.0 |
+| `README.md` | 状态行 | v2.52.0 |
+| `manifest.webmanifest` | `version` | 2.52.0 |
+| `sw.js` | `CACHE` 版本号 | v89 |
+| `HANDOVER.md` | 文档头「当前状态」 | v2.52.0 |
 
 - v2.23.1 之前曾漏更新 `manifest.webmanifest`（停在 2.0.0）与 `package-lock.json`（停在 1.1.0），本次已补齐；两者不影响运行，但会造成 PWA 元数据与依赖锁文件的版本不一致。
 - `manifest.webmanifest` 的 `description` 含作品数（当前 9077），数据规模大幅变化时应同步修改。
