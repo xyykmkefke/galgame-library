@@ -351,42 +351,46 @@ input[type="search"], input[type="text"], input[type="password"] {
   width: 116px;
   height: 154px;
   overflow: hidden;
-  background: var(--c0);
+  /* 占位常驻底层，**不依赖 error / load 事件**（懒加载未发请求、连接挂起、监听器注册前就加载完，
+     这三种情况都不能让占位消失）：外圈 8px 深蓝斜纹边带（3px 实线 / 10px 周期）+ 内框黑底 2px 硬框
+     + 48px 居中首字。图片加载后由 z-index:1 的 <img> 整幅盖住；加载失败时委托隐藏 <img> 并加 .noimg。 */
+  background: repeating-linear-gradient(45deg, var(--c1) 0 3px, var(--c0) 3px 10px);
 }
 .grid.mine-mode .card .cover { width: 136px; height: 180px; }
-.card .cover img { width: 100%; height: 100%; object-fit: cover; display: block; }
-.card .cover::after {
+.card .cover img { position: relative; z-index: 1; width: 100%; height: 100%; object-fit: cover; display: block; }
+.card .cover::before {
   content: "";
   position: absolute;
-  inset: 0;
+  inset: 8px;
+  border: 2px solid var(--c7);
+  background: var(--c0);
   pointer-events: none;
-  background: repeating-linear-gradient(0deg, rgba(0, 0, 0, .25) 0 1px, transparent 1px 3px);
+  z-index: 0;
 }
-/* 无封面 = 刻意的空槽位：黑底 + 极淡的蓝色斜纹 + 细线框 + 居中首字，
-   不再是一整块中性灰（--c15）加扫描线，一屏几十个也不像网格坏了 */
-.card .cover.noimg {
-  background:
-    repeating-linear-gradient(45deg, var(--c1) 0 1px, transparent 1px 8px),
-    var(--c0);
-}
-.card .cover.noimg::before {
-  content: "";
-  position: absolute;
-  inset: 5px;
-  border: 1px solid var(--c7);
-  pointer-events: none;
-}
-.card .cover.noimg .ph {
+.card .cover .ph {
   position: absolute;
   inset: 0;
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 24px;
+  font-size: 48px;
   color: var(--c7);
+  pointer-events: none;
+  z-index: 0;
 }
+.card .cover::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 2;
+  background: repeating-linear-gradient(0deg, rgba(0, 0, 0, .25) 0 1px, transparent 1px 3px);
+}
+/* 加载失败（.noimg）：占位不带扫描线，字与框保持 16 色硬边锐利 */
+.card .cover.noimg::after { content: none; }
 .card .badge {
   position: absolute;
+  z-index: 1;
   font-size: 12px;
   padding: 0 4px;
   background: var(--c0);
@@ -402,7 +406,7 @@ input[type="search"], input[type="text"], input[type="password"] {
 .card .badge.status.s-doing { color: var(--c9); border-color: var(--c9); }
 .card .badge.status.s-want { color: var(--c13); border-color: var(--c13); }
 .card .badge.status.s-drop { color: var(--c12); border-color: var(--c12); }
-.card .slot-no { position: absolute; left: 2px; top: 2px; font-size: 12px; background: var(--c0); border: 1px solid var(--c7); color: var(--c13); padding: 0 3px; }
+.card .slot-no { position: absolute; z-index: 1; left: 2px; top: 2px; font-size: 12px; background: var(--c0); border: 1px solid var(--c7); color: var(--c13); padding: 0 3px; }
 .card .body { padding: 6px 6px 8px; }
 .card .title { font-size: 12px; max-height: 2.6em; overflow: hidden; margin-bottom: 2px; }
 .card .sub { color: var(--c7); font-size: 12px; max-height: 1.3em; overflow: hidden; }
