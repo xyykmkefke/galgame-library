@@ -6,3 +6,4 @@ data/build/
 .DS_Store
 Thumbs.db
 .loop/
+.box-agent-scratch/
