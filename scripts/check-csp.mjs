@@ -77,7 +77,10 @@ function analyze(html) {
   if (stale.length) fails.push('script-src 里的哈希对不上任何内联脚本：' + stale.map((h) => `'sha256-${h}'`).join(' '));
 
   // ---------- 内联事件属性（'unsafe-inline' 去掉后会被浏览器拒绝） ----------
-  const handlerAttrs = [...html.matchAll(/\son[a-z]+\s*=\s*["']/gi)].map((x) => x[0].trim().replace(/\s*=\s*["']$/, ''));
+  // 内联事件属性：on<小写名>=值。值带引号或不带都要抓（onerror=alert(1) 同样会被 CSP 拦掉）。
+  // 必须大小写敏感：带 i 时 `var onlyMineBtn = $(...)`、`var onWorks = ...` 这类驼峰标识符会被误判
+  // （2026-12-12 审查）；HTML 事件属性名规范上都是小写，onClick 这类写法不在覆盖内。
+  const handlerAttrs = [...html.matchAll(/\son[a-z]+\s*=\s*(?:["']|[^\s>])/g)].map((x) => x[0].trim().replace(/\s*=\s*(?:["']|[^\s>])$/, ''));
   if (handlerAttrs.length) {
     fails.push('仍有内联事件属性（需改成事件委托）：' + [...new Set(handlerAttrs)].join(', '));
   }

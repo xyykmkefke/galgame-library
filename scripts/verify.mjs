@@ -23,6 +23,9 @@ const BASE_CDP_PORT = 9338;
 let PORT = BASE_PORT;
 let CDP_PORT = BASE_CDP_PORT;
 const KEEP = process.argv.includes('--keep');
+// 网络类断言的重试记录：发生过重试必须在收尾显式标出，否则「重试后碰巧成功」
+// 会把真实失败静默吞掉；VERIFY_STRICT_NETWORK=1 时发生过重试即判失败。
+const netRetries = [];
 
 const EDGE_CANDIDATES = [
   process.env.CHROME_PATH,
@@ -3899,6 +3902,7 @@ await acquireBrowserLock({ label: 'galgame-verify' });
         return await cdp.evaluate(expression);
       } catch (err) {
         if (!/Failed to fetch|NetworkError|net::ERR_FAILED/i.test(String((err && err.message) || ''))) throw err;
+        netRetries.push(String(err.message).slice(0, 80));
         console.log('提示：网络类断言首次失败（' + String(err.message).slice(0, 60) + '），重置网络状态后重试一次');
         await cdp.send('Network.enable').catch(() => {});
         await cdp.send('Network.emulateNetworkConditions', { offline: false, latency: 0, downloadThroughput: -1, uploadThroughput: -1 }).catch(() => {});
@@ -3986,6 +3990,14 @@ await acquireBrowserLock({ label: 'galgame-verify' });
     const passed = results.filter((r) => r.ok).length;
     console.log(`\n通过 ${passed}/${results.length}`);
     process.exitCode = passed === results.length ? 0 : 1;
+    // 重试必须显式可见（2026-12-12 审查）：静默重试等于放宽判据。
+    if (netRetries.length) {
+      console.log(`\n⚠ 网络类断言发生 ${netRetries.length} 次重试（首次失败：${netRetries.join('；')}）`);
+      if (process.env.VERIFY_STRICT_NETWORK === '1') {
+        console.log('VERIFY_STRICT_NETWORK=1：发生过重试即判失败');
+        process.exitCode = 1;
+      }
+    }
   } finally {
     try { ws && ws.close(); } catch {}
     // 杀整个浏览器进程树（含 launcher 模式兜底），再等句柄释放后清 profile。
