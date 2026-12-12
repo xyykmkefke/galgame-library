@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Galgame 库 · 我的游玩</title>
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-b0yXYO2L4+jj+fzziTPfxB6B/zWbAD9mUFKRZ7HE6zE=' 'sha256-OdqhWD8IBcA/HqQYN7VzNTunxsIMtbGnKzL/ybXFxyQ=' https://gcore.jsdelivr.net https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data: https:; connect-src 'self' https://api.github.com https://raw.githubusercontent.com https://gist.githubusercontent.com https://gcore.jsdelivr.net https://cdn.jsdelivr.net; worker-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-b0yXYO2L4+jj+fzziTPfxB6B/zWbAD9mUFKRZ7HE6zE=' 'sha256-YVzbs+/a4xZ2dcIYSc1PtsESyuH0goZVwSpq9FnIYBQ=' https://gcore.jsdelivr.net https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data: https:; connect-src 'self' https://api.github.com https://raw.githubusercontent.com https://gist.githubusercontent.com https://gcore.jsdelivr.net https://cdn.jsdelivr.net; worker-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="icon" href="icons/icon-192.png" sizes="192x192" type="image/png">
@@ -127,7 +127,7 @@ header {
   position: sticky;
   top: 0;
   z-index: 30;
-  background: var(--c1);
+  background: var(--c0);
   border-bottom: var(--bd);
   padding-top: env(safe-area-inset-top, 0px);
 }
@@ -135,18 +135,19 @@ header {
 h1 { color: var(--c13); white-space: nowrap; }
 h1 .brand-mark { color: var(--c9); }
 
+/* 次要控件一律黑底 + 灰描边，实心蓝只留给「当前选中 / 主操作」 */
 .btn {
   display: inline-flex;
   align-items: center;
   min-height: 44px;
   padding: 0 12px;
-  background: var(--c1);
+  background: var(--c0);
   color: var(--c14);
   border: var(--bd);
   cursor: pointer;
 }
 .btn:hover, .btn:focus-visible { border-color: var(--c13); color: var(--c13); outline: none; }
-.btn.primary { color: var(--c13); border-color: var(--c13); }
+.btn.primary { color: var(--c13); border-color: var(--c13); background: var(--c1); }
 .btn.danger { color: var(--c12); border-color: var(--c12); background: var(--c0); }
 .btn[hidden] { display: none; }
 
@@ -185,7 +186,19 @@ h1 .brand-mark { color: var(--c9); }
 /* ---- 筛选区 ---- */
 .filters { display: flex; flex-wrap: wrap; gap: 6px; padding: 8px 0; align-items: center; }
 .filters[style*="display: none"] { display: none; }
-  .years { display: flex; flex-wrap: wrap; gap: 4px; width: 100%; }
+  /* 年份芯片：28+ 个铺满两行会压住内容，统一收成单行横向滚动（滚动条隐藏） */
+  .years {
+    display: flex;
+    flex-wrap: nowrap;
+    gap: 4px;
+    width: 100%;
+    overflow-x: auto;
+    scrollbar-width: none;
+    -ms-overflow-style: none;
+    padding-bottom: 2px;
+  }
+  .years::-webkit-scrollbar { display: none; }
+  .years .pill { flex: 0 0 auto; }
 
   /* 七个统计「CG 模式」页：它们的 section 在 DOM 里位于页脚之后（浮层时代的遗留位置），
      不能参与常规文档流，否则页脚会被顶到页面中部。改为固定全屏，硬切出现。 */
@@ -214,18 +227,20 @@ h1 .brand-mark { color: var(--c9); }
     }
   }
 .pill {
-  background: var(--c1);
+  background: var(--c0);
   border: 1px solid var(--c7);
   color: var(--c14);
   cursor: pointer;
   padding: 6px 8px;
   min-height: 44px;
 }
-.pill.active, .pill:hover { border-color: var(--c13); color: var(--c13); }
+.pill:hover { border-color: var(--c13); color: var(--c13); }
+/* 只有当前选中的芯片是实心蓝 */
+.pill.active { border-color: var(--c13); color: var(--c13); background: var(--c1); }
 .pill .n { color: var(--c7); margin-left: 4px; }
 .row2 { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; width: 100%; }
 select, .adv-filter {
-  background: var(--c1);
+  background: var(--c0);
   border: var(--bd);
   color: var(--c14);
   min-height: 44px;
@@ -242,7 +257,7 @@ input[type="search"], input[type="text"], input[type="password"] {
 .hint { color: var(--c7); font-size: 12px; }
 .spacer { flex: 1; }
 .chips { display: flex; flex-wrap: wrap; gap: 6px; padding: 6px 0; }
-.chip { display: inline-flex; align-items: center; gap: 4px; border: 1px solid var(--c7); padding: 2px 6px; color: var(--c14); background: var(--c1); }
+.chip { display: inline-flex; align-items: center; gap: 4px; border: 1px solid var(--c7); padding: 2px 6px; color: var(--c14); background: var(--c0); }
 .chip b { color: var(--c7); font-weight: 400; }
 .chipbtn { cursor: pointer; }
 .chipbtn:hover { border-color: var(--c13); color: var(--c13); }
@@ -268,7 +283,7 @@ input[type="search"], input[type="text"], input[type="password"] {
 .sheet-head b { color: var(--c13); }
 
 /* ---- ADV 主布局 ---- */
-.adv-layout { display: flex; gap: 16px; align-items: flex-start; padding-top: 10px; }
+.adv-layout { display: flex; gap: 16px; align-items: flex-start; padding-top: 16px; }
 .advmenu { flex: 0 0 180px; position: sticky; top: 60px; }
 .advmenu .search { position: relative; margin-bottom: 8px; }
 .advmenu .search svg { position: absolute; left: 8px; top: 50%; transform: translateY(-50%); width: 16px; height: 16px; stroke: var(--c7); fill: none; }
@@ -289,12 +304,13 @@ input[type="search"], input[type="text"], input[type="password"] {
   min-height: 44px;
   text-align: left;
   padding: 8px 10px;
-  background: var(--c1);
+  background: var(--c0);
   color: var(--c14);
   border: var(--bd);
   cursor: pointer;
 }
-.advmenu-item.active { color: var(--c13); border-color: var(--c13); background: var(--c0); }
+/* 当前菜单项 = 唯一的实心蓝，其余黑底描边 */
+.advmenu-item.active { color: var(--c13); border-color: var(--c13); background: var(--c1); }
 .advmenu-item:hover, .advmenu-item:focus-visible { color: var(--c13); outline: none; }
 
 .adv-pages { flex: 1; min-width: 0; }
@@ -328,14 +344,14 @@ input[type="search"], input[type="text"], input[type="password"] {
 .grid.mine-mode { grid-template-columns: repeat(auto-fill, 140px); margin-top: 8px; }
 .grid.mine-mode.timeline { display: block; }
 
-.card { position: relative; background: var(--c1); border: var(--bd); }
+.card { position: relative; background: var(--c0); border: var(--bd); }
 .card-link { display: block; color: inherit; }
 .card .cover {
   position: relative;
   width: 116px;
   height: 154px;
   overflow: hidden;
-  background: var(--c15);
+  background: var(--c0);
 }
 .grid.mine-mode .card .cover { width: 136px; height: 180px; }
 .card .cover img { width: 100%; height: 100%; object-fit: cover; display: block; }
@@ -345,6 +361,20 @@ input[type="search"], input[type="text"], input[type="password"] {
   inset: 0;
   pointer-events: none;
   background: repeating-linear-gradient(0deg, rgba(0, 0, 0, .25) 0 1px, transparent 1px 3px);
+}
+/* 无封面 = 刻意的空槽位：黑底 + 极淡的蓝色斜纹 + 细线框 + 居中首字，
+   不再是一整块中性灰（--c15）加扫描线，一屏几十个也不像网格坏了 */
+.card .cover.noimg {
+  background:
+    repeating-linear-gradient(45deg, var(--c1) 0 1px, transparent 1px 8px),
+    var(--c0);
+}
+.card .cover.noimg::before {
+  content: "";
+  position: absolute;
+  inset: 5px;
+  border: 1px solid var(--c7);
+  pointer-events: none;
 }
 .card .cover.noimg .ph {
   position: absolute;
@@ -373,8 +403,8 @@ input[type="search"], input[type="text"], input[type="password"] {
 .card .badge.status.s-want { color: var(--c13); border-color: var(--c13); }
 .card .badge.status.s-drop { color: var(--c12); border-color: var(--c12); }
 .card .slot-no { position: absolute; left: 2px; top: 2px; font-size: 12px; background: var(--c0); border: 1px solid var(--c7); color: var(--c13); padding: 0 3px; }
-.card .body { padding: 4px 4px 6px; }
-.card .title { font-size: 12px; max-height: 2.6em; overflow: hidden; }
+.card .body { padding: 6px 6px 8px; }
+.card .title { font-size: 12px; max-height: 2.6em; overflow: hidden; margin-bottom: 2px; }
 .card .sub { color: var(--c7); font-size: 12px; max-height: 1.3em; overflow: hidden; }
 .card .meta { color: var(--c7); font-size: 12px; max-height: 1.3em; overflow: hidden; }
 .card.picked { border-color: var(--c10); }
@@ -382,7 +412,7 @@ input[type="search"], input[type="text"], input[type="password"] {
 .card-link:focus { outline: none; }
 .card:has(.card-link:focus), .card:focus-within { border-color: var(--c13); }
 .selbox { position: absolute; z-index: 2; left: 2px; top: 2px; min-width: 24px; min-height: 24px; background: var(--c0); border: 1px solid var(--c13); color: var(--c13); cursor: pointer; }
-.ctools { display: flex; gap: 4px; padding: 0 4px 4px; }
+.ctools { display: flex; gap: 4px; padding: 0 6px 6px; }
 .ctool {
   flex: 1;
   min-height: 44px;
@@ -397,9 +427,15 @@ input[type="search"], input[type="text"], input[type="password"] {
 .ctool:hover { color: var(--c13); border-color: var(--c13); }
 .ctool.icon { flex: 0 0 34px; }
 
-.skel-card { background: var(--c1); border: var(--bd); height: 200px; }
-.skel-cover { height: 120px; background: var(--c15); }
-.skel-line { height: 10px; background: var(--c15); margin: 8px 6px 0; }
+/* 骨架与无封面同口径：黑底 + 蓝色斜纹，不出现整块中性灰 */
+.skel-card { background: var(--c0); border: var(--bd); height: 200px; }
+.skel-cover {
+  height: 120px;
+  background:
+    repeating-linear-gradient(45deg, var(--c1) 0 1px, transparent 1px 8px),
+    var(--c0);
+}
+.skel-line { height: 10px; background: var(--c1); margin: 10px 6px 0; }
 .skel-line.short { width: 60%; }
 
 .loadmore { display: flex; justify-content: center; padding: 12px 0; }
@@ -462,7 +498,53 @@ input[type="search"], input[type="text"], input[type="password"] {
 /* ---- 底部 ADV 对话框 ---- */
 .modal { position: fixed; inset: 0; z-index: 50; display: flex; flex-direction: column; }
 .modal[hidden] { display: none; }
-.modal-mask { position: absolute; inset: 0; background: var(--c0); }
+/* 遮罩半透明：底层页面透出来，对话框是「叠在场景上」而不是漂在黑洞里 */
+.modal-mask { position: absolute; inset: 0; background: rgba(0, 0, 0, .62); }
+/* 对话框上方的 ADV 场景：封面 + 24px 大字标题 + 蓝色线框底（装饰性，aria-hidden） */
+.modal-scene {
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 0;
+  width: 100%;
+  max-width: 960px;
+  margin: 0 auto;
+  display: flex;
+  align-items: flex-end;
+  gap: 16px;
+  padding: 16px;
+  overflow: hidden;
+  pointer-events: none;
+  background-color: var(--c0);
+  background-image:
+    repeating-linear-gradient(0deg, var(--c1) 0 1px, transparent 1px 8px),
+    repeating-linear-gradient(90deg, var(--c1) 0 1px, transparent 1px 8px);
+  border: var(--bd);
+  border-bottom: none;
+}
+.modal-scene[hidden] { display: none; }
+.scene-cover {
+  position: relative;
+  flex: 0 0 auto;
+  width: min(240px, 38vw);
+  align-self: stretch;
+  min-height: 0;
+  overflow: hidden;
+  border: var(--bd);
+  background: var(--c0);
+}
+.scene-cover[hidden], .scene-cover.noimg { display: none; }
+.scene-cover img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.scene-cover::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: repeating-linear-gradient(0deg, rgba(0, 0, 0, .25) 0 1px, transparent 1px 3px);
+}
+.scene-text { flex: 1; min-width: 0; }
+.scene-title { font-size: 24px; line-height: 1.3; color: var(--c14); max-height: 2.6em; overflow: hidden; }
+.scene-sub { font-size: 16px; color: var(--c7); max-height: 1.3em; overflow: hidden; margin-top: 4px; }
+/* 视口太矮时场景会被压扁：直接收起，遮罩仍半透明，底层页面依旧可见 */
+@media (max-height: 520px) { .modal-scene { display: none; } }
 .modal-panel {
   position: relative;
   margin: auto auto 0;
@@ -887,6 +969,13 @@ footer { color: var(--c7); padding: 16px 0 24px; border-top: 1px solid var(--c15
 
 <div class="modal adv-dialog" id="modal" hidden>
   <div class="modal-mask"></div>
+  <div class="modal-scene" id="modalScene" aria-hidden="true">
+    <div class="scene-cover" id="sceneCover" hidden></div>
+    <div class="scene-text">
+      <div class="scene-title" id="sceneTitle"></div>
+      <div class="scene-sub" id="sceneSub"></div>
+    </div>
+  </div>
   <div class="modal-panel detail-panel" role="dialog" aria-modal="true">
     <div class="detail-cover" id="detailCover"></div>
     <div class="detail-main">
@@ -3367,6 +3456,8 @@ footer { color: var(--c7); padding: 16px 0 24px; border-top: 1px solid var(--c15
     var id = String(x.i);
     var entry = myMap[id];
     var picked = !!entry;
+    var selecting = state.bulk && state.page === 'records';
+    var selected = selecting && bulkSel[id];
     var titleText = x.cn || x.n || '未知游戏';
     var initial = String(titleText).replace(/^[\s「『《【(（"'“]+/, '').charAt(0) || '?';
     var phHue = Number(String(x.i).slice(-3)) % 360;
@@ -3381,7 +3472,8 @@ footer { color: var(--c7); padding: 16px 0 24px; border-top: 1px solid var(--c15
     var timeText = entry && entry.t
       ? new Date(entry.t).toLocaleDateString('zh-CN')
       : '';
-    return '<article class="card slot' + (picked ? ' picked' : '') + '" data-id="' + id + '" title="' + escapeHtml(titleText) + '">' +
+    return '<article class="card slot' + (picked ? ' picked' : '') + (selected ? ' selected' : '') + '" data-id="' + id + '" title="' + escapeHtml(titleText) + '">' +
+      (selecting ? '<button class="selbox" type="button" data-act="select" aria-label="选择《' + escapeHtml(titleText) + '》" aria-pressed="' + !!selected + '">✓</button>' : '') +
       '<a class="card-link" href="#d=' + id + '" tabindex="-1" aria-label="查看《' + escapeHtml(titleText) + '》详情">' +
         '<div class="cover' + (cover ? '' : ' noimg') + '" style="--phh:' + phHue + '">' +
           (cover ? '<img loading="lazy" decoding="async" referrerpolicy="no-referrer" src="' + escapeHtml(cover) + '"' +
@@ -3960,6 +4052,18 @@ footer { color: var(--c7); padding: 16px 0 24px; border-top: 1px solid var(--c15
         ' decoding="async" alt="">'
       : '<span>无封面</span>';
     var detailTitle = item.cn || item.n || '未知游戏';
+    // 对话框上方的 ADV 场景（#modalScene，aria-hidden）：封面 + 24px 大字标题，
+    // 让对话框是「叠在场景上」而不是漂在一片纯黑里。封面加载失败时由错误委托加 noimg 收起。
+    var sceneCover = $('sceneCover');
+    sceneCover.hidden = !dCover;
+    sceneCover.classList.remove('noimg');
+    sceneCover.innerHTML = dCover
+      ? '<img src="' + escapeHtml(dCover) + '"' +
+        (coverSrcset(dCover) ? ' srcset="' + coverSrcset(dCover) + '" sizes="240px"' : '') +
+        ' decoding="async" alt="">'
+      : '';
+    $('sceneTitle').textContent = detailTitle;
+    $('sceneSub').textContent = item.cn && item.n && item.cn !== item.n ? item.n : '';
     // 名字牌 = 作品名：30ms/字打字机开场（字段列表立即渲染，见下方 detailMeta）
     typeTitle($('modalTitle'), detailTitle);
     $('modalSub').textContent = item.cn && item.n && item.cn !== item.n ? item.n : '';
@@ -7039,14 +7143,16 @@ footer { color: var(--c7); padding: 16px 0 24px; border-top: 1px solid var(--c15
     var box = img.parentElement;
     var isCard = !!(box && box.classList && box.classList.contains('cover'));
     var isDetail = !!(box && box.id === 'detailCover');
-    if (!isCard && !isDetail) return;
+    // 对话框上方场景里的封面：失败即整块收起（.scene-cover.noimg），不留一个空黑框
+    var isScene = !!(box && box.classList && box.classList.contains('scene-cover'));
+    if (!isCard && !isDetail && !isScene) return;
     var fb = img.dataset.fb;
     if (fb) {
       img.src = fb;
       delete img.dataset.fb;
     } else {
       img.style.display = 'none';
-      if (isCard) box.classList.add('noimg');
+      if (isCard || isScene) box.classList.add('noimg');
     }
   }, true);
 })();
