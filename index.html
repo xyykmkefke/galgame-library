@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Galgame 库 · 我的游玩</title>
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-b0yXYO2L4+jj+fzziTPfxB6B/zWbAD9mUFKRZ7HE6zE=' 'sha256-YVzbs+/a4xZ2dcIYSc1PtsESyuH0goZVwSpq9FnIYBQ=' https://gcore.jsdelivr.net https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data: https:; connect-src 'self' https://api.github.com https://raw.githubusercontent.com https://gist.githubusercontent.com https://gcore.jsdelivr.net https://cdn.jsdelivr.net; worker-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-b0yXYO2L4+jj+fzziTPfxB6B/zWbAD9mUFKRZ7HE6zE=' 'sha256-o0YflysCYfXOp0MsxlngyBsMdgwKYDgeLAuyfjK1LKQ=' https://gcore.jsdelivr.net https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data: https:; connect-src 'self' https://api.github.com https://raw.githubusercontent.com https://gist.githubusercontent.com https://gcore.jsdelivr.net https://cdn.jsdelivr.net; worker-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="icon" href="icons/icon-192.png" sizes="192x192" type="image/png">
@@ -186,18 +186,16 @@ h1 .brand-mark { color: var(--c9); }
 /* ---- 筛选区 ---- */
 .filters { display: flex; flex-wrap: wrap; gap: 6px; padding: 8px 0; align-items: center; }
 .filters[style*="display: none"] { display: none; }
-  /* 年份芯片：28+ 个铺满两行会压住内容，统一收成单行横向滚动（滚动条隐藏） */
+  /* 年份芯片：原来 40+ 个等宽白框横贯整屏（且滚动条隐藏，最右一个被视口切掉一半）。
+     改成无框文字行：默认只有灰字，当前项实心蓝，hover / focus-visible 才出 1px 框。
+     桌面端允许折行（不再横向滚动），保证没有芯片被切一半；移动端仍是单行横滑。 */
   .years {
     display: flex;
-    flex-wrap: nowrap;
-    gap: 4px;
+    flex-wrap: wrap;
+    gap: 2px 4px;
     width: 100%;
-    overflow-x: auto;
-    scrollbar-width: none;
-    -ms-overflow-style: none;
     padding-bottom: 2px;
   }
-  .years::-webkit-scrollbar { display: none; }
   .years .pill { flex: 0 0 auto; }
 
   /* 七个统计「CG 模式」页：它们的 section 在 DOM 里位于页脚之后（浮层时代的遗留位置），
@@ -238,6 +236,18 @@ h1 .brand-mark { color: var(--c9); }
 /* 只有当前选中的芯片是实心蓝 */
 .pill.active { border-color: var(--c13); color: var(--c13); background: var(--c1); }
 .pill .n { color: var(--c7); margin-left: 4px; }
+/* 年份条：默认无框灰字行；当前项实心蓝（唯一的实心蓝）；未来年份用品红呼应卡片的「未发售」章 */
+.years .pill {
+  background: none;
+  border: 1px solid transparent;
+  color: var(--c7);
+  padding: 2px 5px;
+  min-height: 26px;
+}
+.years .pill.future { color: var(--c9); }
+.years .pill:hover, .years .pill:focus-visible { color: var(--c13); border-color: var(--c13); outline: none; }
+.years .pill.active { color: var(--c13); background: var(--c1); border-color: var(--c1); }
+@media (pointer: coarse), (max-width: 768px) { .years .pill { min-height: 44px; padding: 6px 8px; } }
 .row2 { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; width: 100%; }
 select, .adv-filter {
   background: var(--c0);
@@ -297,21 +307,23 @@ input[type="search"], input[type="text"], input[type="password"] {
 .hdel { background: none; border: none; color: var(--c12); cursor: pointer; }
 .hclear { background: none; border: none; color: var(--c11); cursor: pointer; }
 
-.advmenu-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.advmenu-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
+/* 侧栏导航：非当前项无框（原来 10 个同款白框），当前项 = 实心蓝 + 黄色左条 */
 .advmenu-item {
   display: block;
   width: 100%;
   min-height: 44px;
   text-align: left;
   padding: 8px 10px;
-  background: var(--c0);
-  color: var(--c14);
-  border: var(--bd);
+  background: none;
+  color: var(--c7);
+  border: 1px solid transparent;
+  border-left: 3px solid transparent;
   cursor: pointer;
 }
-/* 当前菜单项 = 唯一的实心蓝，其余黑底描边 */
-.advmenu-item.active { color: var(--c13); border-color: var(--c13); background: var(--c1); }
-.advmenu-item:hover, .advmenu-item:focus-visible { color: var(--c13); outline: none; }
+/* 当前菜单项 = 唯一的实心蓝 + 黄色左条，其余无框灰字 */
+.advmenu-item.active { color: var(--c13); background: var(--c1); border-color: var(--c1); border-left-color: var(--c13); }
+.advmenu-item:hover, .advmenu-item:focus-visible { color: var(--c13); border-color: var(--c13); outline: none; }
 
 .adv-pages { flex: 1; min-width: 0; }
 .page { padding-top: 4px; }
@@ -352,9 +364,11 @@ input[type="search"], input[type="text"], input[type="password"] {
   height: 154px;
   overflow: hidden;
   /* 占位常驻底层，**不依赖 error / load 事件**（懒加载未发请求、连接挂起、监听器注册前就加载完，
-     这三种情况都不能让占位消失）：外圈 8px 深蓝斜纹边带（3px 实线 / 10px 周期）+ 内框黑底 2px 硬框
-     + 48px 居中首字。图片加载后由 z-index:1 的 <img> 整幅盖住；加载失败时委托隐藏 <img> 并加 .noimg。 */
-  background: repeating-linear-gradient(45deg, var(--c1) 0 3px, var(--c0) 3px 10px);
+     这三种情况都不能让占位消失）：外圈 8px 斜纹边带（3px 实线 / 6px 周期，密度翻倍读成「胶带」）
+     + 内框深蓝实心槽位（2px 硬框）+ 48px 居中首字。图片加载后由 z-index:1 的 <img> 整幅盖住；
+     加载失败时委托隐藏 <img> 并加 .noimg。
+     槽位本体用 --c1 而不是黑：黑底内框在黑色页面上读作「洞」，深蓝底让空槽从背景里浮出来。 */
+  background: repeating-linear-gradient(45deg, var(--c1) 0 3px, var(--c0) 3px 6px);
 }
 .grid.mine-mode .card .cover { width: 136px; height: 180px; }
 .card .cover img { position: relative; z-index: 1; width: 100%; height: 100%; object-fit: cover; display: block; }
@@ -363,7 +377,7 @@ input[type="search"], input[type="text"], input[type="password"] {
   position: absolute;
   inset: 8px;
   border: 2px solid var(--c7);
-  background: var(--c0);
+  background: var(--c1);
   pointer-events: none;
   z-index: 0;
 }
@@ -394,7 +408,6 @@ input[type="search"], input[type="text"], input[type="password"] {
   font-size: 12px;
   padding: 0 4px;
   background: var(--c0);
-  border: 1px solid var(--c7);
   color: var(--c14);
   white-space: nowrap;
 }
@@ -406,30 +419,50 @@ input[type="search"], input[type="text"], input[type="password"] {
 .card .badge.status.s-doing { color: var(--c9); border-color: var(--c9); }
 .card .badge.status.s-want { color: var(--c13); border-color: var(--c13); }
 .card .badge.status.s-drop { color: var(--c12); border-color: var(--c12); }
-.card .slot-no { position: absolute; z-index: 1; left: 2px; top: 2px; font-size: 12px; background: var(--c0); border: 1px solid var(--c7); color: var(--c13); padding: 0 3px; }
+.card .slot-no { position: absolute; z-index: 1; left: 2px; top: 2px; font-size: 12px; background: var(--c0); color: var(--c13); padding: 0 3px; }
 .card .body { padding: 6px 6px 8px; }
-.card .title { font-size: 12px; max-height: 2.6em; overflow: hidden; margin-bottom: 2px; }
-.card .sub { color: var(--c7); font-size: 12px; max-height: 1.3em; overflow: hidden; }
-.card .meta { color: var(--c7); font-size: 12px; max-height: 1.3em; overflow: hidden; }
+.card .title {
+  font-size: 12px;
+  line-height: 1.35;
+  max-height: 2.7em;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  margin-bottom: 2px;
+}
+/* 单行信息：行高与 max-height 对齐（1.3em）+ nowrap + 省略号，不再把字形下半部切掉 */
+.card .sub { color: var(--c7); font-size: 12px; line-height: 1.3; max-height: 1.3em; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.card .meta { color: var(--c7); font-size: 12px; line-height: 1.3; max-height: 1.3em; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .card.picked { border-color: var(--c10); }
 .card.selected { border-color: var(--c13); }
 .card-link:focus { outline: none; }
 .card:has(.card-link:focus), .card:focus-within { border-color: var(--c13); }
 .selbox { position: absolute; z-index: 2; left: 2px; top: 2px; min-width: 24px; min-height: 24px; background: var(--c0); border: 1px solid var(--c13); color: var(--c13); cursor: pointer; }
-.ctools { display: flex; gap: 4px; padding: 0 6px 6px; }
+/* 操作行：默认无框的图标按钮，hover / focus-visible 才出 1px 框。
+   原来每张卡两个 44px 空盒子（24 张卡 = 48 个同款白框），现在缩成 30px 图标，
+   线框密度从「每卡 4 框」降到「每卡 2 框」，卡片外框与封面成为唯一的主层级。 */
+.ctools { display: flex; gap: 4px; justify-content: flex-end; align-items: center; padding: 0 4px 4px; }
 .ctool {
-  flex: 1;
-  min-height: 44px;
-  background: var(--c0);
-  border: 1px solid var(--c7);
-  color: var(--c14);
+  flex: 0 0 30px;
+  min-width: 30px;
+  min-height: 30px;
+  background: none;
+  border: 1px solid transparent;
+  color: var(--c7);
   cursor: pointer;
   font-size: 12px;
-  padding: 0 2px;
+  line-height: 1;
+  padding: 0;
 }
-.ctool.on { color: var(--c10); border-color: var(--c10); }
-.ctool:hover { color: var(--c13); border-color: var(--c13); }
-.ctool.icon { flex: 0 0 34px; }
+.ctool.on { color: var(--c10); }
+.ctool:hover, .ctool:focus-visible { color: var(--c13); border-color: var(--c13); outline: none; }
+.ctool.icon { flex: 0 0 30px; }
+/* 触屏（pointer: coarse）或窄屏保留 44px 命中区，宽屏鼠标环境才用 30px 紧凑尺寸。
+   窄屏一并兜底：CDP 的移动端仿真不开启粗指针，只靠 pointer: coarse 会在门禁里漏判。 */
+@media (pointer: coarse), (max-width: 768px) {
+  .ctool, .ctool.icon { flex-basis: 44px; min-width: 44px; min-height: 44px; }
+}
 
 /* 骨架与无封面同口径：黑底 + 蓝色斜纹，不出现整块中性灰 */
 .skel-card { background: var(--c0); border: var(--bd); height: 200px; }
@@ -504,7 +537,9 @@ input[type="search"], input[type="text"], input[type="password"] {
 .modal[hidden] { display: none; }
 /* 遮罩半透明：底层页面透出来，对话框是「叠在场景上」而不是漂在黑洞里 */
 .modal-mask { position: absolute; inset: 0; background: rgba(0, 0, 0, .62); }
-/* 对话框上方的 ADV 场景：封面 + 24px 大字标题 + 蓝色线框底（装饰性，aria-hidden） */
+/* 对话框上方的 ADV 场景：立绘位（封面）+ 台词条 + 三段疏密网格（装饰性，aria-hidden）。
+   原来整块是均匀 16px 蓝网格，右侧 700×550 读作「没做完」；现在场景底只留黑，
+   网格全部交给舞台自己分远近（夜空扫描线 / 远景 8px / 近景 4px），外圈留一圈干净的黑色画框。 */
 .modal-scene {
   position: relative;
   flex: 1 1 auto;
@@ -513,19 +548,17 @@ input[type="search"], input[type="text"], input[type="password"] {
   max-width: 960px;
   margin: 0 auto;
   display: flex;
-  align-items: flex-end;
+  align-items: stretch;
   gap: 16px;
   padding: 16px;
   overflow: hidden;
   pointer-events: none;
   background-color: var(--c0);
-  background-image:
-    repeating-linear-gradient(0deg, var(--c1) 0 1px, transparent 1px 8px),
-    repeating-linear-gradient(90deg, var(--c1) 0 1px, transparent 1px 8px);
   border: var(--bd);
   border-bottom: none;
 }
 .modal-scene[hidden] { display: none; }
+/* 立绘位：封面整幅占满左栏，是场景里唯一的「人物」层 */
 .scene-cover {
   position: relative;
   flex: 0 0 auto;
@@ -544,9 +577,51 @@ input[type="search"], input[type="text"], input[type="password"] {
   inset: 0;
   background: repeating-linear-gradient(0deg, rgba(0, 0, 0, .25) 0 1px, transparent 1px 3px);
 }
-.scene-text { flex: 1; min-width: 0; }
-.scene-title { font-size: 24px; line-height: 1.3; color: var(--c14); max-height: 2.6em; overflow: hidden; }
-.scene-sub { font-size: 16px; color: var(--c7); max-height: 1.3em; overflow: hidden; margin-top: 4px; }
+/* 舞台：远景稀疏网格之上再叠一层近景地面，疏密对比让网格读成「纵深」 */
+.scene-stage { position: relative; flex: 1; min-width: 0; display: flex; flex-direction: column; justify-content: flex-end; }
+.scene-stage::before {
+  content: "";
+  position: absolute;
+  left: 0; right: 0; bottom: 0;
+  height: 40%;
+  border-top: 2px solid var(--c8);
+  background-color: var(--c0);
+  background-image:
+    repeating-linear-gradient(0deg, var(--c1) 0 1px, transparent 1px 4px),
+    repeating-linear-gradient(90deg, var(--c1) 0 1px, transparent 1px 4px);
+  z-index: 0;
+}
+/* 上半部原来是一整片 16px 稀疏网格（读作「没做完」）。现在按远近分三段：
+   夜空（只有横向扫描线 1px/8px，笔画最疏）→ 远景地平带（8px 方格 + 2px 灰山脊线）→ 近景地面（4px 方格 + 亮蓝地平线）。
+   三段密度逐级加倍、两道地平线，网格读成纵深而不是一块空地。全部是 1px 硬线，无径向 / 无半透明。 */
+.scene-sky {
+  position: absolute;
+  left: 0; right: 0; top: 0; bottom: 62%;
+  background-color: var(--c0);
+  background-image: repeating-linear-gradient(0deg, var(--c1) 0 1px, transparent 1px 8px);
+  z-index: 0;
+}
+.scene-far {
+  position: absolute;
+  left: 0; right: 0; top: 38%; bottom: 40%;
+  border-top: 2px solid var(--c15);
+  background-color: var(--c0);
+  background-image:
+    repeating-linear-gradient(0deg, var(--c1) 0 1px, transparent 1px 8px),
+    repeating-linear-gradient(90deg, var(--c1) 0 1px, transparent 1px 8px);
+  z-index: 0;
+}
+/* 台词条：深蓝底 + 2px 硬框 + 黄色名字牌，是场景里唯一的实心面板 */
+.scene-msg { position: relative; z-index: 1; background: var(--c1); border: var(--bd); padding: 10px 12px; }
+/* 名字牌与场景标签同一行：标签贴在台词条右上角（ADV 的「场景名」位），不再是浮在网格里的孤儿小框 */
+.scene-head { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 6px 8px; margin-bottom: 6px; }
+.scene-name { font-size: 16px; line-height: 1.4; color: var(--c13); border-left: 3px solid var(--c13); padding-left: 8px; min-width: 0; }
+.scene-tag { flex: 0 0 auto; margin-left: auto; background: var(--c0); border: 1px solid var(--c7); color: var(--c7); padding: 2px 8px; white-space: nowrap; }
+.scene-line { margin: 0; font-size: 12px; color: var(--c14); min-height: 1.6em; }
+/* 同一张封面只出现一次：场景里有立绘位时，信息区不再重复同一张图（视口太矮时场景收起，封面回到信息区） */
+@media (min-height: 521px) {
+  .modal:has(#sceneCover:not([hidden]):not(.noimg)) .detail-cover { display: none; }
+}
 /* 视口太矮时场景会被压扁：直接收起，遮罩仍半透明，底层页面依旧可见 */
 @media (max-height: 520px) { .modal-scene { display: none; } }
 .modal-panel {
@@ -975,9 +1050,16 @@ footer { color: var(--c7); padding: 16px 0 24px; border-top: 1px solid var(--c15
   <div class="modal-mask"></div>
   <div class="modal-scene" id="modalScene" aria-hidden="true">
     <div class="scene-cover" id="sceneCover" hidden></div>
-    <div class="scene-text">
-      <div class="scene-title" id="sceneTitle"></div>
-      <div class="scene-sub" id="sceneSub"></div>
+    <div class="scene-stage">
+      <div class="scene-sky" aria-hidden="true"></div>
+      <div class="scene-far" aria-hidden="true"></div>
+      <div class="scene-msg">
+        <div class="scene-head">
+          <div class="scene-name" id="sceneTitle"></div>
+          <div class="scene-tag" id="sceneTag"></div>
+        </div>
+        <p class="scene-line"><span id="sceneSub"></span><i class="type-cursor blink">▌</i></p>
+      </div>
     </div>
   </div>
   <div class="modal-panel detail-panel" role="dialog" aria-modal="true">
@@ -2725,11 +2807,17 @@ footer { color: var(--c7); padding: 16px 0 24px; border-top: 1px solid var(--c15
       }
     });
     if (min > max) { min = 1980; max = now.getFullYear(); }
+    // 未来年份（只有占位日期的未发售条目）：用品红 + title 标出，避免读成「已经能玩」
+    var curYear = Number(TODAY.slice(0, 4));
     // 「全部」不限制年份，配合分页按评分/热度翻看全库
     var html = '<button class="pill' + (state.year === 'all' ? ' active' : '') +
-      '" data-year="all" title="不限年份，浏览全部游戏">全部</button>';
+      '" data-year="all" aria-pressed="' + (state.year === 'all') + '" title="不限年份，浏览全部游戏">全部</button>';
     for (var y = max; y >= min; y -= 1) {
-      html += '<button class="pill' + (String(y) === state.year ? ' active' : '') + '" data-year="' + y + '">' + y + '</button>';
+      var yOn = String(y) === state.year;
+      var yFuture = y > curYear;
+      html += '<button class="pill' + (yOn ? ' active' : '') + (yFuture ? ' future' : '') +
+        '" data-year="' + y + '" aria-pressed="' + yOn + '"' +
+        (yFuture ? ' title="' + y + ' 年（尚未发售）"' : '') + '>' + y + '</button>';
     }
     $('years').innerHTML = html;
   }
@@ -3448,8 +3536,9 @@ footer { color: var(--c7); padding: 16px 0 24px; border-top: 1px solid var(--c15
         '</div>' +
       '</a>' +
       '<div class="ctools">' +
-        '<button class="ctool' + (picked ? ' on' : '') + '" type="button" data-act="toggle">' +
-          (picked ? '移出' : '＋ 加入') + '</button>' +
+        '<button class="ctool' + (picked ? ' on' : '') + '" type="button" data-act="toggle" aria-pressed="' + picked +
+          '" aria-label="' + (picked ? '移出我的游玩' : '加入我的游玩') + '" title="' + (picked ? '移出我的游玩' : '加入我的游玩') + '">' +
+          (picked ? '✓' : '＋') + '</button>' +
         '<button class="ctool icon" type="button" data-act="menu" aria-label="更多操作" title="更多操作">⋯</button>' +
       '</div>' +
     '</article>';
@@ -3495,8 +3584,9 @@ footer { color: var(--c7); padding: 16px 0 24px; border-top: 1px solid var(--c15
         '</div>' +
       '</a>' +
       '<div class="ctools">' +
-        '<button class="ctool' + (picked ? ' on' : '') + '" type="button" data-act="toggle">' +
-          (picked ? '移出' : '＋ 加入') + '</button>' +
+        '<button class="ctool' + (picked ? ' on' : '') + '" type="button" data-act="toggle" aria-pressed="' + picked +
+          '" aria-label="' + (picked ? '移出我的游玩' : '加入我的游玩') + '" title="' + (picked ? '移出我的游玩' : '加入我的游玩') + '">' +
+          (picked ? '✓' : '＋') + '</button>' +
         '<button class="ctool icon" type="button" data-act="menu" aria-label="更多操作" title="更多操作">⋯</button>' +
       '</div>' +
     '</article>';
@@ -4067,7 +4157,16 @@ footer { color: var(--c7); padding: 16px 0 24px; border-top: 1px solid var(--c15
         ' decoding="async" alt="">'
       : '';
     $('sceneTitle').textContent = detailTitle;
-    $('sceneSub').textContent = item.cn && item.n && item.cn !== item.n ? item.n : '';
+    // 场景标签（#sceneTag）= 年份 · 平台；台词条（#sceneSub）= 由数据拼的一句旁白。
+    // 原来标签位一直没有内容（渲染成一个空的 1px 小框），台词条放的是原名——
+    // 场景区因此读作「空网格」而不是「场景」。
+    var sceneYear = item.d ? String(item.d).slice(0, 4) : '';
+    var scenePlat = item.pl && item.pl.length ? item.pl[0] : '';
+    $('sceneTag').textContent = [sceneYear, scenePlat].filter(Boolean).join(' · ') || '资料不全';
+    var sceneWho = (item.dev && item.dev.length ? item.dev[0] : '') || item.pub || '';
+    $('sceneSub').textContent = sceneYear
+      ? sceneYear + ' 年' + (sceneWho ? '，' + sceneWho : '') + (isUpcoming(item) ? ' 即将推出。' : ' 推出。')
+      : (item.n && item.n !== item.cn ? item.n : '暂无发售信息。');
     // 名字牌 = 作品名：30ms/字打字机开场（字段列表立即渲染，见下方 detailMeta）
     typeTitle($('modalTitle'), detailTitle);
     $('modalSub').textContent = item.cn && item.n && item.cn !== item.n ? item.n : '';
