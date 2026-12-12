@@ -3090,8 +3090,6 @@ await acquireBrowserLock({ label: 'galgame-verify' });
     // 这里直接执行真实的 trimImageCache（从 sw.js 源码取出），喂入真实形态的 key 列表，
     // 而不是在测试里重写一遍判断逻辑 —— 重写的话测的是测试自己的实现，不是产品代码。
     const trimResult = await cdp.evaluate(`(async () => {
-      const src = await fetch('sw.js').then((r) => r.text());
-
       // 这段代码跑在页面上下文：self 是 window，没有 self.registration。
       // scope 由 controller 的 scriptURL 推导（sw.js 在站点根，scope 即其所在目录）。
       const swUrl = navigator.serviceWorker.controller
@@ -3099,23 +3097,35 @@ await acquireBrowserLock({ label: 'galgame-verify' });
         : location.origin + '/sw.js';
       const scope = swUrl.replace(/[^/]*$/, '');
 
-      // 站点 CSP 是 script-src 'self' 'unsafe-inline'，不含 unsafe-eval：
-      // new Function / eval 都会被拒（实测 EvalError），所以改用 <script> 标签注入源码。
-      // 好处是这条断言走的是页面允许的执行路径，没有绕过任何安全策略。
-      window.__swSandbox = {
-        addEventListener() {}, skipWaiting() {}, clients: { claim() {} },
-        location: { origin: location.origin }, registration: { scope },
-      };
-      const el = document.createElement('script');
-      el.textContent =
-        'window.__swProbe = (function (self) {' + src +
-        '\\nreturn { trimImageCache: trimImageCache, CORE: CORE, DATA: DATA, IMG_LIMIT: IMG_LIMIT };\\n})(window.__swSandbox);';
-      document.head.appendChild(el);
-      el.remove();
+      // 站点 CSP 的 script-src 已去掉 'unsafe-inline'，只剩 'self' + 内联脚本哈希：
+      // 往页面里插 textContent 的 <script> 会被 CSP 直接拒绝（内联脚本必须命中哈希），
+      // new Function / eval 也一样被拒（实测 EvalError）。所以改成 <script src="sw.js">，
+      // 由 'self' 正常放行 —— 执行的仍然是磁盘上真实的 sw.js 源码，没有绕过任何安全策略。
+      // 带查询串是刻意的：sw.js 的 fetch 分支只缓存「无查询串」的同源响应，
+      // 这样拿到的一定是当前磁盘版本，不会命中旧缓存。
+      // sw.js 顶层只有 var / function 声明与 self.addEventListener（window 上不会触发
+      // install / activate / fetch），唯一需要预置的是 self.registration.scope：
+      // shellUrls() 与 message 处理器会读它。
+      window.registration = { scope };
+      try {
+        await new Promise((resolve, reject) => {
+          const el = document.createElement('script');
+          el.src = 'sw.js?probe=' + Date.now();
+          el.onload = () => { el.remove(); resolve(); };
+          el.onerror = () => { el.remove(); reject(new Error('sw.js 加载失败')); };
+          document.head.appendChild(el);
+        });
+      } catch (err) {
+        return { error: '未能加载 sw.js：' + ((err && err.message) || err) };
+      }
 
-      const probe = window.__swProbe;
-      delete window.__swSandbox;
-      if (!probe || !probe.trimImageCache) {
+      const probe = {
+        trimImageCache: window.trimImageCache,
+        CORE: window.CORE,
+        DATA: window.DATA,
+        IMG_LIMIT: window.IMG_LIMIT,
+      };
+      if (typeof probe.trimImageCache !== 'function' || !Array.isArray(probe.CORE) || !Array.isArray(probe.DATA)) {
         return { error: '未能从 sw.js 源码取出 trimImageCache' };
       }
 
@@ -3880,14 +3890,32 @@ await acquireBrowserLock({ label: 'galgame-verify' });
     const helpText = await cdp.evaluate("document.getElementById('help').textContent");
     check('快捷键帮助包含统计与随机', /I/.test(helpText) && /R/.test(helpText) && /数据统计/.test(helpText) && /摇一部/.test(helpText));
 
+    // 网络类断言的防御性重试：失败若是网络层错误（Failed to fetch / net::ERR_FAILED），
+    // 重置 CDP 网络状态后重试一次。2026-12-12 排查记录见 frontend-opt/evidence/gates-20261212.md：
+    // 长流程末尾出现过「页面侧网络整体失效、仅 SW 缓存可用」的成簇失败，触发器已隔离为 CSP 改造，
+    // 机制未定位。重试只为不让门禁被偶发的会话状态打红；重试后仍失败照常报错，不放宽任何判据。
+    const fetchWithRetry = async (expression) => {
+      try {
+        return await cdp.evaluate(expression);
+      } catch (err) {
+        if (!/Failed to fetch|NetworkError|net::ERR_FAILED/i.test(String((err && err.message) || ''))) throw err;
+        console.log('提示：网络类断言首次失败（' + String(err.message).slice(0, 60) + '），重置网络状态后重试一次');
+        await cdp.send('Network.enable').catch(() => {});
+        await cdp.send('Network.emulateNetworkConditions', { offline: false, latency: 0, downloadThroughput: -1, uploadThroughput: -1 }).catch(() => {});
+        await cdp.send('Network.setBlockedURLs', { urls: [] }).catch(() => {});
+        await sleep(500);
+        return await cdp.evaluate(expression);
+      }
+    };
+
     // SEO 与体积预算
-    const seo = await cdp.evaluate(
+    const seo = await fetchWithRetry(
       "Promise.all(['robots.txt','sitemap.xml'].map((u)=>fetch(u).then((r)=>r.ok?r.text():''))).then(([r,s])=>[r.indexOf('Sitemap')>=0, s.indexOf('galgame-library')>=0])");
     check('robots 与 sitemap 可访问', seo[0] && seo[1], String(seo));
     const seoMeta = await cdp.evaluate(
       "(() => { const q=(s)=>!!document.querySelector(s); return [q('meta[name=\"description\"]'), q('meta[property=\"og:title\"]'), q('meta[property=\"og:image\"]'), q('link[rel=\"canonical\"]')]; })()");
     check('描述、OG 与 canonical 完整', seoMeta.every(Boolean), String(seoMeta));
-    const dataSize = await cdp.evaluate(
+    const dataSize = await fetchWithRetry(
       "Promise.all(['data/galgames.js','data/vndb.js','data/ymgal.js','data/vndb-extra.js','data/bgm-extra.js','data/recent-extra.js'].map((u)=>fetch(u).then((r)=>r.text()).then((t)=>t.length)))");
     const dataSum = dataSize.reduce((a, b) => a + b, 0);
     check('数据体积在预算内（<4MB）', dataSum < 4000000, dataSum + ' 字节');

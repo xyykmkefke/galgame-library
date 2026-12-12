@@ -27,8 +27,14 @@ jobs:
       - name: 数据质量校验
         run: npm run check-data
 
+      - name: CSP 内联脚本哈希门禁
+        run: npm run check-csp
+
       - name: 浏览器端自动化验收
         run: node scripts/verify.mjs --keep
+
+      - name: 对比度审计门禁
+        run: npm run audit -- --check
 
       - name: 上传失败截图
         if: failure()

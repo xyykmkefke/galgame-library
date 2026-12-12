@@ -40,6 +40,8 @@
     "build-pinyin": "node scripts/build-pinyin.mjs",
     "check-data": "node scripts/check-data.mjs",
     "check-version": "node scripts/check-version.mjs",
+    "check-csp": "node scripts/check-csp.mjs",
+    "audit": "node scripts/contrast-audit.mjs",
     "verify": "node scripts/verify.mjs",
     "fetch-recent-index": "node scripts/fetch-recent-index.mjs",
     "fill-extra-aliases": "node scripts/fill-extra-aliases.mjs",

@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Galgame 库 · 我的游玩</title>
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://gcore.jsdelivr.net https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data: https:; connect-src 'self' https://api.github.com https://raw.githubusercontent.com https://gist.githubusercontent.com https://gcore.jsdelivr.net https://cdn.jsdelivr.net; worker-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-b0yXYO2L4+jj+fzziTPfxB6B/zWbAD9mUFKRZ7HE6zE=' 'sha256-OdqhWD8IBcA/HqQYN7VzNTunxsIMtbGnKzL/ybXFxyQ=' https://gcore.jsdelivr.net https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data: https:; connect-src 'self' https://api.github.com https://raw.githubusercontent.com https://gist.githubusercontent.com https://gcore.jsdelivr.net https://cdn.jsdelivr.net; worker-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="icon" href="icons/icon-192.png" sizes="192x192" type="image/png">
@@ -147,7 +147,7 @@ h1 .brand-mark { color: var(--c9); }
 }
 .btn:hover, .btn:focus-visible { border-color: var(--c13); color: var(--c13); outline: none; }
 .btn.primary { color: var(--c13); border-color: var(--c13); }
-.btn.danger { color: var(--c12); border-color: var(--c12); }
+.btn.danger { color: var(--c12); border-color: var(--c12); background: var(--c0); }
 .btn[hidden] { display: none; }
 
 .skip-link {
@@ -3338,7 +3338,7 @@ footer { color: var(--c7); padding: 16px 0 24px; border-top: 1px solid var(--c15
           (cover ? '<img loading="lazy" decoding="async" referrerpolicy="no-referrer" src="' + escapeHtml(cover) + '"' +
             (coverSrcset(cover) ? ' srcset="' + coverSrcset(cover) + '" sizes="(max-width: 640px) 46vw, 210px"' : '') +
             (coverFallback ? ' data-fb="' + escapeHtml(coverFallback) + '"' : '') +
-            ' alt="" onload="this.parentElement.classList.add(\'loaded\')" onerror="var f=this.dataset.fb;if(f){this.src=f;delete this.dataset.fb}else{this.style.display=\'none\';this.parentElement.classList.add(\'noimg\')}">' : '') +
+            ' alt="">' : '') +
           '<span class="ph">' + escapeHtml(initial) + '</span>' +
           (score ? '<span class="badge score">' + score + '</span>' : '<span class="badge score none">暂无</span>') +
           (x.pl && x.pl[0] ? '<span class="badge plat">' + escapeHtml(x.pl[0]) + '</span>' : '') +
@@ -3387,7 +3387,7 @@ footer { color: var(--c7); padding: 16px 0 24px; border-top: 1px solid var(--c15
           (cover ? '<img loading="lazy" decoding="async" referrerpolicy="no-referrer" src="' + escapeHtml(cover) + '"' +
             (coverSrcset(cover) ? ' srcset="' + coverSrcset(cover) + '" sizes="120px"' : '') +
             (coverFallback ? ' data-fb="' + escapeHtml(coverFallback) + '"' : '') +
-            ' alt="" onload="this.parentElement.classList.add(\'loaded\')" onerror="var f=this.dataset.fb;if(f){this.src=f;delete this.dataset.fb}else{this.style.display=\'none\';this.parentElement.classList.add(\'noimg\')}">' : '') +
+            ' alt="">' : '') +
           '<span class="ph">' + escapeHtml(initial) + '</span>' +
           '<span class="slot-no">' + escapeHtml(slotLabel) + '</span>' +
           (upcoming ? '<span class="badge upcoming">未发售</span>' : '') +
@@ -3957,7 +3957,7 @@ footer { color: var(--c7); padding: 16px 0 24px; border-top: 1px solid var(--c15
       ? '<img src="' + escapeHtml(dCover) + '"' +
         (coverSrcset(dCover) ? ' srcset="' + coverSrcset(dCover) + '" sizes="(max-width: 640px) 42vw, 220px"' : '') +
         (dFallback ? ' data-fb="' + escapeHtml(dFallback) + '"' : '') +
-        ' decoding="async" alt="" onerror="var f=this.dataset.fb;if(f){this.src=f;delete this.dataset.fb}else{this.style.display=\'none\'}">'
+        ' decoding="async" alt="">'
       : '<span>无封面</span>';
     var detailTitle = item.cn || item.n || '未知游戏';
     // 名字牌 = 作品名：30ms/字打字机开场（字段列表立即渲染，见下方 detailMeta）
@@ -7020,6 +7020,35 @@ footer { color: var(--c7); padding: 16px 0 24px; border-top: 1px solid var(--c15
       }).catch(function () {});
     });
   }
+
+  // 封面图片的加载 / 失败兜底改为事件委托：CSP 已去掉 script-src 的 'unsafe-inline'
+  // （见 <meta http-equiv="Content-Security-Policy">），内联 onload / onerror 属性会被浏览器直接拒绝。
+  // load / error 都不冒泡，必须在捕获阶段监听；判定口径与原先的内联属性一一对应：
+  // 卡片与存档槽封面 = 父元素 .cover（加载完加 loaded、彻底失败加 noimg），详情封面 = #detailCover（只隐藏）。
+  // 注册位置必须晚于上面「通知 SW 删坏图」的捕获监听 —— 同一目标同一阶段按注册顺序执行，
+  // 先让 SW 读走真正失败的那个 URL，再换 src 兜底，否则 SW 会把兜底图从缓存里删掉。
+  document.addEventListener('load', function (e) {
+    var img = e.target;
+    if (!img || img.tagName !== 'IMG') return;
+    var box = img.parentElement;
+    if (box && box.classList && box.classList.contains('cover')) box.classList.add('loaded');
+  }, true);
+  document.addEventListener('error', function (e) {
+    var img = e.target;
+    if (!img || img.tagName !== 'IMG') return;
+    var box = img.parentElement;
+    var isCard = !!(box && box.classList && box.classList.contains('cover'));
+    var isDetail = !!(box && box.id === 'detailCover');
+    if (!isCard && !isDetail) return;
+    var fb = img.dataset.fb;
+    if (fb) {
+      img.src = fb;
+      delete img.dataset.fb;
+    } else {
+      img.style.display = 'none';
+      if (isCard) box.classList.add('noimg');
+    }
+  }, true);
 })();
 </script>
 </body>
