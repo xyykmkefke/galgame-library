@@ -977,8 +977,10 @@ await acquireBrowserLock({ label: 'galgame-verify' });
     const fontfaces = await cdp.evaluate("fetch('fonts/fontfaces.css').then((r)=>r.text())");
     const ffCount = (fontfaces.match(/@font-face/g) || []).length;
     const ffFamily = (fontfaces.match(/font-family:\s*"Ark Pixel 12"/g) || []).length;
+    const ffStatuses = await cdp.evaluate(`Promise.all(${JSON.stringify([...fontfaces.matchAll(/url\(["']?([^"')]+)["']?\)/g)].map((m) => m[1]))}.map((u) => fetch(new URL(u, new URL('fonts/fontfaces.css', location.href))).then((r) => [u, r.status])))`);
     check('三条 Ark Pixel 12 @font-face（latin / ja / zh_hans）',
-      ffCount === 3 && ffFamily === 3, ffCount + ' 条 @font-face');
+      ffCount === 3 && ffFamily === 3 && ffStatuses.length === 3 && ffStatuses.every((x) => x[1] === 200),
+      ffCount + ' 条 @font-face ' + JSON.stringify(ffStatuses));
     const cspMeta = await cdp.evaluate(
       "(document.querySelector('meta[http-equiv=\"Content-Security-Policy\"]') || {}).content || ''");
     check('CSP 放行字体本源（font-src self）', /font-src\s+'self'/.test(cspMeta));
@@ -2209,19 +2211,23 @@ await acquireBrowserLock({ label: 'galgame-verify' });
     // 每选一张后界面会重绘（选中态要刷新），节点会失效 —— 必须逐次重新查询，不能一次拿两个节点连点。
     await cdp.evaluate("(() => { if (document.getElementById('bulkBar').hidden) document.getElementById('bulkBtn').click(); return null; })()");
     await sleep(200);
-    await cdp.evaluate("document.querySelector('.card [data-act=\"select\"]').click()");
+    await cdp.evaluate("document.querySelector('#mineGrid .card [data-act=\"select\"]').click()");
     await sleep(250);
-    await cdp.evaluate("(() => { const b = [...document.querySelectorAll('.card [data-act=\"select\"]')].find((x) => x.getAttribute('aria-pressed') !== 'true'); if (b) b.click(); return null; })()");
+    await cdp.evaluate("(() => { const b = [...document.querySelectorAll('#mineGrid .card [data-act=\"select\"]')].find((x) => x.getAttribute('aria-pressed') !== 'true'); if (b) b.click(); return null; })()");
     await sleep(250);
     const bulkState = await cdp.evaluate(`(() => {
-      const boxes = [...document.querySelectorAll('.card [data-act="select"]')];
+      const boxes = [...document.querySelectorAll('#mineGrid .card [data-act="select"]')];
+      const slotSel = document.querySelectorAll('#slotGrid .card.slot.selected').length;
+      const slotBox = document.querySelectorAll('#slotGrid .card.slot [data-act="select"][aria-pressed="true"]').length;
       return [document.getElementById('bulkCount').textContent.trim(),
-        boxes.length, boxes.filter((b) => b.getAttribute('aria-pressed') === 'true').length];
+        boxes.length, boxes.filter((b) => b.getAttribute('aria-pressed') === 'true').length,
+        slotSel, slotBox];
     })()`);
-    // 这套验收的收藏只有 1 条（上面刚加入），所以只能选 1 张；这里守「计数 == 实际选中数」而非固定 2。
+    // 这套验收的收藏只有 1 条（上面刚加入），所以只能选 1 张；这里守「计数 == 实际选中数」且存档槽同步反馈。
     const bulkCountNum = Number((/已选\s*(\d+)\s*部/.exec(bulkState[0]) || [])[1]);
     check('批量计数与实际选中数一致',
-      bulkState[1] >= 1 && bulkCountNum === bulkState[2] && bulkCountNum >= 1, JSON.stringify(bulkState));
+      bulkState[1] >= 1 && bulkCountNum === bulkState[2] && bulkCountNum >= 1 && bulkState[3] === bulkCountNum && bulkState[4] === bulkCountNum,
+      JSON.stringify(bulkState));
     const bulkCancel = await cdp.evaluate(`(() => {
       const btn = document.querySelector('[data-bulk="cancel"]');
       if (btn) btn.click();
