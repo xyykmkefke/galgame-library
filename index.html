@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Galgame 库 · 我的游玩</title>
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-b0yXYO2L4+jj+fzziTPfxB6B/zWbAD9mUFKRZ7HE6zE=' 'sha256-o0YflysCYfXOp0MsxlngyBsMdgwKYDgeLAuyfjK1LKQ=' https://gcore.jsdelivr.net https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data: https:; connect-src 'self' https://api.github.com https://raw.githubusercontent.com https://gist.githubusercontent.com https://gcore.jsdelivr.net https://cdn.jsdelivr.net; worker-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-b0yXYO2L4+jj+fzziTPfxB6B/zWbAD9mUFKRZ7HE6zE=' 'sha256-Mpqu6K7YJdPTh2QJThMRXdeq5Omf37iidiwed/WmnNQ=' https://gcore.jsdelivr.net https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data: https:; connect-src 'self' https://api.github.com https://raw.githubusercontent.com https://gist.githubusercontent.com https://gcore.jsdelivr.net https://cdn.jsdelivr.net; worker-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="icon" href="icons/icon-192.png" sizes="192x192" type="image/png">
@@ -840,6 +840,93 @@ footer { color: var(--c7); padding: 16px 0 24px; border-top: 1px solid var(--c15
   .modal-panel { flex-direction: column; max-height: 82vh; }
   .detail-cover { flex: none; width: 120px; }
   .toast.sysmsg { bottom: 84vh; }
+}
+
+/* ==========================================================================
+   次要界面减重 + 窄屏触控（art10h）：统计卡分主次 / 筛选行减重 /
+   未收藏章默认隐藏 / 窄屏侧栏压成一行 / 窄屏筛选收起 / 44px 命中区
+   ========================================================================== */
+
+/* ---- 统计卡分主次：关键指标大、次要指标小、0 值更小且降饱和 ---- */
+/* flex 默认 stretch 会把同一行里的小卡撑到关键指标的高度，主次又糊成一样；改 flex-start */
+.stat-cards { align-items: flex-start; }
+.stat-card.key { padding: 10px 14px; min-width: 150px; }
+.stat-card.key b { font-size: 24px; line-height: 1.3; }
+.stat-card.key span { color: var(--c14); }
+.stat-card.sub { background: none; border: 1px solid var(--c15); padding: 6px 10px; min-width: 96px; }
+.stat-card.sub b { font-size: 13px; color: var(--c14); }
+.stat-card.zero { background: none; border: 1px solid var(--c15); padding: 4px 8px; min-width: 72px; }
+.stat-card.zero b { font-size: 12px; color: var(--c7); }
+/* 覆盖率是百分比，与「计数」不是同一种语义：不占实心蓝，数值改青色 */
+.stat-cards.coverage .stat-card { background: none; border: 1px solid var(--c15); padding: 6px 10px; min-width: 96px; }
+.stat-cards.coverage .stat-card b { font-size: 13px; color: var(--c11); }
+.stat-cards.coverage .stat-card.zero b { color: var(--c7); }
+
+/* ---- 筛选行减重：原来 5 个 select + 7 个按钮全是 2px 灰框，是报头最重的元素 ----
+   改成 1px 深灰框 + 1px 浅灰底线；:where() 压低特异性，hover / focus 的黄色描边仍然生效 */
+:where(.row2) select,
+:where(.row2) .adv-filter,
+:where(.row2) .btn {
+  border: 1px solid var(--c15);
+  border-bottom-color: var(--c7);
+}
+
+/* ---- 「未收藏」章默认隐藏：默认状态下零信息量，却各占一个黑块压住封面左下角 ----
+   只在已收藏时显示状态章（.badge.status.s-* 仍然显示） */
+.card .badge.status.none { display: none; }
+
+/* ---- 窄屏 / 粗指针：44px 命中区 ---- */
+@media (pointer: coarse), (max-width: 768px) {
+  /* 详情信息区链接：只加命中区高度 / 最小宽度，不改 chip 的排版结构 */
+  .inlink { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; min-width: 44px; }
+  /* 页脚与统计页数据来源链接 */
+  footer a, .footer-link, .stats-src a {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 44px;
+    min-width: 44px;
+  }
+  .btn.theme-toggle { min-width: 44px; }
+  .years .pill { min-width: 44px; }
+}
+
+/* ---- 窄屏（≤768px）：侧栏 11 项逐行铺开占 ~600px → 压成单行横向滚动导航条 ---- */
+@media (max-width: 768px) {
+  .adv-layout { display: block; }
+  .advmenu { position: static; flex: none; margin-bottom: 8px; }
+  .advmenu-list {
+    flex-direction: row;
+    flex-wrap: nowrap;
+    gap: 6px;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+    padding: 2px 0 6px;
+    /* 右缘渐隐：提示后面还有导航项（只裁可见区，不撑宽、不产生溢出）。
+       渐隐带取 20px：再宽就会把下一项露出的那 10px 也一起吃掉，反而看不出「还能滑」 */
+    -webkit-mask-image: linear-gradient(to right, #000 0, #000 calc(100% - 20px), transparent 100%);
+    mask-image: linear-gradient(to right, #000 0, #000 calc(100% - 20px), transparent 100%);
+  }
+  .advmenu-list::-webkit-scrollbar { display: none; }
+  .advmenu-list > li { flex: 0 0 auto; }
+  .advmenu-item {
+    width: auto;
+    min-width: 44px;
+    min-height: 44px;
+    padding: 8px 12px;
+    text-align: center;
+    white-space: nowrap;
+    border-left-width: 1px;
+    border-bottom: 3px solid transparent;
+  }
+  /* 横向排布后「黄色左条」改「黄色底条」 */
+  .advmenu-item.active { border-left-color: var(--c1); border-bottom-color: var(--c13); }
+
+  /* 窄屏筛选行：只留 2 个主筛选（题材 / 排序），次要筛选收进「高级筛选」折叠区
+     （.in-sheet 时在筛选抽屉里全部展开；.adv-open 时点「高级筛选」展开） */
+  .filters:not(.adv-open):not(.in-sheet) .adv-filter { display: none; }
 }
 </style>
 </head>
@@ -4432,9 +4519,15 @@ footer { color: var(--c7); padding: 16px 0 24px; border-top: 1px solid var(--c15
     return total ? (n / total * 100).toFixed(1) : '0.0';
   }
 
-  function statCards(list) {
-    return '<div class="stat-cards">' + list.map(function (item) {
-      return '<div class="stat-card"><b>' + escapeHtml(String(item[0])) + '</b><span>' +
+  // item = [值, 标签, 层级?]；层级 'key' = 关键指标（大），'sub' = 次要指标（小）。
+  // variant = 容器修饰类（如 'coverage'：百分比语义，不占实心蓝）。
+  // 0 / 无数据的非关键指标自动降饱和 + 更小，避免「我的收藏 0」与「9077 全库条目」一样大。
+  function statCards(list, variant) {
+    return '<div class="stat-cards' + (variant ? ' ' + variant : '') + '">' + list.map(function (item) {
+      var val = String(item[0]);
+      var cls = 'stat-card' + (item[2] ? ' ' + item[2] : '');
+      if (item[2] !== 'key' && /^(0|0\.0+%?|—|未知)$/.test(val)) cls += ' zero';
+      return '<div class="' + cls + '"><b>' + escapeHtml(val) + '</b><span>' +
         escapeHtml(String(item[1])) + '</span></div>';
     }).join('') + '</div>';
   }
@@ -4547,13 +4640,13 @@ footer { color: var(--c7); padding: 16px 0 24px; border-top: 1px solid var(--c15
         ? '<p class="hint" id="statsPartial">' + scope.note + '</p>'
         : '') +
       '<div class="stats-sec">' + statCards([
-        [total, '全库条目'],
-        [minY <= maxY ? minY + '–' + maxY : '未知', '发售年份跨度'],
-        [scoreN ? (sumS / scoreN).toFixed(2) : '—', '平均评分'],
-        [mineN, '我的收藏'],
-        [nsN, 'R18 标记'],
-        [voN, 'VNDB 匹配'],
-        [ymN, '月幕匹配']
+        [total, '全库条目', 'key'],
+        [minY <= maxY ? minY + '–' + maxY : '未知', '发售年份跨度', 'key'],
+        [scoreN ? (sumS / scoreN).toFixed(2) : '—', '平均评分', 'key'],
+        [mineN, '我的收藏', 'sub'],
+        [nsN, 'R18 标记', 'sub'],
+        [voN, 'VNDB 匹配', 'sub'],
+        [ymN, '月幕匹配', 'sub']
       ]) + '</div>' +
       '<div class="stats-sec"><h3>字段覆盖率</h3>' + statCards([
         [percent(dateN, total) + '%', '发售日'],
@@ -4562,7 +4655,7 @@ footer { color: var(--c7); padding: 16px 0 24px; border-top: 1px solid var(--c15
         [percent(plN, total) + '%', '平台'],
         [percent(devN, total) + '%', '开发商'],
         [percent(genreN, total) + '%', '题材']
-      ]) + '</div>' +
+      ], 'coverage') + '</div>' +
       '<div class="stats-sec"><h3>年份分布（按十年）</h3>' + barRows(decadeEntries, total) + '</div>' +
       '<div class="stats-sec"><h3>平台 Top 10</h3>' + barRows(topEntries(plats, 10), total, 'data-stat-platform') + '</div>' +
       '<div class="stats-sec"><h3>开发商 Top 10</h3>' + barRows(topEntries(devs, 10), total, 'data-stat-dev') + '</div>' +
@@ -5502,6 +5595,17 @@ footer { color: var(--c7); padding: 16px 0 24px; border-top: 1px solid var(--c15
   // ---- 主菜单导航（原 tab 切换 + 命令面板的导航职责并入） ----
   // 命令面板（#palette / Ctrl K）已删除：搜索并入主菜单顶部输入行，
   // 原面板的检索由 #search 的全库搜索承担。
+  // 窄屏侧栏是单行横滑导航：切页后把当前项滚进可视区。
+  // 只改横向 scrollLeft，不触发页面纵向滚动（scrollIntoView 会连带滚页面）。
+  function revealActiveNav() {
+    var list = document.querySelector('.advmenu-list');
+    var act = list && list.querySelector('.advmenu-item.active');
+    if (!list || !act || list.scrollWidth <= list.clientWidth) return;
+    var lr = list.getBoundingClientRect();
+    var ar = act.getBoundingClientRect();
+    list.scrollLeft = Math.max(0, list.scrollLeft + (ar.left - lr.left) - 8);
+  }
+
   function setPage(page) {
     if (PAGES.indexOf(page) < 0) return;
     closeFilterSheet();
@@ -5524,6 +5628,7 @@ footer { color: var(--c7); padding: 16px 0 24px; border-top: 1px solid var(--c15
     render();
     // 主菜单切换 = 硬切，无过渡
     window.scrollTo({ top: 0, behavior: 'auto' });
+    revealActiveNav();
   }
 
   // 兼容旧调用点（空态按钮 / 统计跳转 / 摇一部等）：'all' → 作品一览，'mine' → 游玩记录
