@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Galgame 库 · 我的游玩</title>
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-b0yXYO2L4+jj+fzziTPfxB6B/zWbAD9mUFKRZ7HE6zE=' 'sha256-Mpqu6K7YJdPTh2QJThMRXdeq5Omf37iidiwed/WmnNQ=' https://gcore.jsdelivr.net https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data: https:; connect-src 'self' https://api.github.com https://raw.githubusercontent.com https://gist.githubusercontent.com https://gcore.jsdelivr.net https://cdn.jsdelivr.net; worker-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-b0yXYO2L4+jj+fzziTPfxB6B/zWbAD9mUFKRZ7HE6zE=' 'sha256-e9cC7RH3NIy2/pzw8SNE/s6BEPwJOqbtHSkHyA64ly4=' https://gcore.jsdelivr.net https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data: https:; connect-src 'self' https://api.github.com https://raw.githubusercontent.com https://gist.githubusercontent.com https://gcore.jsdelivr.net https://cdn.jsdelivr.net; worker-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="icon" href="icons/icon-192.png" sizes="192x192" type="image/png">
@@ -927,6 +927,12 @@ footer { color: var(--c7); padding: 16px 0 24px; border-top: 1px solid var(--c15
   /* 窄屏筛选行：只留 2 个主筛选（题材 / 排序），次要筛选收进「高级筛选」折叠区
      （.in-sheet 时在筛选抽屉里全部展开；.adv-open 时点「高级筛选」展开） */
   .filters:not(.adv-open):not(.in-sheet) .adv-filter { display: none; }
+}
+
+/* 桌面端 12 个筛选常显，「高级筛选」在这里是空操作（.adv-open 的折叠语义只在 ≤768px 生效），
+   直接隐藏，避免留一个点了没反应的按钮。 */
+@media (min-width: 769px) {
+  #advFilterToggle { display: none; }
 }
 </style>
 </head>
@@ -4665,9 +4671,9 @@ footer { color: var(--c7); padding: 16px 0 24px; border-top: 1px solid var(--c15
         ['已通关', statusCounts.done], ['弃坑', statusCounts.drop]
       ], mineN || 1) + '</div>' +
       '<div class="stats-sec"><h3>我的时长（估算）</h3>' + statCards([
-        [mineTimedN ? Math.round(mineMin / 60) + ' 小时' : '—', '收藏总时长'],
-        [mineTimedN ? Math.round(doneMin / 60) + ' 小时' : '—', '已通关'],
-        [mineTimedN ? Math.round(todoMin / 60) + ' 小时' : '—', '想玩 + 在玩']
+        [mineTimedN ? Math.round(mineMin / 60) + ' 小时' : '—', '收藏总时长', 'key'],
+        [mineTimedN ? Math.round(doneMin / 60) + ' 小时' : '—', '已通关', 'sub'],
+        [mineTimedN ? Math.round(todoMin / 60) + ' 小时' : '—', '想玩 + 在玩', 'sub']
       ]) + '<p class="hint">时长来自 VNDB 游玩时长，仅统计已匹配的 ' + mineTimedN +
         ' 部收藏；未匹配 VNDB 或时长为 0 的作品不计入，因此为下限估算。</p></div>' +
       '<div class="stats-sec"><h3>最近浏览</h3>' + recentHtml + '</div>' +
