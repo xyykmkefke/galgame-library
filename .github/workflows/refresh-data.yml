@@ -1,0 +1,67 @@
+name: refresh-data
+
+# 定时刷新 galgame 数据：主库增量 + 2025+ 新作索引 + 重建系列/别名/拼音。
+# 安全约定：
+#   1) snapshot-enrich 必须在重建（fetch-data）之前跑——否则比快照新的补全字段
+#      会被静默抹掉（README 记录过 v2.31.0 一次性丢 877 条别名）。
+#   2) 不在此自动流程里做「整包重抓扩展库 fetch-vndb-extra / 月幕 / 深度 enrich」，
+#      这些耗时且顺序敏感，按季度人工执行（README 命令清单）。
+#   3) fetch-data 默认增量（复用分桶缓存）；fetch-recent-index --apply 比现有少 10% 会拒绝。
+# 失败时不提交（线上保留旧数据），并自动开 issue 告警。
+on:
+  schedule:
+    - cron: '41 4 1 * *'   # 每月 1 日 04:41 UTC（低峰分钟，避开整点拥堵）
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  issues: write
+
+concurrency:
+  group: refresh-data
+  cancel-in-progress: false
+
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: 安装依赖
+        run: npm ci
+
+      - name: 快照 + 增量抓取 + 重建 + 校验
+        # 任一步失败即终止，后续不会提交（旧数据保留）。
+        run: |
+          npm run snapshot-enrich
+          npm run fetch-data
+          npm run fetch-recent-index -- --apply
+          npm run build-pinyin
+          npm run build-series
+          npm run build-alias-groups
+          npm run check-data
+          npm run check-version
+
+      - name: 有变更才自动提交
+        uses: stefanzweifel/git-auto-commit-action@v7
+        with:
+          commit_message: "chore(data): 定时自动刷新"
+
+      - name: 失败时告警
+        if: failure()
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          body="定时数据刷新失败（$(date -u +%Y-%m-%dT%H:%MZ)），线上保留上一次成功数据。日志：${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
+          num=$(gh issue list --state open --search "数据刷新失败 in:title" --json number --jq '.[0].number // empty')
+          if [ -n "$num" ]; then
+            gh issue comment "$num" --body "$body"
+          else
+            gh issue create --title "数据刷新失败" --body "$body"
+          fi
