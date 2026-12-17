@@ -45,6 +45,8 @@ jobs:
           npm run fetch-vndb-relations
           npm run build-series
           npm run build-alias-groups
+          # 该 16MB 索引仅供 fill 补别名；check 的语言白名单校验设计为「无索引即跳过」（CI 常态），用完移除恢复常态
+          rm -f data/build/vndb-titles.json
           npm run check-data
 
       - name: 有变更才自动提交
