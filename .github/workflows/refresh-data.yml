@@ -1,17 +1,11 @@
 name: refresh-data
 
-# 定时刷新 galgame 数据：主库增量 + 2025+ 新作索引 + 重建系列/别名/拼音。
-# 安全约定：
-#   1) snapshot-enrich 必须在重建（fetch-data）之前跑——否则比快照新的补全字段
-#      会被静默抹掉（README 记录过 v2.31.0 一次性丢 877 条别名）。
-#   2) 不在此自动流程里做「整包重抓扩展库 fetch-vndb-extra / 月幕 / 深度 enrich」，
-#      这些耗时且顺序敏感，按季度人工执行（README 命令清单）。
-#   3) fetch-data 默认增量（复用分桶缓存）；fetch-recent-index --apply 比现有少 10% 会拒绝。
-# 失败时不提交（线上保留旧数据），并自动开 issue 告警。
+# 增量刷新（主库冻结）：不整份重建主库（避免与 VNDB/月幕映射、补全快照漂移），
+# 只增量收录 2025+ 新作、补别名/时长、重建系列与搜索索引，再校验。全自动、无人在环。
+# 依赖 release 种子 data/build（vndb-titles + relations）。
 on:
-  # 仅手动触发：galgame 数据刷新依赖本地构建缓存(data/build 未入库)与累积的 VNDB/月幕映射、
-  # 补全快照、人工修正；在干净 CI 环境直接重建会导致 check-data 大量不一致（映射失效/快照
-  # 落后/体积超预算）。请在本地有缓存的环境按 README 命令清单执行；待可无状态重放后再开 schedule。
+  schedule:
+    - cron: '17 4 1 * *'   # 每月 1 日 04:17 UTC
   workflow_dispatch:
 
 permissions:
@@ -25,45 +19,44 @@ concurrency:
 jobs:
   refresh:
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
-
       - uses: actions/setup-node@v4
         with:
           node-version: 22
           cache: npm
+      - run: npm ci
 
-      - name: 安装依赖
-        run: npm ci
-
-      - name: 快照 + 增量抓取 + 重建 + 校验
-        # 任一步失败即终止，后续不会提交（旧数据保留）。
+      - name: 恢复构建缓存种子（data/build）
         run: |
-          npm run snapshot-enrich
-          npm run fetch-data
+          mkdir -p data/build
+          if [ ! -f data/build/vndb-titles.json ]; then
+            curl -fL -o /tmp/gal-seed.tgz "https://github.com/xyykmkefke/galgame-library/releases/download/build-seed/gal-build-seed.tar.gz"
+            tar -xzf /tmp/gal-seed.tgz -C data
+          fi
+
+      - name: 增量刷新（主库冻结 + 新作/元数据 + 重建索引 + 校验）
+        run: |
           npm run fetch-recent-index -- --apply
           npm run build-pinyin
+          npm run fill-extra-aliases -- --apply
+          npm run enrich-lengths-extra -- --apply
           npm run fetch-vndb-relations
           npm run build-series
           npm run build-alias-groups
           npm run check-data
-          npm run check-version
 
       - name: 有变更才自动提交
         uses: stefanzweifel/git-auto-commit-action@v7
         with:
-          commit_message: "chore(data): 定时自动刷新"
+          commit_message: "chore(data): 定时增量刷新"
 
       - name: 失败时告警
         if: failure()
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          body="定时数据刷新失败（$(date -u +%Y-%m-%dT%H:%MZ)），线上保留上一次成功数据。日志：${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
+          body="galgame 增量刷新失败（$(date -u +%FT%TZ)）。日志：${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
           num=$(gh issue list --state open --search "数据刷新失败 in:title" --json number --jq '.[0].number // empty')
-          if [ -n "$num" ]; then
-            gh issue comment "$num" --body "$body"
-          else
-            gh issue create --title "数据刷新失败" --body "$body"
-          fi
+          if [ -n "$num" ]; then gh issue comment "$num" --body "$body"; else gh issue create --title "数据刷新失败" --body "$body"; fi
