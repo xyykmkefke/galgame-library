@@ -9,8 +9,9 @@ name: refresh-data
 #   3) fetch-data 默认增量（复用分桶缓存）；fetch-recent-index --apply 比现有少 10% 会拒绝。
 # 失败时不提交（线上保留旧数据），并自动开 issue 告警。
 on:
-  schedule:
-    - cron: '41 4 1 * *'   # 每月 1 日 04:41 UTC（低峰分钟，避开整点拥堵）
+  # 仅手动触发：galgame 数据刷新依赖本地构建缓存(data/build 未入库)与累积的 VNDB/月幕映射、
+  # 补全快照、人工修正；在干净 CI 环境直接重建会导致 check-data 大量不一致（映射失效/快照
+  # 落后/体积超预算）。请在本地有缓存的环境按 README 命令清单执行；待可无状态重放后再开 schedule。
   workflow_dispatch:
 
 permissions:
