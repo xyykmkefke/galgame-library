@@ -43,6 +43,7 @@ jobs:
           npm run fetch-data
           npm run fetch-recent-index -- --apply
           npm run build-pinyin
+          npm run fetch-vndb-relations
           npm run build-series
           npm run build-alias-groups
           npm run check-data
