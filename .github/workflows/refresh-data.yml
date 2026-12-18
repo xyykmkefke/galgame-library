@@ -48,6 +48,7 @@ jobs:
           # 该 16MB 索引仅供 fill 补别名；check 的语言白名单校验设计为「无索引即跳过」（CI 常态），用完移除恢复常态
           rm -f data/build/vndb-titles.json
           npm run check-data
+          node scripts/sync-stats.mjs   # 数据刷新后自动对齐 README/HANDOVER 统计数字，避免文档漂移
 
       - name: 有变更才自动提交
         uses: stefanzweifel/git-auto-commit-action@v7
