@@ -999,10 +999,13 @@ await acquireBrowserLock({ label: 'galgame-verify' });
       return bad;
     })()`);
     check('全站无 transition（PC-98 硬切，唯一允许 steps()）', transCount === 0, transCount + ' 条');
-    const fontFamily = await cdp.evaluate(
-      "(() => { const s=getComputedStyle(document.body); return [s.fontFamily.indexOf('Ark Pixel 12') >= 0, s.fontSize]; })()");
-    check('全站像素字体与 12px 基准字号',
-      fontFamily[0] === true && fontFamily[1] === '12px', String(fontFamily));
+    // 2026-12-18 UX 优先重构：正文改为清晰无衬线、字号抬到 ≥14px；像素字降级为「装饰」
+    // （仅品牌 / 序号 / 年份药丸等使用）。旧断言「全站像素字 + 12px」与新方向冲突，改判读法。
+    const fontUx = await cdp.evaluate(
+      "(() => { const b=getComputedStyle(document.body); const p=document.querySelector('.years .pill'); return [b.fontFamily, parseFloat(b.fontSize), p ? getComputedStyle(p).fontFamily : '']; })()");
+    check('正文清晰无衬线、字号≥14px；像素字仅保留于装饰（年份药丸）',
+      fontUx[0].indexOf('Ark Pixel') < 0 && fontUx[1] >= 14 && fontUx[2].indexOf('Ark Pixel 12') >= 0,
+      String(fontUx));
 
     // ---------- 作品一览 = 存档槽阵列 ----------
     const slotInfo = await cdp.evaluate(`(() => {
