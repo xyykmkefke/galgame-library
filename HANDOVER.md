@@ -5321,3 +5321,19 @@ Edge 158 起，`msedge.exe` 的 launcher 会立刻 `exit 0`，把真正的浏览
 ### 161.4 验收
 
 `check-version` **67/67**、`check-data` **0 问题**（9077 条 / 3520KB）、`verify` **295/295**。
+## 162. galgame 审查修复：阻断 + 重要 + 批次3（2026-12-19）
+
+### 162.1 改动范围
+
+按 `frontend-opt/evidence/review-20261219/fix-plan-20261219.md` 修完阻断 B-01~B-03、重要 G-1~G-9 与批次3关联项；只改本仓，未改 `data/`，未跑 `verify`（主控终审）。
+
+### 162.2 关键改动
+
+- B-01：侧栏 sticky 偏移改由 `--header-h` 变量驱动（JS `ResizeObserver` 观察页头写实际高度；字体就绪与 resize 兜底），`.advmenu { top: calc(var(--header-h,60px)+8px) }`。
+- B-02：主网格 `slotHtml` 卡片补评分徽标（与 `cardHtml` 同口径取 `x.s`，复用 `.badge.score`），未换用/删 `cardHtml`。
+- B-03：≤768px 取消页头吸顶并压缩首屏头部，补「回到搜索」固定入口 `#toSearch`。
+- G-1 桌面隐藏 `#filterToggle`；G-2 窄屏短 placeholder + 搜索框下可展开「搜索语法」；G-3 页头总数改为扩展库加载状态、就绪后隐藏，统一以结果条为准；G-4 `.shared-notice` 移入 `.adv-pages`；G-5 像素字只留 `.slot-no`；G-6 页脚底部留白避开回顶；G-7 未收藏卡主操作改带框「＋记录」；G-8 卡片 `align-items:start`；G-9 两遮罩统一半透明并在 `AGENTS.md` 登记例外。
+
+### 162.3 验收
+
+`check-csp` OK（改内联脚本已 `--write` 重算哈希）、`check-version` **69/69**、`check-data` **0 问题**、`a11y --check` **0 violation**。

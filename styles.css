@@ -254,7 +254,7 @@ input[type="search"], input[type="text"], input[type="password"] {
 
 /* ---- ADV 主布局 ---- */
 .adv-layout { display: flex; gap: 16px; align-items: flex-start; padding-top: 16px; }
-.advmenu { flex: 0 0 180px; position: sticky; top: 60px; }
+.advmenu { flex: 0 0 180px; position: sticky; top: calc(var(--header-h, 60px) + 8px); }
 .advmenu .search { position: relative; margin-bottom: 8px; }
 .advmenu .search svg { position: absolute; left: 8px; top: 50%; transform: translateY(-50%); width: 16px; height: 16px; stroke: var(--c7); fill: none; }
 .advmenu .search input { width: 100%; padding-left: 30px; }
@@ -312,7 +312,7 @@ input[type="search"], input[type="text"], input[type="password"] {
 .slots-head b { color: var(--c13); font-weight: 400; }
 
 .grid { display: grid; gap: 8px; }
-.grid.slots { grid-template-columns: repeat(auto-fill, 120px); }
+.grid.slots { grid-template-columns: repeat(auto-fill, 120px); align-items: start; }
 .grid.mine-mode { grid-template-columns: repeat(auto-fill, 140px); margin-top: 8px; }
 .grid.mine-mode.timeline { display: block; }
 
@@ -675,7 +675,7 @@ input[type="search"], input[type="text"], input[type="password"] {
 /* ---- 帮助 / 设置 / 云同步弹窗 ---- */
 .help { position: fixed; inset: 0; z-index: 60; display: flex; align-items: center; justify-content: center; }
 .help[hidden] { display: none; }
-.help-mask { position: absolute; inset: 0; background: var(--c0); }
+.help-mask { position: absolute; inset: 0; background: rgba(0, 0, 0, .62); }
 .help-panel {
   position: relative;
   width: min(560px, 92vw);
@@ -777,7 +777,7 @@ button.bar-row:hover .lbl { color: var(--c13); }
 /* ---- 回顶 / 页脚 ---- */
 .totop { position: fixed; right: 16px; bottom: 16px; z-index: 40; min-width: 44px; min-height: 44px; background: var(--c1); border: var(--bd); color: var(--c13); cursor: pointer; }
 .totop[hidden] { display: none; }
-footer { color: var(--c7); padding: 16px 0 24px; border-top: 1px solid var(--c15); margin-top: 16px; }
+footer { color: var(--c7); padding: 16px 0 72px; border-top: 1px solid var(--c15); margin-top: 16px; }
 .footer-link { background: none; border: none; color: var(--c11); cursor: pointer; font: inherit; padding: 0; }
 .footer-link:hover { color: var(--c13); }
 footer a { text-decoration: underline; text-underline-offset: 2px; }
@@ -894,6 +894,8 @@ footer a { text-decoration: underline; text-underline-offset: 2px; }
    直接隐藏，避免留一个点了没反应的按钮。 */
 @media (min-width: 769px) {
   #advFilterToggle { display: none; }
+  /* G-1：桌面筛选区常显，#filterToggle 是重复入口且点击会把筛选区搬进全屏遮罩抽屉，隐藏之 */
+  #filterToggle { display: none !important; }
 }
 
 /* ==========================================================================
@@ -1021,3 +1023,29 @@ body { font-variant-numeric: tabular-nums; }
   .filters select, .filters input { font-size: 16px; }
   select, input, textarea { font-size: 16px; }
 }
+/* ===== 2026-12-19 审查修复（B-03 / G-2 / G-4 / G-7）===== */
+
+/* B-03：窄屏取消页头吸顶，并压缩首屏头部高度，把视口尽量还给内容 */
+@media (max-width: 768px) {
+  header { position: static; }
+  header .topbar { padding: 6px 0; }
+  .adv-layout { padding-top: 10px; }
+  .resultbar { padding: 4px 0; }
+}
+
+/* B-03：窄屏「回到搜索」固定入口（左侧，与右侧回顶按钮对称；桌面搜索常驻侧栏顶部，隐藏） */
+.tosearch { left: 16px; right: auto; min-width: auto; padding: 0 12px; display: none; }
+@media (max-width: 768px) { .tosearch { display: inline-flex; } }
+
+/* G-4：.shared-notice 已移入 .adv-pages，去掉自身居中 padding，使其与主网格对齐 */
+.adv-pages .shared-notice { max-width: none; padding-left: 0; padding-right: 0; }
+
+/* G-2：窄屏搜索语法提示（默认收起，点开看完整语法；桌面长 placeholder 已含，隐藏省空间） */
+.search-syntax { margin: 2px 0 8px; color: var(--c7); font-size: 14px; }
+.search-syntax summary { cursor: pointer; color: var(--c11); min-height: 24px; display: inline-flex; align-items: center; }
+.search-syntax div { padding: 4px 0; line-height: 1.5; }
+@media (min-width: 769px) { .search-syntax { display: none; } }
+
+/* G-7：未收藏卡片的主操作「＋记录」常显边框与文字，读得出点哪里把游戏记进「我的游玩」 */
+.ctool.add { flex: 0 1 auto; padding: 0 6px; white-space: nowrap; border-color: var(--c7); color: var(--c14); }
+.ctool.add:hover, .ctool.add:focus-visible { border-color: var(--c13); color: var(--c13); }

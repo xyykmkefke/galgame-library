@@ -43,3 +43,7 @@
 
 机检（工作区根执行，四视口 1280/1024/390/320，产出 `audit.json` 与截图）：
 `node frontend-opt/tools/audit-rules.mjs .repos/<本仓> "" frontend-opt/evidence/rules-audit-<日期>`
+## 遮罩口径例外（2026-12-19，G-9 登记）
+
+- 宪章「零半透明」对**详情 / 帮助遮罩层**作例外放宽：`.modal-mask` 与 `.help-mask` 统一为 `rgba(0,0,0,.62)`，两类遮罩必须同值，避免同一交互出现两套观感。
+- 例外只限遮罩背景层；其余面板与章节仍保持零半透明。宪章正文不改，改动依据记在本节与 `HANDOVER.md`。

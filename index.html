@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Galgame 库 · 我的游玩</title>
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-b0yXYO2L4+jj+fzziTPfxB6B/zWbAD9mUFKRZ7HE6zE=' 'sha256-DKVVBfTYpoYjHrhTnRzwwXQTrwsftm0CZv9wq1v9SVM=' https://gcore.jsdelivr.net https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data: https:; connect-src 'self' https://api.github.com https://raw.githubusercontent.com https://gist.githubusercontent.com https://gcore.jsdelivr.net https://cdn.jsdelivr.net; worker-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-b0yXYO2L4+jj+fzziTPfxB6B/zWbAD9mUFKRZ7HE6zE=' 'sha256-xTw7K3c3dnR76WNfWmPrpN+4wgsL25ctQVX+OGq4fwg=' https://gcore.jsdelivr.net https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data: https:; connect-src 'self' https://api.github.com https://raw.githubusercontent.com https://gist.githubusercontent.com https://gcore.jsdelivr.net https://cdn.jsdelivr.net; worker-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="icon" href="icons/icon-192.png" sizes="192x192" type="image/png">
@@ -120,6 +120,10 @@
       <input id="search" type="search" placeholder="搜索游戏名、别名或拼音（空格分隔，-词 排除；可加 开发商:Key / 平台:Switch / 题材:恋爱 / 评分:>=8）" autocomplete="off" aria-label="搜索游戏名">
       <div class="searchhist" id="searchHist" hidden></div>
     </div>
+    <details class="search-syntax">
+      <summary>搜索语法</summary>
+      <div>空格分隔多个词 · <b>-词</b> 排除 · <b>开发商:Key</b> · <b>平台:Switch</b> · <b>题材:恋爱</b> · <b>评分:&gt;=8</b></div>
+    </details>
     <ol class="advmenu-list">
       <li><button class="advmenu-item active" type="button" data-page="works">作品一览</button></li>
       <li><button class="advmenu-item" type="button" data-page="records">游玩记录</button></li>
@@ -134,12 +138,11 @@
     </ol>
   </nav>
 
+  <div class="adv-pages">
   <div class="shared-notice">
     <div class="statusrow" id="statusRow" hidden></div>
     <div class="empty" id="empty" hidden></div>
   </div>
-
-  <div class="adv-pages">
   <section class="page" id="page-works" hidden>
     <div class="notice" id="storageWarn" hidden>
       <span id="storageWarnText">当前浏览器禁用了本地存储，加入的游戏只在本次打开期间有效。请切到「游玩记录」用「导出备份」保存结果。</span>
@@ -428,6 +431,7 @@
   </div>
 </div>
 
+<button class="totop tosearch" id="toSearch" type="button" aria-label="回到搜索" title="回到搜索">搜索</button>
 <button class="totop" id="toTop" type="button" aria-label="回到顶部" title="回到顶部" hidden>↑</button>
 
 <script src="data/galgames.js"></script>
@@ -2732,9 +2736,9 @@
         '</div>' +
       '</a>' +
       '<div class="ctools">' +
-        '<button class="ctool' + (picked ? ' on' : '') + '" type="button" data-act="toggle" aria-pressed="' + picked +
+        '<button class="ctool' + (picked ? ' on' : ' add') + '" type="button" data-act="toggle" aria-pressed="' + picked +
           '" aria-label="' + (picked ? '移出我的游玩' : '加入我的游玩') + '" title="' + (picked ? '移出我的游玩' : '加入我的游玩') + '">' +
-          (picked ? '✓' : '＋') + '</button>' +
+          (picked ? '✓' : '＋记录') + '</button>' +
         '<button class="ctool icon" type="button" data-act="menu" aria-label="更多操作" title="更多操作">⋯</button>' +
       '</div>' +
     '</article>';
@@ -2753,6 +2757,7 @@
     var ymCover = (x.ym && x.ym.i) || '';
     var cover = x.img || ymCover;
     var coverFallback = x.img && ymCover && x.img !== ymCover ? ymCover : '';
+    var score = x.s ? Number(x.s).toFixed(1) : '';
     var statusBadge = entry
       ? '<span class="badge status s-' + escapeHtml(entry.s || 'done') + '">' + escapeHtml(STATUS[entry.s] || '已通关') + '</span>'
       : '<span class="badge status none">未收藏</span>';
@@ -2771,6 +2776,7 @@
             ' alt="">' : '') +
           '<span class="ph">' + escapeHtml(initial) + '</span>' +
           '<span class="slot-no">' + escapeHtml(slotLabel) + '</span>' +
+          (score ? '<span class="badge score">' + score + '</span>' : '<span class="badge score none">暂无</span>') +
           (upcoming ? '<span class="badge upcoming">未发售</span>' : '') +
           statusBadge +
         '</div>' +
@@ -2780,9 +2786,9 @@
         '</div>' +
       '</a>' +
       '<div class="ctools">' +
-        '<button class="ctool' + (picked ? ' on' : '') + '" type="button" data-act="toggle" aria-pressed="' + picked +
+        '<button class="ctool' + (picked ? ' on' : ' add') + '" type="button" data-act="toggle" aria-pressed="' + picked +
           '" aria-label="' + (picked ? '移出我的游玩' : '加入我的游玩') + '" title="' + (picked ? '移出我的游玩' : '加入我的游玩') + '">' +
-          (picked ? '✓' : '＋') + '</button>' +
+          (picked ? '✓' : '＋记录') + '</button>' +
         '<button class="ctool icon" type="button" data-act="menu" aria-label="更多操作" title="更多操作">⋯</button>' +
       '</div>' +
     '</article>';
@@ -3248,6 +3254,7 @@
     renderContinueSeries();
     writeHash();
     savePrefs();
+    updateDataHint();
   }
 
   // ---- 详情弹窗：大图、元信息、收藏状态、Bangumi 跳转 ----
@@ -6320,7 +6327,18 @@
   function updateDataHint() {
     var el = $('dataHint');
     if (!el) return;
-    el.textContent = DATA.length ? '共 ' + DATA.length + ' 部' : '数据未就绪';
+    // G-3：页头不再显示作品总数（与结果条「N 部」是两套口径，同屏会互相矛盾）。
+    // 这里只承担扩展库加载状态提示，全库就绪后隐藏，作品总数统一以结果条为准。
+    if (fullReady) {
+      el.hidden = true;
+      el.textContent = '';
+    } else if (extraFailed) {
+      el.hidden = false;
+      el.textContent = '扩展库加载失败，仅主库';
+    } else {
+      el.hidden = false;
+      el.textContent = '扩展库加载中…';
+    }
   }
 
   // 页脚展示数据快照时间（本地时区），让用户知道数据新鲜度
@@ -6396,6 +6414,48 @@
   if (initialDetail && byId.has(initialDetail)) openDetail(initialDetail);
   updateDataHint();
   renderDataUpdated();
+
+  // B-01：把吸顶页头的实际高度写进 CSS 变量 --header-h，供桌面侧栏 sticky 偏移使用。
+  // 页头高度随筛选行换行与字体加载变化，用 ResizeObserver 持续同步；字体就绪与 resize 兜底。
+  (function initHeaderHeightVar() {
+    var header = document.querySelector('header');
+    if (!header) return;
+    function syncHeaderH() {
+      document.documentElement.style.setProperty('--header-h', header.offsetHeight + 'px');
+    }
+    syncHeaderH();
+    if (window.ResizeObserver) new ResizeObserver(syncHeaderH).observe(header);
+    window.addEventListener('resize', syncHeaderH);
+    window.addEventListener('load', syncHeaderH);
+    if (document.fonts && document.fonts.ready) document.fonts.ready.then(syncHeaderH);
+  })();
+
+  // G-2：窄屏用短 placeholder（完整语法移到搜索框下方可展开的 details）；桌面保留完整说明。
+  (function initSearchPlaceholder() {
+    var input = $('search');
+    if (!input) return;
+    var longPh = input.getAttribute('placeholder') || '';
+    var shortPh = '搜索游戏名 / 别名 / 拼音';
+    function syncPh() {
+      var narrow = window.matchMedia && window.matchMedia('(max-width: 768px)').matches;
+      input.setAttribute('placeholder', narrow ? shortPh : longPh);
+    }
+    syncPh();
+    window.addEventListener('resize', syncPh);
+  })();
+
+  // B-03：窄屏「回到搜索」——取消页头吸顶后用固定按钮快速回到搜索框并聚焦。
+  (function initToSearch() {
+    var btn = $('toSearch');
+    if (!btn) return;
+    btn.addEventListener('click', function () {
+      var wrap = $('advSearchWrap');
+      var input = $('search');
+      if (wrap && wrap.scrollIntoView) wrap.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      if (input) input.focus({ preventScroll: true });
+    });
+  })();
+
   var verEl = $('appVersion');
   if (verEl) {
     var verMeta = document.querySelector('meta[name="version"]');
