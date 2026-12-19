@@ -139,9 +139,10 @@ npm run check-version # 版本号与文档数字一致性门禁（CI 首步）
 npm run check-csp  # CSP 内联脚本哈希门禁；改过 index.html 内联脚本后用 node scripts/check-csp.mjs --write 重算哈希
 npm run verify     # Edge/Chrome + CDP 自动验收（305 项，含 Gist mock、离线重开、统计与全部数据文件）
 npm run audit -- --check # 文字可见度审计门禁（PC-98 暗色 × 20 种 UI 状态，WCAG AA；报告写 .loop/contrast-report.md）
+npm run a11y       # axe-core 无障碍扫描（WCAG 2 A/AA，报告模式不设门禁；--check 可作硬门禁）
 ```
 
-CI：`.github/workflows/ci.yml` 在 push / PR 时依次运行 `check-version`、`check-data`、`check-csp`、`verify` 与 `audit`（Linux 下自动使用系统 Chrome）。
+CI：`.github/workflows/ci.yml` 在 push / PR 时依次运行 `check-version`、`check-data`、`check-csp`、`verify`、`audit` 与 `a11y`（无障碍扫描为报告模式，不设红灯；Linux 下自动使用系统 Chrome）。
 
 ### 重建与补全快照
 
