@@ -41,8 +41,8 @@ jobs:
       - name: 浏览器端自动化验收
         run: node scripts/verify.mjs --keep
 
-      - name: 无障碍扫描（axe-core，报告模式）
-        run: node scripts/a11y.mjs
+      - name: 无障碍扫描（axe-core，硬门禁）
+        run: node scripts/a11y.mjs --check
 
       - name: 对比度审计门禁
         run: npm run audit -- --check

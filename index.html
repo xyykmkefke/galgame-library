@@ -62,12 +62,12 @@
     <div class="filters" id="filters">
       <div class="years" id="years"></div>
       <div class="row2">
-        <select id="platform" class="adv-filter">
+        <select id="platform" class="adv-filter" aria-label="平台">
           <option value="all">全部平台</option>
         </select>
         <input id="developer" class="adv-filter" type="search" list="developerList" placeholder="开发商（可搜索）" autocomplete="off" aria-label="按开发商筛选">
         <datalist id="developerList"></datalist>
-        <select id="genre">
+        <select id="genre" aria-label="题材">
           <option value="all">全部题材</option>
         </select>
         <select id="length" class="adv-filter" aria-label="按游玩时长筛选" title="时长来自 VNDB，仅覆盖已匹配的条目">
@@ -76,7 +76,7 @@
           <option value="mid">中篇 10–30h</option>
           <option value="long">长篇 &gt;30h</option>
         </select>
-        <select id="sort">
+        <select id="sort" aria-label="排序">
           <option value="score">按评分</option>
           <option value="heat">按热度</option>
           <option value="date">按发售日</option>
