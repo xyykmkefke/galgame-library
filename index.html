@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Galgame 库 · 我的游玩</title>
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-b0yXYO2L4+jj+fzziTPfxB6B/zWbAD9mUFKRZ7HE6zE=' 'sha256-e9cC7RH3NIy2/pzw8SNE/s6BEPwJOqbtHSkHyA64ly4=' https://gcore.jsdelivr.net https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data: https:; connect-src 'self' https://api.github.com https://raw.githubusercontent.com https://gist.githubusercontent.com https://gcore.jsdelivr.net https://cdn.jsdelivr.net; worker-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-b0yXYO2L4+jj+fzziTPfxB6B/zWbAD9mUFKRZ7HE6zE=' 'sha256-DKVVBfTYpoYjHrhTnRzwwXQTrwsftm0CZv9wq1v9SVM=' https://gcore.jsdelivr.net https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data: https:; connect-src 'self' https://api.github.com https://raw.githubusercontent.com https://gist.githubusercontent.com https://gcore.jsdelivr.net https://cdn.jsdelivr.net; worker-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="icon" href="icons/icon-192.png" sizes="192x192" type="image/png">
@@ -3333,8 +3333,12 @@
     var item = byId.get(id);
     if (!item) return;
     var collected = !!myMap[id];
-    var dFallback = item.img && item.ym && item.ym.i && item.img !== item.ym.i ? item.ym.i : '';
-    var dCover = item.img || dFallback;
+    // 与 cardHtml / slotHtml 同一兜底口径：Bangumi 无封面时用月幕主图。
+    // 原写法在「本身没有 img、但有 ym.i」时 dFallback 恒为空，详情会显示「无封面」，
+    // 而列表卡片却能显示月幕封面，两处不一致。
+    var ymCover = (item.ym && item.ym.i) || '';
+    var dCover = item.img || ymCover;
+    var dFallback = item.img && ymCover && item.img !== ymCover ? ymCover : '';
     $('detailCover').innerHTML = dCover
       ? '<img src="' + escapeHtml(dCover) + '"' +
         (coverSrcset(dCover) ? ' srcset="' + coverSrcset(dCover) + '" sizes="(max-width: 640px) 42vw, 220px"' : '') +
@@ -3622,7 +3626,7 @@
 
   // ---- 数据统计面板 ----
   var statsEl = $('statsModal');
-  var lastStatsFocus = null;
+
 
   function percent(n, total) {
     return total ? (n / total * 100).toFixed(1) : '0.0';
@@ -3816,7 +3820,7 @@
   }
 
   function openStats() {
-    renderStats();
+    // setPage('stats') 内部已调用 renderStats()，此处再调一次是重复渲染
     setPage('stats');
   }
 
@@ -3867,7 +3871,7 @@
 
   // ---- 系列一览：汇总运行时推导出的全部系列，点击即筛选 ----
   var seriesEl = $('seriesModal');
-  var lastSeriesFocus = null;
+
   var seriesQuery = '';
   var seriesOnlyMine = false;
   var seriesOnlyUnplayed = false;
@@ -3962,7 +3966,7 @@
 
   // ---- 开发商一览：汇总开发商与作品数，面板内可搜索，点击即筛选 ----
   var devEl = $('devModal');
-  var lastDevFocus = null;
+
   var devShowAll = false;
   var devQuery = '';
 
@@ -4030,7 +4034,7 @@
 
   // ---- 制作人员一览：按剧本 / 原画 / 音乐 / 发行汇总，面板内可搜索与切换，点击即筛选 ----
   var staffEl = $('staffModal');
-  var lastStaffFocus = null;
+
   var staffShowAll = false;
   var staffQuery = '';
 
@@ -4106,7 +4110,7 @@
 
   // ---- 题材一览：汇总全部题材的作品数与我的进度，点击即筛选 ----
   var genreEl = $('genreModal');
-  var lastGenreFocus = null;
+
 
   function renderGenrePanel() {
     var counts = {};
@@ -4167,7 +4171,7 @@
 
   // ---- 平台一览：汇总各平台作品数与我的进度，点击即筛选 ----
   var platformEl = $('platformModal');
-  var lastPlatformFocus = null;
+
 
   function renderPlatformPanel() {
     var counts = {};
@@ -4233,7 +4237,7 @@
 
   // ---- 我的足迹：按加入月份回顾本地收藏，点击条目打开详情 ----
   var timelineEl = $('timelineModal');
-  var lastTimelineFocus = null;
+
 
   function timelineMonthLabel(ts) {
     var d = new Date(ts);
