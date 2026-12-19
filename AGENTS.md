@@ -19,6 +19,13 @@
 - **统计数字自动对齐**：README/HANDOVER 的作品数、覆盖率等由 `scripts/sync-stats.mjs` 在刷新后写入，数据变化后不要手改文档数字。
 - **发版**：用 `npm run bump`（`.pwa-kit/bump.mjs` + `.pwabump.json`，已排除 `data/`）；有数据文件变化时同步升级 `sw.js` 缓存名。
 
+## 脚本分组（认知归类，**不物理移动**）
+- **lib（共享库，留在 scripts/）**：`util.mjs`、`window-data.mjs`、`genres.mjs`、`genre-fill.mjs`、`profile-dir.mjs`、`browser-lock.mjs` —— 被多数脚本 `import`。
+- **fetch（抓取上游）**：`fetch-games`、`fetch-vndb*`、`fetch-ymgal*`、`fetch-bgm-related`、`fetch-recent-index`。
+- **build/enrich（离线补全与构建）**：`build-*`、`enrich-*`、`fill-*`、`match-*`、`apply-*`、`prune-*`、`remove-*`、`mark-*`。
+- **check（门禁）**：`check-csp`、`check-data`、`check-version`。
+> ⚠️ 59 个脚本大量互引用相对路径、`package.json` 40+ 处 `scripts/` 引用——**不要**搬到 `scripts/data/`（破坏相对 import 与 CI，收益远低于风险）。此处仅认知归类。
+
 ## 常见坑
 - **改内联脚本后必须重算 CSP 哈希**：改 `index.html` 里的内联 `<script>` 后，跑 `npm run check-csp -- --write` 写回，否则 `check-csp`/`check-version` 会失败。只改 CSS/`styles.css` 不触发。
 - **CSS 注释里不要出现字面 `<script>`**：会被 `check-csp` 的内联脚本检测正则误判。
