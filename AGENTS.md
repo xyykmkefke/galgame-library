@@ -1,0 +1,26 @@
+# galgame-library · 仓库维护约定（AGENTS）
+
+> 本文件是本仓硬性维护约定，AI 与协作者进入前必读。
+
+## 技术形态
+- **单文件应用**：`index.html` 是首屏唯一阻塞资源，含页面结构、内联 `<script>` 与 meta；样式已抽出到独立 `styles.css`（不再内联 `<style>`）。
+- **CSP 哈希白名单**：内联 `<script>` 受 `Content-Security-Policy` 的 sha256 白名单保护，门禁实现来自 `.pwa-kit` submodule（`scripts/check-csp.mjs` 为薄包装）。
+- **数据即快照**：页面运行时读取 `data/*.js`（`window.GL_*` 形式），主库 + VNDB 扩展 + 新作/关联/系列映射分文件存放。
+
+## 关键门禁（改动后必须全绿）
+- `npm run check-csp`：CSP 内联脚本哈希一致性。
+- `npm run check-version`：版本号、文档统计数字、体积预算、CI 门禁、站点地址等一致性（项数较多，任一漂移即失败）。
+- `npm run check-data`：数据质量（重复 ID / 日期 / 评分 / 题材 / 覆盖率 / 字段泄漏），约 1 秒。
+- `npm run verify`：浏览器端自动化验收，**需 Edge/Chrome，约 5.5 分钟**，勿套过小的 timeout；仅在收尾时跑一次。
+- `npm run audit -- --check`：对比度审计门禁（CI 中运行）。
+
+## 数据与文档
+- **`data/` 是自动刷新快照，不要手改**：由云端 `.github/workflows/refresh-data.yml` 定时增量刷新，改 data 会被下次刷新覆盖并可能破坏一致性。数据异常请查 `scripts/` pipeline 或 workflow 日志。
+- **统计数字自动对齐**：README/HANDOVER 的作品数、覆盖率等由 `scripts/sync-stats.mjs` 在刷新后写入，数据变化后不要手改文档数字。
+- **发版**：用 `npm run bump`（`.pwa-kit/bump.mjs` + `.pwabump.json`，已排除 `data/`）；有数据文件变化时同步升级 `sw.js` 缓存名。
+
+## 常见坑
+- **改内联脚本后必须重算 CSP 哈希**：改 `index.html` 里的内联 `<script>` 后，跑 `npm run check-csp -- --write` 写回，否则 `check-csp`/`check-version` 会失败。只改 CSS/`styles.css` 不触发。
+- **CSS 注释里不要出现字面 `<script>`**：会被 `check-csp` 的内联脚本检测正则误判。
+- **submodule 必须递归拉取**：`.pwa-kit` 是 submodule，clone 时用 `git clone --recursive`，CI 用 `submodules: recursive`；否则 `check-csp`/`bump` 找不到实现。
+- **体积预算**：`index.html` 体积受门禁约束（`check-version` <400KB 及 CI 独立体积预算断言），膨胀即视为回归，优先拆文件或删冗余而非放宽阈值。

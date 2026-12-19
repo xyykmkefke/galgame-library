@@ -5,6 +5,8 @@ on:
     branches: [main]
   pull_request:
   workflow_dispatch:
+  schedule:
+    - cron: '0 3 * * 1'   # 每周一 03:00 UTC 跑一次门禁巡检
 
 jobs:
   verify:
@@ -31,6 +33,10 @@ jobs:
 
       - name: CSP 内联脚本哈希门禁
         run: npm run check-csp
+
+      - name: 应用壳体积预算
+        run: |
+          node -e "const s=require('fs').statSync('index.html').size,b=323187;console.log('index.html '+s+'B / 预算 '+b+'B');if(s>b){console.error('FAIL 超出体积预算');process.exit(1)}"
 
       - name: 浏览器端自动化验收
         run: node scripts/verify.mjs --keep

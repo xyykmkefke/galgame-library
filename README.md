@@ -134,6 +134,7 @@ VNDB 匿名限流约 200 次 / 5 分钟，脚本固定 1.6s 间隔并对 429 退
 ```bash
 npm start          # 本地静态服务
 npm run check-data # 数据校验，含补全快照新鲜度守卫
+npm run bump -- <版本> # 版本单一源：以 package.json 为准同步 manifest/index（.pwa-kit/bump.mjs，--dry 预演）
 npm run check-version # 版本号与文档数字一致性门禁（CI 首步）
 npm run check-csp  # CSP 内联脚本哈希门禁；改过 index.html 内联脚本后用 node scripts/check-csp.mjs --write 重算哈希
 npm run verify     # Edge/Chrome + CDP 自动验收（305 项，含 Gist mock、离线重开、统计与全部数据文件）
