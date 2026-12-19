@@ -1049,3 +1049,70 @@ body { font-variant-numeric: tabular-nums; }
 /* G-7：未收藏卡片的主操作「＋记录」常显边框与文字，读得出点哪里把游戏记进「我的游玩」 */
 .ctool.add { flex: 0 1 auto; padding: 0 6px; white-space: nowrap; border-color: var(--c7); color: var(--c14); }
 .ctool.add:hover, .ctool.add:focus-visible { border-color: var(--c13); color: var(--c13); }
+
+/* ===== 2026-12-19 · Phase 1 视觉层 + Phase 2 体验层落地（追加层，靠源顺序覆盖同特异性旧规则） ===== */
+
+/* P1-2.1 ≤768px 主菜单改 5 列 × 2 行网格：10 项一屏列全，取消横向滚动与渐隐。
+   C3 修正：`word-break: normal; overflow-wrap: anywhere` —— 原方案的 keep-all 会让
+   r320 下四字项文字溢出按钮盒（scrollWidth 66 > clientWidth 55）。 */
+@media (max-width: 768px) {
+  .advmenu-list {
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 4px;
+    overflow: visible;
+    mask-image: none;
+    -webkit-mask-image: none;
+    padding: 2px 0 6px;
+  }
+  .advmenu-list > li { min-width: 0; }
+  .advmenu-item {
+    width: 100%;
+    min-width: 0;
+    min-height: 44px;
+    padding: 4px 2px;
+    font-size: 16px;
+    line-height: 1.2;
+    text-align: center;
+    white-space: normal;
+    word-break: normal;
+    overflow-wrap: anywhere;
+    border-left-width: 1px;
+  }
+  /* 5×2 网格下相邻格密集，仅变色不足以看出焦点 */
+  .advmenu-item:focus-visible { outline: 2px solid var(--c13); outline-offset: -2px; }
+}
+
+/* P1-2.2 + C2：把「回到搜索」从固定浮钮移进结果行，并把结果行吸顶。
+   只移 DOM 不吸顶时，滚到页底按钮 y = -20985 / -36117，恰好在最需要时消失。 */
+@media (max-width: 768px) {
+  #resultbar {
+    position: sticky;
+    top: 0;
+    z-index: 25;
+    background: var(--c0);
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 4px 0;
+  }
+  #resultbar #toSearch {
+    position: static;
+    display: inline-flex;
+    margin-left: auto;
+    min-height: 44px;
+    padding: 0 12px;
+  }
+  #advSearchWrap { scroll-margin-top: 60px; }
+  footer { padding-bottom: 24px; }
+}
+
+/* P1-2.3 + P2 §4：搜索语法折叠开关补回展开标记与 44px 命中区。
+   `content` 带空替代文本，避免读屏念出「black right-pointing small triangle」。 */
+.search-syntax summary { list-style: none; }
+.search-syntax summary::-webkit-details-marker { display: none; }
+.search-syntax summary::before { content: '▸' / ''; margin-right: 6px; color: var(--c13); }
+.search-syntax[open] summary::before { content: '▾' / ''; }
+@media (pointer: coarse), (max-width: 768px) {
+  .search-syntax summary { min-height: 44px; min-width: 44px; padding: 0 6px; }
+}

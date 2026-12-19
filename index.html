@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Galgame 库 · 我的游玩</title>
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-b0yXYO2L4+jj+fzziTPfxB6B/zWbAD9mUFKRZ7HE6zE=' 'sha256-xTw7K3c3dnR76WNfWmPrpN+4wgsL25ctQVX+OGq4fwg=' https://gcore.jsdelivr.net https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data: https:; connect-src 'self' https://api.github.com https://raw.githubusercontent.com https://gist.githubusercontent.com https://gcore.jsdelivr.net https://cdn.jsdelivr.net; worker-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-b0yXYO2L4+jj+fzziTPfxB6B/zWbAD9mUFKRZ7HE6zE=' 'sha256-I/bJ+Irx232V1zxX6ywP1V1LGVrAmuMwMUsMa7Oxa6Y=' https://gcore.jsdelivr.net https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data: https:; connect-src 'self' https://api.github.com https://raw.githubusercontent.com https://gist.githubusercontent.com https://gcore.jsdelivr.net https://cdn.jsdelivr.net; worker-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="icon" href="icons/icon-192.png" sizes="192x192" type="image/png">
@@ -20,7 +20,7 @@
 <link rel="dns-prefetch" href="https://gcore.jsdelivr.net">
 <link rel="dns-prefetch" href="https://cdn.jsdelivr.net">
 <meta name="theme-color" content="#0a0b0d">
-<meta name="version" content="2.52.0">
+<meta name="version" content="2.52.1">
 <link rel="preload" as="script" href="data/galgames.js" fetchpriority="high">
 <link rel="preload" as="script" href="data/vndb.js">
 <link rel="preload" as="script" href="data/ymgal.js">
@@ -151,6 +151,7 @@
 
     <div class="resultbar" id="resultbar">
       <b id="resultCount">0</b><span id="resultLabel"></span><span class="extra-status" id="extraStatus" hidden></span>
+      <button class="totop tosearch" id="toSearch" type="button" aria-label="回到搜索" title="回到搜索">搜索</button>
     </div>
     <div class="grid slots" id="grid" tabindex="-1" aria-busy="true">
       <div class="skel-card" aria-hidden="true"><div class="skel-cover"></div><div class="skel-line"></div><div class="skel-line short"></div></div>
@@ -240,7 +241,7 @@
 </div>
 
 <footer class="wrap">
-  数据来源 <a href="https://bgm.tv" target="_blank" rel="noreferrer">Bangumi 番组计划</a> · <a href="https://vndb.org" target="_blank" rel="noreferrer">VNDB</a> · <a href="https://www.ymgal.games" target="_blank" rel="noreferrer">月幕 Galgame</a> · 通过镜像接口生成 · 封面版权归原作者所有 · <button class="footer-link" id="statsLink" type="button">数据统计</button> · 数据更新于 <span id="dataUpdated" title="Bangumi 数据快照生成时间">—</span> · <span title="项目版本" id="appVersion">v2.52.0</span>
+  数据来源 <a href="https://bgm.tv" target="_blank" rel="noreferrer">Bangumi 番组计划</a> · <a href="https://vndb.org" target="_blank" rel="noreferrer">VNDB</a> · <a href="https://www.ymgal.games" target="_blank" rel="noreferrer">月幕 Galgame</a> · 通过镜像接口生成 · 封面版权归原作者所有 · <button class="footer-link" id="statsLink" type="button">数据统计</button> · 数据更新于 <span id="dataUpdated" title="Bangumi 数据快照生成时间">—</span> · <span title="项目版本" id="appVersion">v2.52.1</span>
 </footer>
 
 <div class="toast sysmsg" id="toast" role="status" aria-live="polite"></div>
@@ -431,7 +432,6 @@
   </div>
 </div>
 
-<button class="totop tosearch" id="toSearch" type="button" aria-label="回到搜索" title="回到搜索">搜索</button>
 <button class="totop" id="toTop" type="button" aria-label="回到顶部" title="回到顶部" hidden>↑</button>
 
 <script src="data/galgames.js"></script>
@@ -6451,7 +6451,8 @@
     btn.addEventListener('click', function () {
       var wrap = $('advSearchWrap');
       var input = $('search');
-      if (wrap && wrap.scrollIntoView) wrap.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      var reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      if (wrap && wrap.scrollIntoView) wrap.scrollIntoView({ behavior: reduce ? 'auto' : 'smooth', block: 'start' });
       if (input) input.focus({ preventScroll: true });
     });
   })();
