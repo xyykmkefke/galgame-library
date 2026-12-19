@@ -31,3 +31,15 @@
 - **CSS 注释里不要出现字面 `<script>`**：会被 `check-csp` 的内联脚本检测正则误判。
 - **submodule 必须递归拉取**：`.pwa-kit` 是 submodule，clone 时用 `git clone --recursive`，CI 用 `submodules: recursive`；否则 `check-csp`/`bump` 找不到实现。
 - **体积预算**：`index.html` 体积受门禁约束（`check-version` <400KB 及 CI 独立体积预算断言），膨胀即视为回归，优先拆文件或删冗余而非放宽阈值。
+## 前端设计硬底线（2026-12-19 落地）
+
+工作区守则：`../../frontend-opt/design-rules-and-references.md`。改动用户可见界面时至少守住：
+
+- **字号**：正文默认档 ≥14px、任何可见文字 ≥12px、移动端表单输入 ≥16px（防 iOS Safari 聚焦自动缩放）。
+- **命中区**：桌面 ≥24×24 CSS px、触屏 ≥44×44、相邻 ≥8px；视觉元素可以小，用 padding 撑命中区。
+- **对比度**：正文 ≥4.5:1、大字与非文本部件（含焦点指示器）≥3:1；状态不能只靠颜色。
+- **响应式**：320 CSS px 宽度无横向滚动；键盘全流程可达，焦点可见且不被吸顶/浮层遮挡。
+- **裁决顺序**：可访问性与可读性硬底线 > 既有题材身份 > 新增装饰。不达标又必须保留的，按守则 §4 在本仓 `STATUS.md` / 交接文档登记豁免（写清哪条、为什么、影响面、复查时间）。
+
+机检（工作区根执行，四视口 1280/1024/390/320，产出 `audit.json` 与截图）：
+`node frontend-opt/tools/audit-rules.mjs .repos/<本仓> "" frontend-opt/evidence/rules-audit-<日期>`

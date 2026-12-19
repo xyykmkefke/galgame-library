@@ -1010,3 +1010,14 @@ body { font-variant-numeric: tabular-nums; }
   /* 批量选择框窄屏补足 44×44 命中区 */
   .selbox { min-width: 44px; min-height: 44px; }
 }
+
+/* ===== 前端设计守则 §1 落地（2026-12-19）=====
+   1) 桌面命中区 ≥24×24 CSS px（WCAG 2.2 SC 2.5.8 AA）；触屏 44px 见上文媒体查询。
+   2) 移动端表单输入 ≥16px，防 iOS Safari 聚焦自动缩放（Vercel Web Interface Guidelines）。 */
+@media (min-width: 769px) and (pointer: fine) {
+  footer a, .footer-link { display: inline-flex; align-items: center; min-height: 24px; }
+}
+@media (pointer: coarse), (max-width: 768px) {
+  .filters select, .filters input { font-size: 16px; }
+  select, input, textarea { font-size: 16px; }
+}
