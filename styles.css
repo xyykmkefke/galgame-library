@@ -358,7 +358,7 @@ input[type="search"], input[type="text"], input[type="password"] {
   inset: 0;
   pointer-events: none;
   z-index: 2;
-  background: repeating-linear-gradient(0deg, rgba(0, 0, 0, .25) 0 1px, transparent 1px 3px);
+  background: repeating-linear-gradient(0deg, rgba(0, 0, 0, .16) 0 1px, transparent 1px 3px);
 }
 /* 加载失败（.noimg）：占位不带扫描线，字与框保持 16 色硬边锐利 */
 .card .cover.noimg::after { content: none; }
@@ -535,7 +535,7 @@ input[type="search"], input[type="text"], input[type="password"] {
   content: "";
   position: absolute;
   inset: 0;
-  background: repeating-linear-gradient(0deg, rgba(0, 0, 0, .25) 0 1px, transparent 1px 3px);
+  background: repeating-linear-gradient(0deg, rgba(0, 0, 0, .18) 0 1px, transparent 1px 3px);
 }
 /* 舞台：远景稀疏网格之上再叠一层近景地面，疏密对比让网格读成「纵深」 */
 .scene-stage { position: relative; flex: 1; min-width: 0; display: flex; flex-direction: column; justify-content: flex-end; }
@@ -886,8 +886,8 @@ footer a { text-decoration: underline; text-underline-offset: 2px; }
   .advmenu-item.active { border-left-color: var(--c1); border-bottom-color: var(--c13); }
 
   /* 窄屏筛选行：只留 2 个主筛选（题材 / 排序），次要筛选收进「高级筛选」折叠区
-     （.in-sheet 时在筛选抽屉里全部展开；.adv-open 时点「高级筛选」展开） */
-  .filters:not(.adv-open):not(.in-sheet) .adv-filter { display: none; }
+     （折叠语义在抽屉内与页头一致：.adv-open 时展开；抽屉里 #advFilterToggle 因此是真开关） */
+  .filters:not(.adv-open) .adv-filter { display: none; }
 }
 
 /* 桌面端 12 个筛选常显，「高级筛选」在这里是空操作（.adv-open 的折叠语义只在 ≤768px 生效），
@@ -1115,4 +1115,199 @@ body { font-variant-numeric: tabular-nums; }
 .search-syntax[open] summary::before { content: '▾' / ''; }
 @media (pointer: coarse), (max-width: 768px) {
   .search-syntax summary { min-height: 44px; min-width: 44px; padding: 0 6px; }
+}
+
+/* ==========================================================================
+   2026-12-20 · Phase 1 视觉层（PC-98 编目室）+ Phase 2 体验层
+   追加层：同特异性靠源顺序覆盖；零 !important；零 transition；零 opacity 压字。
+   16 色板不动，只新增 --ink-2 一档次要文字灰（--c7 退回「线 + ≥24px 大字」）。
+   ========================================================================== */
+:root {
+  /* R1：16 色之外唯一新增的一档（14–16px 次要文字）。#d8d8d8 on #000 WCAG 14.73:1 */
+  --ink-2: #d8d8d8;
+  --text-2: var(--ink-2);
+  /* 线三档：一条边只画一次 */
+  --rule: 1px solid var(--c15);
+  --edge: 1px solid var(--c7);
+  --frame: 2px solid var(--c7);
+  /* 字阶（默认视口 5 档：12 / 14 / 16 / 20 / 48） */
+  --fs-12: 12px;
+  --fs-14: 14px;
+  --fs-16: 16px;
+  --fs-20: 20px;
+  --fs-48: 48px;
+}
+
+/* ---- 1. 次要文字迁 --ink-2（原 --c7 14–16px 全部挂 APCA 75 阈值）----
+   覆盖 styles.css 里 41 处 color: var(--c7) 中的 40 处文字声明（剩下 1 处是 48px 空槽首字，
+   阈值 45 已过，保留 --c7；另有 1 处是 border-bottom-color，属线不属字）。
+   含默认态机检看不见的详情 / 统计 / 设置 / 同步 / 空态 / 页脚。 */
+.ctool, .advmenu-item, .years .pill, footer, .hint, .syncstate, .backup-hint,
+.card .meta, .card .sub, .sim-meta, .search-syntax, .hlabel, .popmenu-label,
+.popmenu-empty, .scene-tag, .modal-sub, .detail-cover span, .detail-meta .chip i,
+.setting-row > span, .sync-desc, .sync-tip, .sync-status, .stat-card span,
+.bar-row .num, .stats-src, .tl-item .d, .tl-head span, .st-group .n, .slots-head,
+.resultbar, .continue-head span, .continue-name i, .continue-next i,
+.page-sysmenu .popmenu-label, .chip b, .sep, .pill .n,
+.stat-card.zero b, .stat-cards.coverage .stat-card.zero b {
+  color: var(--ink-2);
+}
+/* 语义色不写字（APCA：--c9 53.3 / --c12 44.4 都低于 75）：改成 ink-2 字 + 语义色色条 + 保留符号 */
+.card .badge.upcoming { color: var(--ink-2); border-left: 2px solid var(--c9); }
+.years .pill.future { color: var(--ink-2); border-bottom: 2px solid var(--c9); }
+.card .badge.status.s-doing { color: var(--ink-2); border-left: 2px solid var(--c9); }
+.card .badge.status.s-drop { color: var(--ink-2); border-left: 2px solid var(--c12); }
+.syncstate.err, .sync-status.err { color: var(--ink-2); border-left: 2px solid var(--c12); padding-left: 6px; }
+/* 「暂无」评分不再与 10.0 同色同权重 */
+.card .badge.score.none { color: var(--ink-2); }
+/* 像素字补两处（数字属标点）：评分 / 平台 */
+.card .badge.score, .card .badge.plat {
+  font-family: var(--ux-pixel);
+  -webkit-font-smoothing: none;
+  font-smooth: never;
+}
+
+/* ---- 2. 卡片栅格纪律（P0-2）+ 框降级（P0-3）---- */
+.grid.slots { align-items: stretch; }
+.card { border: var(--edge); display: flex; flex-direction: column; }
+.card .card-link { flex: 1 1 auto; display: block; }
+.card .ctools { margin-top: auto; }
+.card .cover { width: 100%; height: auto; aspect-ratio: 116 / 154; }
+.card .cover::before { inset: 6px; border: 1px solid var(--c15); }
+.card .body { padding: 8px 6px 6px; min-width: 0; }
+.card .title { font-size: var(--fs-16); line-height: 1.4; max-height: 2.8em; }
+.card .sub, .card .meta { font-size: var(--fs-14); }
+.card .meta { min-height: 1.3em; }
+/* 误触（P0-3）：卡片链接底边与操作行之间 8px；两个工具按钮同一 1px 语言；操作行贴底 */
+.card .ctools { padding: 8px 4px 4px; gap: 8px; }
+.card .ctool { font-size: var(--fs-14); }
+.card .ctool.add, .card .ctool.icon { border: 1px solid var(--c15); }
+.card .ctool.add { color: var(--c14); }
+.card.picked { outline: 2px solid var(--c10); outline-offset: -2px; }
+.card.selected { outline: 2px solid var(--c13); outline-offset: -2px; }
+.card:focus-within { outline: 2px solid var(--c13); outline-offset: -2px; }
+.card-link:focus-visible { outline: 2px solid var(--c13); outline-offset: -2px; }
+
+/* ---- 3. 主菜单 / 侧栏（间距迁 4px 尺；非激活项抬到 ink-2）---- */
+.advmenu-list { gap: 8px; }
+.advmenu-item { font-size: var(--fs-16); }
+.filters, .row2, .chips, .minebar, .bulkbar { gap: 8px; }
+.years { gap: 4px 8px; }
+.years-rest { display: contents; }
+.years .pill.years-more { color: var(--c11); }
+footer a, .footer-link { margin-inline: 2px; }
+
+/* ---- 4. 焦点环可见性（UX-30：5 处被更高特异性压掉，统一内描 2px）---- */
+.btn:focus-visible, .advmenu-item:focus-visible, .card-link:focus-visible,
+.pill:focus-visible, .ctool:focus-visible, .years .pill:focus-visible {
+  outline: 2px solid var(--c13);
+  outline-offset: -2px;
+}
+/* 禁用态（UX-27）：换色 + 换光标，不用 opacity 压字 */
+.btn:disabled { color: var(--c7); border-color: var(--c15); cursor: not-allowed; }
+/* 统计页数据来源链接与页脚同口径（桌面 ≥24×24；触屏 44 见 :844 那条） */
+@media (min-width: 769px) and (pointer: fine) {
+  .stats-src a { display: inline-flex; align-items: center; min-height: 24px; }
+}
+/* 危险按钮同样不拿 --c12 写字（14px 红字 APCA 44.4）：红框 + ink-2 字 + 明确文案 */
+.btn.danger { color: var(--ink-2); border-color: var(--c12); }
+
+/* ---- 5. 搜索框（§4.2）：显式 placeholder / 图标 ink-2 / focus 有 outline ---- */
+.advmenu .search svg { stroke: var(--ink-2); }
+.advmenu .search input::placeholder { color: var(--c7); opacity: 1; }
+.advmenu .search input:focus { border-color: var(--c13); outline: 2px solid var(--c13); outline-offset: 1px; }
+
+/* ---- 6. 实心蓝收权（R3）：只留导航当前位置 ---- */
+.row2 .btn.primary { background: var(--c0); border-color: var(--c13); color: var(--c13); }
+.row2 .btn.primary::before { content: "✓ "; }
+.tosearch { background: var(--c0); border: var(--edge); color: var(--c13); }
+.sheet-head #filterDone { border-color: var(--c13); color: var(--c13); background: var(--c0); }
+.years .pill.active { background: var(--c0); color: var(--c13); border-color: var(--c13); }
+.pill.active { background: var(--c0); }
+
+/* ---- 7. 字阶收敛：去掉 clamp 抖动，15px → 16px / 14px ---- */
+h1 { font-size: var(--fs-20); }
+h2, .page-title { font-size: var(--fs-20); }
+.stat-card.key b { font-size: 28px; }
+.btn { font-size: var(--fs-14); }
+/* ---- 8. 焦点不被吸顶遮挡（UX-29）---- */
+@media (min-width: 769px) {
+  html { scroll-padding-top: calc(var(--header-h, 0px) + 8px); }
+}
+
+/* ---- 9. 骨架高 = 卡片目标高（消 CLS；不做 shimmer）---- */
+.skel-card { height: 289px; }
+
+/* ---- 10. 窄屏（≤768）：控制区预算 + R4 + 抽屉（Phase 2 §4 / §16.3）---- */
+@media (max-width: 768px) {
+  html { scroll-padding-top: 52px; }
+  /* 控制区：只动容器 padding / margin，44px 命中区一个不动；三处相邻可点元素间距都保 ≥8px
+     （顶栏按钮底 → 搜索框顶 = 0 + 2px 线 + 6px 内距 = 8） */
+  header .topbar { padding: 0; }            /* 44 + 2px 线 = 46 */
+  .adv-layout { padding-top: 6px; }
+  .advmenu-list { gap: 8px; padding: 0; }   /* 44 + 8 + 44 = 96 */
+  .page { padding-top: 0; }
+  #resultbar { padding: 0; }                /* 44 + 1px 线 = 45 */
+  .search-syntax { display: none; }
+  .btn { font-size: var(--fs-16); }
+  #filterToggle { font-size: var(--fs-14); }
+  /* 5 列 × 2 行菜单：14px 让 4 字标题在 390 的单行里放得下（16px 会折成两行，把菜单撑到 109px） */
+  .advmenu-item { font-size: var(--fs-14); }
+  /* 页脚链接是 44px 的 inline-flex，行距 1.6 会让相邻两行贴在一起（边缘间距 0）：
+     行高撑到 54px（44 + 10 缝），链接自身行高压回 1 保持 44px 盒高 */
+  footer { line-height: 54px; }
+  footer a, .footer-link { line-height: 1; }
+
+  /* R4：页头那份筛选不显示（openFilterSheet / closeFilterSheet 仍负责搬 DOM，天然幂等） */
+  #filtersSlot { display: none; }
+
+  /* 抽屉内布局：2 列栅格 + 开发商整行（UX-07） */
+  .filters.in-sheet .row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; align-items: center; }
+  .filters.in-sheet .row2 > * { min-width: 0; }
+  .filters.in-sheet .row2 > #developer { grid-column: 1 / -1; }
+  .filters.in-sheet .row2 > #platform { grid-column: 1 / -1; }
+  .filters.in-sheet .row2 > #dataHint { grid-column: 1 / -1; }
+  .filters.in-sheet .row2 > .spacer { display: none; }
+  .filters.in-sheet .years { flex-wrap: wrap; overflow: visible; mask-image: none; -webkit-mask-image: none; }
+  /* 高级筛选在抽屉里是真开关（折叠语义下沉），按钮补 ▸ / ▾ 展开标记 */
+  .filters.in-sheet #advFilterToggle::before { content: "▸" / ""; margin-right: 6px; }
+  .filters.in-sheet #advFilterToggle[aria-expanded="true"]::before { content: "▾" / ""; }
+
+  /* 条件回执：单行横滑 + 右缘渐隐（仅激活时出现，默认态不占位） */
+  #filterChips {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    scrollbar-width: none;
+    -webkit-mask-image: linear-gradient(to right, var(--mask-ink) 0, var(--mask-ink) calc(100% - 20px), transparent 100%);
+    mask-image: linear-gradient(to right, var(--mask-ink) 0, var(--mask-ink) calc(100% - 20px), transparent 100%);
+  }
+  #filterChips::-webkit-scrollbar { display: none; }
+}
+
+/* ---- 11. 桌面（≥769）：header 瘦身（P1-6）+ 年份 1 行（P0-5）---- */
+@media (min-width: 769px) {
+  header .topbar { padding: 2px 0; }        /* 48 */
+  .filters { padding: 6px 0 4px; }
+  .years { padding-bottom: 0; }
+  .years .pill { min-height: 26px; line-height: 1.2; }
+  .row2 select, .row2 input, .row2 .adv-filter, .row2 .btn { min-height: 36px; }
+  /* 两个最宽的控件收进固定宽度：让 12 个筛选控件在 1440 里排成一行（header 172 → 128） */
+  #platform { width: 160px; }
+  #developer { width: 140px; }
+  .resultbar { padding: 6px 0; }
+  .adv-layout { padding-top: 8px; }
+  .page { padding-top: 4px; }
+  .skel-card { height: 280px; }
+}
+
+/* ---- 12. 抽屉滚动锁（UX-05）---- */
+.sheet-open { overflow: hidden; }
+.sheet-panel { overscroll-behavior: contain; }
+
+/* ---- 13. 320：隐藏卡片 meta 行（保「首屏 1 整行」）；菜单 4 字两行均分 ---- */
+@media (max-width: 360px) {
+  .card .meta { display: none; }
+  .advmenu-item { font-size: var(--fs-14); line-height: 1.15; }
+  h1 { font-size: var(--fs-16); }
 }

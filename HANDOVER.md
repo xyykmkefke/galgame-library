@@ -1,7 +1,7 @@
 # Galgame 库 · 落实与交接
 
 - 文档日期：2026-11-30
-- 当前状态：**v2.52.1**（主库 1968 条，其中 205 条非 gal 默认隐藏；`npm run verify` **305/305**，`check-data` **0 问题**）
+- 当前状态：**v2.53.0**（主库 1968 条，其中 205 条非 gal 默认隐藏；`npm run verify` **305/305**，`check-data` **0 问题**）
 - 模板项目：`../番剧`（Bangumi Anime Library v1.6.8）
 - 模板线上：<https://xyykmkefke.github.io/bangumi-anime-library/>
 - 目标版本：v1.0.0（已达成，v1.1.0 增补数据源与交互改进）
@@ -1068,13 +1068,13 @@ VNDB 匹配规则：把中文名、原名及其副标题前段做归一（NFKC�
 
 | 文件 | 位置 | 当前值 |
 |---|---|---|
-| `package.json` | `version` | 2.52.1 |
-| `package-lock.json` | `version`（顶层与 packages[""]） | 2.52.1 |
-| `index.html` | `<meta name="version">` + 页脚 `#appVersion` | 2.52.1 |
-| `README.md` | 状态行 | v2.52.1 |
-| `manifest.webmanifest` | `version` | 2.52.1 |
-| `sw.js` | `CACHE` 版本号 | v93 |
-| `HANDOVER.md` | 文档头「当前状态」 | v2.52.1 |
+| `package.json` | `version` | 2.53.0 |
+| `package-lock.json` | `version`（顶层与 packages[""]） | 2.53.0 |
+| `index.html` | `<meta name="version">` + 页脚 `#appVersion` | 2.53.0 |
+| `README.md` | 状态行 | v2.53.0 |
+| `manifest.webmanifest` | `version` | 2.53.0 |
+| `sw.js` | `CACHE` 版本号 | v94 |
+| `HANDOVER.md` | 文档头「当前状态」 | v2.53.0 |
 
 - v2.23.1 之前曾漏更新 `manifest.webmanifest`（停在 2.0.0）与 `package-lock.json`（停在 1.1.0），本次已补齐；两者不影响运行，但会造成 PWA 元数据与依赖锁文件的版本不一致。
 - `manifest.webmanifest` 的 `description` 含作品数（当前 9123），数据规模大幅变化时应同步修改。
@@ -5337,3 +5337,84 @@ Edge 158 起，`msedge.exe` 的 launcher 会立刻 `exit 0`，把真正的浏览
 ### 162.3 验收
 
 `check-csp` OK（改内联脚本已 `--write` 重算哈希）、`check-version` **69/69**、`check-data` **0 问题**、`a11y --check` **0 violation**。
+
+## 163. 商业质感试点（Phase 3 落地）：PC-98 编目室（v2.53.0）
+
+### 163.1 改动范围与版本
+
+- 规范：`frontend-opt/evidence/galgame-library-pilot/phase1-visual-direction.md`（r3.2）+ `phase2-ux-spec.md`（r3.1）；基准同目录 `baseline/`、`telemetry.json`、`static-audit.json`。
+- 只改 `index.html` / `styles.css` / `manifest.webmanifest` / `sw.js` / `package.json` / `package-lock.json` / `README.md` / `HANDOVER.md`；**未改 `data/`、未新增文件、未引入框架或依赖**。
+- 版本 **2.52.1 → 2.53.0**；SW 缓存名 `yuc-gl-shell-v93` → **v94**（静态资源变化）；CSP 内联脚本哈希已用 `npm run check-csp -- --write` 重算（仍 2 条）。43.1 版本表与文档头已同步。
+- 目标：把「一台能用的 PC-98 复刻机」提成「一间有编目纪律的收藏室」——保留 16 色 / 2px 硬框 / 扫描线 / 5×2 選択肢，不做通用卡片站。
+
+### 163.2 落地的规格条目
+
+- **令牌（R1）**：新增 `--ink-2: #d8d8d8`（16 色之外唯一一档次要文字灰）+ `--rule/--edge/--frame` 线三档 + `--fs-12/14/16/20/48` 字阶；`--c7` 的 **41 处 `color: var(--c7)` 全量迁 `--ink-2`**（含详情/统计/设置/同步/空态/页脚这些默认态看不见的），只留 48px 空槽首字（阈值 45 已过）与 1 处 `border-bottom-color`；语义色（`--c9`/`--c12`）不再写字：`.badge.upcoming` / `s-doing` / `s-drop` / `.years .pill.future` / `.syncstate.err` / `.btn.danger` 一律 `ink-2` 字 + 语义色色条/边框（符号 `●`/`▲`/`✓` 保留）。
+- **卡片（P0-2/P0-3/P1-4）**：`.grid.slots{align-items:stretch}` + `.card{display:flex;flex-direction:column}`（消除 20px 底缘错位）；卡片边框 2px→1px；`.cover::before` 内框 inset 8→6、2px→1px `--c15`；封面 `aspect-ratio:116/154` 铺满列宽；`.ctools{padding:8px 4px 4px;gap:8px}` + `margin-top:auto`（同行「＋记录」贴底对齐）；两个工具按钮统一 1px `--c15`；`.ctool` 锁 14px。
+- **编目字段（R6）**：`slotHtml` 的 `.meta` 由「加入日期」换成「**年份 · 会社**」（`YYYY 年 · dev[0]`，空值 `&nbsp;` 保行高），14px、单行省略，`@media(max-width:360px)` 隐藏（保 320 首屏 1 整行）。取 `dateLabel()` 的年份档而非完整日期档：120px 卡内宽只有 108px，`2008-04-04 · KID` 会把会社挤掉，而年份才是扫描字段。
+- **控制区预算（P0-1/P1-6）**：只动容器 padding / margin，44px 命中区一个没动 —— 移动 `topbar 0`、`.adv-layout 6`、`#advSearchWrap mb 8`、菜单 `gap 8`、`.page pt 0`、`#resultbar 0`、`.search-syntax` 隐藏；桌面 `topbar 2`、`.filters 6/4`、`row2` 控件 36、`#platform 160`、`#developer 140`（让 12 个控件在 1440 排成一行）。
+- **R4 移动筛选（纯 CSS）**：`@media(max-width:768px){#filtersSlot{display:none}}`，`openFilterSheet/closeFilterSheet` 仍负责搬 DOM（天然幂等、零 CSP 变更）；配套 3 处 JS —— resize 阈值 `>640 → >768`、抽屉内 `trapModalTab` + 关闭回焦 `#filterToggle`、`.sheet-open{overflow:hidden}`；并去掉 `styles.css:890` 的 `:not(.in-sheet)`，让「高级筛选」在抽屉里是真开关（`▸/▾` 标记）；抽屉内 2 列栅格（平台/开发商整行、`.spacer` 隐藏、年份折行）。
+- **R5 年份折叠**：默认「全部 + 最近 5 个有数据的年份 + 更多年份(N)」，其余年份**仍在 DOM 里**（`<span class="years-rest" hidden>`，不删）；「更多年份」按钮**不带 `data-year`**（`data-year-more`）；已选年份始终可见（不靠 state 兜）；展开态只在内存，**不写 localStorage**（storageKeys 仍 7 个）。`[data-year]` 覆盖 1985–2028（`verify:508` 绿）。
+- **其他（Phase 2）**：5 处被压掉的焦点环补回（`.btn/.advmenu-item/.card-link/.pill/.ctool` 内描 2px `--c13`）；`.btn:disabled` 换色不用 opacity；IME 组词守卫（`compositionstart/end` + `if (composing) return`）；`aria-current="page"` 给当前菜单项、`aria-controls="filterSheet"` 给筛选按钮；`#filterChips` 补「年份」chip（44 的 ×，横滑 + 掩码）；`scroll-padding-top: calc(--header-h + 8)`；实心蓝收权（`.row2 .btn.primary` / `.tosearch` / `.pill.active` 改黑底黄框）；`theme-color`/`manifest` `#0a0b0d → #000000`；`.stats-src a` 桌面补 24px、页脚链接行高 54 保 8px 缝；骨架高对齐卡片（CLS 0.03 → 0）。
+- 追加层集中在 `styles.css` 末尾一个注释块（同特异性靠源顺序覆盖），零 `!important`、零 `transition`、零 `opacity` 压字、未新增命中交互控件的 `display:none`。
+
+### 163.3 验收实测（ui-commercial-critic v4.1 + audit-rules + verify）
+
+| 指标 | 基线 | 本轮 | 判读 |
+|---|---|---|---|
+| 390 首卡 top | 453（53.7%） | **253（30.0%）** | 预算 247，差 6px，见 163.4 |
+| 320 首卡 top | 518（91.2%） | **253（44.5%）** | 硬门 ≤256（45.1%）✓（30% 数学不可达） |
+| 1440 首卡 top | 308（34.2%） | **181（20.1%）** | 目标 236 ✓ |
+| 390 探针 topControl | 388 / 46.0%（红线A P0） | **200 / 23.7%** | ≤210 ✓，P0 消失 |
+| 320 探针 topControl | 453 / 79.7% | **200 / 35.3%** | ≤220 ✓ |
+| 1440 探针 topControl | 304 / 33.8% | **213 / 23.7%** | 探针读的是「扩展库加载中…」瞬时（header 161）；就绪后 header 130、侧栏搜索底 182 |
+| APCA 低于阈值 | 304 | **0**（1710 样本） | 标准 APCA 分级 + 同探针 |
+| crowded | 504 | **1** | 余 1 对 `#toSearch` ↔ 首卡（2px） |
+| readingOrder | 160 | 160（逐项未变） | 网格行主序固有，`index.html:3101` 有 roving tabindex |
+| 对齐轴 / 留白率 | 13 / 0.343 | 14 / 0.274 | 见 163.6 E1/E2 |
+| 触控热区 <44 | 0 | **0**（0/873） | — |
+| CLS | 0.03024 | **0** | — |
+| TBT / 最长任务 | 222 / 192ms | 218 / 205ms | 噪声内，见 E5 |
+| Axe / 物理遮挡 / 硬裁剪 | 0 / 0 / 0 | 0 / 0 / 0 | — |
+| 字阶 | 5 | **5**（12/14/16/20/48） | — |
+| 横向溢出 | false | false | 四视口 |
+| 静态 CSS | 硬编码 5 / 悬停 18 / z 战 1 / `!important` 5 / 隐藏交互 1 | **逐项持平**（5/18/1/5/1） | 零新增 |
+| storageKeys | 7 | 7（未新增） | `yuc_gl_prefs_v1` 等全保留 |
+| verify | 305/305 | 305/305 | — |
+| `audit-rules` | — | 四视口 + 5 态（detail/sheet/advopen/records/stats）：`n12=0`、桌面 `lt24=0`、触屏 `lt44=0`、`overflowPx=0` | — |
+
+证据：`frontend-opt/evidence/galgame-library-pilot/{after/, audit-after/, audit-after/states/, audit-report.json, gatekeeper.txt, static-audit.json, delta.json}`。`gatekeeper` 六项硬阻断全绿（`GATEKEEPER: PASSED`），三条软警告（轴 14 / 留白 0.274 / TBT 218）已在审计报告逐条登记。
+
+### 163.4 与 Phase 1/2 首卡预算的 6px 偏差（如实记账）
+
+Phase 1 §4.14 的 247 由 `48 + 2 + 0 + 4 + (44+4) + 0 + 96 + 4 + 0 + 45` 得出，其中 `#advSearchWrap mb 4` 与 `.advmenu mb 4` 是 4px 间距。实测这 3 处 4px 会让**8 对相邻可点元素间距 < 8px**（顶栏按钮 ↔ 搜索框 2 对、搜索框 ↔ 5 个菜单项 5 对、菜单 ↔ `#toSearch` 1 对），与 Phase 2 §12.1「相邻 ≥8px」和 AGENTS 硬底线冲突。按裁决顺序（可访问性硬底线 > 视觉）把间距还给 8px，落 **253**：
+
+`44 + 2 + 6 + 44 + 8 + 96 + 8 + 45 = 253`（顶栏 0 内距 → 44；`adv-layout pt 6` 使顶栏按钮底到搜索框顶 = 2+6 = 8）。
+
+结论：390 余量从预算的 6.4px 变 5px（`844 − 253 − 8 − 2×289 = 5`），2 整行仍落在 844 内；320 同理 253。**247 与 0 拥挤在对齐到 8px 的前提下数学不可同时成立**，本轮选 8px。
+
+### 163.5 与 Phase 1 §4.14 一致但需要说明的两处
+
+- 卡片高 390 = **289**（`2 + 152.3 + 79 + 56`，比预算 292 少 3，`.ctools` 底 6→4 取回 2px）；1440 = **280**（预算 282）。
+- 320 卡片高 **288–310**（`.meta` 隐藏后按标题行数浮动），首屏 1 整行 + ≥7px 余量。
+
+### 163.6 体验豁免登记（2026-12-20，四要素）
+
+| # | 哪条 | 为什么 | 影响面 | 复查 |
+|---|---|---|---|---|
+| E1 | `readingOrderViolations = 160` | `repeat(auto-fill,120px)` 的 DOM 行主序固有跳行；每卡 3 个可聚焦元素（card-link + ＋记录 + ⋯）让探针按 DOM 序读成「顺序跳行」。真实 Tab 序已由 roving tabindex 收敛（`index.html:3101`，只有每行首卡 `tabindex=0`），逐卡 Tab 可走完全部 240 张。本轮未改网格结构（`verify:1013-1021` 断言 120px 列） | 仅指标（不是 Tab 体验） | 改网格结构 / 做 UX-28 复合卡 roving 时 |
+| E2 | `alignmentAxesCount = 14`（390，基线 13） | 净 +1：−2 来自 R4 后页头不再渲染年份药丸与「筛选」按钮；+3 来自首屏现在看到 2 整行，`.ctool.icon`（⋯）在 3 列各出现 2 次凑够 count≥2 门槛。除这 3 条 ⋯ 列外其余 11 条轴与基线一一对应，无新增错位 | 仅指标 | 改列数或首屏行数时 |
+| E3 | `nativeSelect = 7` | `appearance:none` 要自绘箭头，收益低于成本（Phase 2 §18.1 E3）；本轮已把 select 边框/底色/命中区/值文本对齐自绘控件 | 视觉一致性 | 下一轮 |
+| E4 | `A05`（740 个交互元素过渡 0s） | PC-98 宪章全站禁用 transition，`verify:988-1001` 是宪章断言 | — | 不复查 |
+| E5 | `A01/A07`：TBT 218ms / 最长任务 205ms | 3533KB 数据快照解析的首屏成本，非本轮引入（基线 222/192，同构建重复测量区间 150–222）；本轮只加 0.9KB 脚本 + 5KB CSS，TBT 反降 4ms；交互期 TBT 0ms、交互帧 27ms、CLS 0。压到 150ms 以下需数据分片/预聚合（AGENTS：`data/` 是自动刷新快照） | 首屏可交互时间 | 数据规模或首屏架构变化时 |
+| E6 | `G05`：留白率 0.343 → 0.274 | 目标本身就是「控制区 46%→23.7%、首屏 4 张卡→6 张卡」，同向改动必然压低留白占比；Phase 2 §18.3 第 1 条已预判并声明不当门禁 | 仅指标 | 若要抬回 ≥0.32 只能改 2 列栅格，与首屏 2 整行冲突 |
+| E7 | `H06`：残余拥挤 1 对（`#toSearch` ↔ 首卡，2px） | 结果栏 45 = `#toSearch` 44 元素盒 + 1px 线，而 `#toSearch` 必须保 44 元素盒（Phase 1 §4.7 / audit-rules 量 rect）；消掉它只能给 `#grid` 加 8px 顶距（首卡 +8px）或撤掉 B-03 的常驻入口。基线同位置本就 5px | 误触风险（1 对） | 下轮若允许首卡 +8px 即可消 |
+| E8 | 480 个 `.ctool` Tab 站点 | 有 `#skipLink` + roving tabindex，不违反硬底线；**UX-28 复合卡 roving 本轮不做（team-lead 2026-12-20 裁）**，规格留档 Phase 2 §10.3 | 键盘效率 | 后续键盘增强批次 |
+| E9 | `complexBackground = 726` 未做数值判定 | 探针口径跳过渐变底；人工逐项复核通过：扫描线最坏把底图压暗 16%（本轮从 25% 降下来），其上只有自带不透明黑底的角标，角标文字对比度不受影响（APCA 0 违规已证） | 报告口径 | — |
+| E10 | 320/390 首卡 253（非 247） | 见 163.4：247 的预算用 4px 容器间距，实测产生 8 对 <8px 相邻可点元素，与「相邻 ≥8px」硬底线冲突；按裁决顺序保 8px | 首屏位置 6px | 若团队决定接受 8 对拥挤可回到 247 |
+
+已知差距（Phase 2 §18.3 遗留，不豁免、不假装）：7 个统计页与详情对话框的逐页手拍改用 `audit-rules --states` 四视口机检替代（`audit-after/states/`，含 `stats-*` / `detail-*` 共 80 张）；长按菜单 `#cardMenu` 与设置/同步对话框未拍。
+
+### 163.7 门禁与验收
+
+`check-csp` OK（2 条哈希）、`check-version` **69/69**、`check-data` **0 问题**、`audit -- --check` 不达标组合 0、`verify` **305/305**、`audit-rules` 四视口 + 5 态全绿、`static-audit --verify` 契约零丢失（`missingHooks 0`）、`gatekeeper` **PASSED**。
