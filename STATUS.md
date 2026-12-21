@@ -68,3 +68,47 @@
 **门禁**：`check-csp` OK（内联脚本 2 / 哈希 2，已 --write）；`check-data` 0 问题；`npm run verify` 311/311（含「全程无 JS 异常」「移动筛选抽屉可打开」及系列/排序/结果栏断言）。`check-version` 68/69：唯一 FAIL 为「`clean` 脚本未写入 README」——由并行提交 `a0496ea`（fix(verify)：补看门狗与 clean.mjs）引入，非本轮 UI 改动；本轮 `git status` 仅 `index.html`/`styles.css`/`STATUS.md`。
 
 **风险**：标题 2 行预留让「整行都是短标题」的行高 +≈23px（390 首卡高 336→359），一屏条数略减；桌面因栅格已按行内最高卡拉伸，行高基本不变（首卡高仍 355）。首卡 top 与 topControl 不受影响（标题在卡内、封面之下）。截图：`frontend-opt/evidence/audit-round3-20261221/r4c/{empty-series-390,empty-series-1440,desktop-1440,mobile-390,narrow-320}.png`。
+
+## 2026-12-21 旧样式层清理（R4-I）
+
+只动 `styles.css`（不改内联脚本 / 数据 / 版本号，CSP 哈希不变）。目标：删死代码、视觉零变化。方法全程可复现，脚本落 `.loop/`（gitignore）。
+
+### 采样状态与方法
+
+- **CSS coverage**：playwright 启动本机 Edge，CDP `CSS.enable` + `CSS.startRuleUsageTracking` → 单会话内顺序走完 7 个状态 → `CSS.stopRuleUsageTracking`（自然合并）：①作品一览 1440；②详情面板；③统计全屏页；④系列页；⑤设置弹层；⑥帮助弹层；⑦移动 390 筛选面板展开（含高级筛选）。以 `CSS.getStyleSheetText` 的字符偏移对齐 `ruleUsage` 的 `startOffset/endOffset/used`，切片即得每条规则的原文选择器。
+- **DOM 存在性探针**：另一脚本种子化「我的游玩」记录覆盖 `done/doing/want/drop` 四态 + 批量选择，再遍历全部可达页面（作品/记录/批量/系列/人员/开发商/题材/平台/足迹/统计/系统/详情/设置/云同步/帮助/搜索有值/390 面板+高级）累计「存活 DOM 中出现过的 class/id 词元」（346 个）。用于判定「选择器指向的类/ID 是否真的存在于模板」。
+- 覆盖率读数：顶层普通规则 700，used 442，unused 258。
+
+### 删除（3 条规则 / 3 行；整文件 2183 → 2179 行）
+
+仅删**同时**满足「所有状态 coverage unused」+「选择器 class/ID 在 `index.html` 全文与存活 DOM 均为 0 次、且无动态拼接（前缀/后缀拼串）证据」的整条规则：
+
+| 行 | 规则 | 判定 |
+|---|---|---|
+| 787（旧层） | `.popmenu-empty { color: var(--c7); padding: 6px }` | `popmenu-empty` 全仓 0 次引用 |
+| 1402（现代层） | `.icon-btn { width:44px; … border-radius: var(--radius-pill) … }` | `icon-btn` 全仓 0 次引用（按钮均用 `.btn`/`.ctool.icon`） |
+| 1990（现代层） | `.popmenu-empty { color: var(--text-3) }` | 同上 |
+
+> 达 15% 阈值后的保守收口：若把「同选择器逐属性完全覆盖」的旧层也算入，可删量远超 15% 文件行数，故按门禁**只删「选择器在 DOM 中不存在」这一档**（最安全），其余全部列入未删清单。
+
+### 保留（unused 258 中 255 条不删，原因分档）
+
+- **excluded-selector 44**：伪类/伪元素/属性/媒体选择器（`:hover` `:focus-visible` `::before` `[hidden]` `[data-density=…]` `[data-motion=…]` 等）——条件或状态相关，无法判定死。
+- **token-exists 210**：选择器类/ID 在 DOM 真实存在，属「被同选择器/更高特异性后置规则逐属性覆盖」的旧 PC-98 层（如 `.btn.danger` / `.card.selected` / `.card .badge.plat` 等各出现两次靠后置覆盖）——属"覆盖"档，超阈值按规不删。
+- **状态未触发但真实存在**：`.skel-*`（懒加载骨架，coverage 在 ready 后才采、已消失）、`.empty-actions`/`.page-empty`（空态，仅筛选为空时渲染）、`.hlabel`/`.hchip`/`.hdel`/`.hclear`/`.hitem`（搜索历史，无历史时不渲染）、`.chipbtn`（条件芯片）、`.tl-head`/`.st-group`（分组时间线，需对应数据）——coverage 未命中属"状态未覆盖"，删之可能复活/破坏。
+- **!important 1**：`html[data-motion=reduce]` 减少动效兜底；**no-token 1**：`mark` 元素选择器（无类/ID 可比对）。
+- 另：`.popmenu-empty` 作为一个惰性选择器片段仍留在 L1151 的 `--ink-2` 共享选择器组内（该组规则被大量真实类使用，非"整条规则"，不删；片段不匹配任何元素，视觉无影响）。
+
+### 视觉零变化验证（0 像素差异）
+
+- 7 状态前后截图（同视口/同数据/同滚动位；截图时阻断外链封面图与 CDN 字体、`reducedMotion: reduce` 固定动效以保证确定性）：作品一览 1440 / 详情 / 统计 / 系列 / 设置 / 帮助 / 移动 390 筛选展开。
+- pixelmatch（threshold 0.1）逐张比对：**7/7 全部 0 diff px（0.0000%）**。
+
+### 门禁
+
+- `npm run verify`：311/311（含「全程无 JS 异常」「移动筛选抽屉可打开」「移动端高级筛选可展开」等）。
+- `npm run check-version`：69/69。
+- `npm run check-data`：0 问题。
+- `check-csp`：未改内联脚本，哈希不变，无需重算。
+
+**风险**：本轮删除的 3 条规则选择器在任何可达状态均不匹配任何元素，风险≈0；余下 255 条 unused 以"覆盖/排除/状态未覆盖"保留，属后续可逐属性比对的候选，但不在本轮（超 15% 保守收口）范围内。

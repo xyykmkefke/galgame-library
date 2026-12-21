@@ -784,7 +784,6 @@ button.bar-row:hover .lbl { color: var(--c13); }
 .popmenu button { text-align: left; min-height: 44px; background: var(--c0); border: 1px solid var(--c7); color: var(--c14); cursor: pointer; padding: 4px 8px; }
 .popmenu button:hover { color: var(--c13); border-color: var(--c13); }
 .popmenu-label { color: var(--c7); padding: 2px 4px; }
-.popmenu-empty { color: var(--c7); padding: 6px; }
 .mine-menu { position: absolute; bottom: 100%; right: 0; }
 
 /* ---- 回顶 / 页脚 ---- */
@@ -1399,7 +1398,6 @@ h1 .brand-mark {
   .btn.danger:hover { background: var(--danger-soft); border-color: var(--danger); color: var(--danger); }
 }
 .btn:disabled { color: var(--text-3); border-color: var(--line); background: transparent; cursor: not-allowed; transform: none; }
-.icon-btn { width: 44px; padding: 0; border-radius: var(--radius-pill); font-weight: 600; }
 .filter-toggle[aria-expanded="true"] { background: var(--accent-soft); border-color: var(--accent-line); color: var(--accent); }
 
 .skip-link { background: var(--accent); color: var(--accent-ink); border: none; border-radius: var(--radius-sm); box-shadow: var(--shadow-2); font-weight: 600; }
@@ -1987,8 +1985,6 @@ kbd { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; let
   .popmenu button:hover { background: var(--surface-3); border-color: transparent; color: var(--text); }
 }
 .popmenu-label { color: var(--text-3); font-size: 13px; }
-.popmenu-empty { color: var(--text-3); }
-
 .cardmenu { min-width: 200px; }
 .cardmenu-title { color: var(--text-2); font-size: 13px; padding: 4px 8px 6px; }
 .cardmenu-opts { gap: 2px; }
