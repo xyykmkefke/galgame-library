@@ -1303,7 +1303,7 @@ h1 .brand-mark {
 .btn:disabled { color: var(--text-3); border-color: var(--line); background: transparent; cursor: not-allowed; transform: none; }
 .filter-toggle[aria-expanded="true"] { background: var(--accent-soft); border-color: var(--accent-line); color: var(--accent); }
 
-.skip-link { background: var(--accent); color: var(--accent-ink); border: none; border-radius: var(--radius-sm); box-shadow: var(--shadow-2); font-weight: 600; }
+.skip-link { background: var(--accent); color: var(--accent-ink); border: none; border-radius: var(--radius-sm); box-shadow: var(--shadow-2); font-weight: 600; transition: color var(--dur-1) var(--ease), background-color var(--dur-1) var(--ease), border-color var(--dur-1) var(--ease); }
 
 /* 输入与下拉：统一圆角 8、浅边、focus 琥珀描边 */
 select, input[type="search"], input[type="text"], input[type="password"] {
@@ -1641,7 +1641,7 @@ input::placeholder, textarea::placeholder { color: var(--text-3); opacity: 1; }
 .card.picked { outline: 1px solid var(--accent-line); outline-offset: -1px; }
 .card.selected { outline: 2px solid var(--accent); outline-offset: 1px; }
 .card:focus-within { outline: 2px solid var(--accent); outline-offset: 2px; }
-.card-link { border-radius: var(--radius-sm); }
+.card-link { border-radius: var(--radius-sm); transition: color var(--dur-1) var(--ease), background-color var(--dur-1) var(--ease), border-color var(--dur-1) var(--ease); }
 .card-link:focus, .card-link:focus-visible { outline: none; }
 .selbox { left: 4px; top: 4px; min-width: 24px; min-height: 24px; background: var(--chip-bg); border: 1px solid var(--accent-line); border-radius: var(--radius-xs); color: var(--accent); }
 
@@ -2078,5 +2078,32 @@ html[data-density="compact"] .card .meta { font-size: 12px; }
     word-break: normal;
     overflow-wrap: normal;
     text-align: center;
+  }
+}
+
+/* ---- 首屏 TBT（移动端）：跳过屏幕外卡片的布局与绘制 ----
+   仅作用于 ≤768px：移动端 DPR2 冷启动的 240 卡一次性布局是 TBT / 长任务主因，
+   content-visibility:auto 让屏外卡片不参与布局与绘制，单次布局工作量大幅下降。
+   桌面端（≥769）不加此属性：桌面首屏本已很快（页头重排修复后首脚本 ~79ms），
+   且桌面卡片宽度为分数（174.39px），layout containment 会改变字形光栅化 →
+   与「1440 可见区像素 0 差异」的硬约束冲突，故桌面保持原样。
+   contain-intrinsic-size 定的是「内容盒」高度（不含 padding/border）：
+   取值 = 实测 border-box 卡高 − (2×padding + 2×1px border)，std 减 26、compact 减 10；
+   auto 让首次渲染后记住真实尺寸，兜底值避免屏外卡片高度塌陷引起滚动条跳动。 */
+@media (max-width: 768px) {
+  .card {
+    content-visibility: auto;
+    contain-intrinsic-size: auto 333px; /* 390 std: 边框盒 359 − 26 */
+  }
+  html[data-density="compact"] .card {
+    contain-intrinsic-size: auto 265px; /* 390 compact: 边框盒 275 − 10 */
+  }
+}
+@media (max-width: 360px) {
+  .card {
+    contain-intrinsic-size: auto 296px; /* 360 std: 边框盒 322 − 26 */
+  }
+  html[data-density="compact"] .card {
+    contain-intrinsic-size: auto 237px; /* 360 compact: 边框盒 247 − 10 */
   }
 }

@@ -173,3 +173,44 @@ R4-J 删 `.scene-stage` 本体后，其伪元素 `.scene-stage::before`（旧 AD
 ### 建议（waiver）
 
 240 卡在 390 DPR=2 的一次性布局是该规模的固有成本，基线提交同样 `TBT>200 / p50>50`。要真正压到 200 以下需 **`content-visibility:auto` + `contain-intrinsic-size`**（跳过屏幕外卡片布局 / 绘制）或**分帧惰性渲染**——前者会改变屏幕外卡片的布局盒（与本项目「20 状态 computed 0 diff」的严格口径冲突，需改用「像素 + 可见区 computed」校验），后者在无 content-visibility 时 append 会 O(n²) 重排。二者均为架构级改动，建议单独排期；本轮按既有 **A01/A07 waiver** 口径登记（既有基线同样命中）。
+
+## 2026-12-21 · R5-A 首屏 TBT 收口（移动端 content-visibility）+ 零过渡交互元素收敛
+
+只动 `styles.css`（`index.html` 未改，CSP 哈希不变）。承接 R4-K 结论（240 卡一次性布局 = 首屏 TBT 主因）落地其「建议」中的架构级手段。
+
+### 1. 首屏 TBT：移动端 `content-visibility:auto` + `contain-intrinsic-size`
+
+- **做法**：仅对 `≤768px` 的 `.card` 加 `content-visibility: auto`，让屏外卡片不参与布局与绘制；`contain-intrinsic-size: auto <H>px` 给屏外卡片兜底高度。`<H>` 取「内容盒」高度 = 实测 border-box 卡高 −（2×padding + 2×1px border），std 减 26、compact 减 10：390 std=333 / compact=265，≤360 std=296 / compact=237。
+- **为什么不加桌面（≥769）**：桌面卡片宽为分数（1440 下 174.39px），layout containment 会改变字形光栅化，与「1440 可见区像素 0 差异」硬约束冲突（实测 0.59% AA-only 差异，几何逐元素一致）。桌面首屏本已很快（R4-K 页头重排修复后首脚本 ~79ms），故桌面保持原样、像素 0 差异。
+- **为什么不用分帧 rAF 追加**：实测 `content-visibility` 单独的冷启动 TBT 已到 ~7–8ms；分帧追加若无 containment 会 O(n²) 重排（R4-K 已证），有 containment 则同样触发上面桌面 AA 问题，且 A01 已被数据解析下限卡住（见下），分帧无额外收益，故不引入（`index.html` 零改动、CSP 不变、无 roving/loadMore 副作用）。
+- **两次 probe（本机 Edge，390 DPR2 冷启动）**：
+
+  | 轮次 | TBT | CLS | A01 p50（coldStart 取中位） | 说明 |
+  |---|---|---|---|---|
+  | A | **7ms** | 0 | 58ms（[65,58,54]） | A05 已消除 |
+  | B | **8ms** | 0 | 60ms（[61,60,56]） | A05 已消除 |
+
+  对比基线（同一探针）：TBT 126–311ms、A01 p50 74–101ms。**TBT 目标 ≤200ms 达成（7–8ms）**。
+
+### 2. A01（最长任务 ≤50ms）未达成 —— 归因与 waiver 申请
+
+- 记录到 3 次冷启动最大长任务在 **54–65ms**，且该长任务发生在 **DCL 之前、`#grid .card` 数量为 0** 的时刻（页面内打点：`longtask@~110ms, cards=0`）；LoAF 的 `scripts=[]`、CPU profile 中无任一 JS 函数 self-time >14ms（`(program)`/编译占大头）。即残留下限来自**同步解析并编译 6 个数据 JS**（galgames 824KB + ymgal 257KB + vndb 145KB + alias-groups 106KB ≈ 1.3MB，HTML 解析期同步执行），是**加载数据集本身**的固有成本，非卡片布局、非 UI 代码可拆分（外链 `<script>` 无 `defer/async` 语义变更空间，改动即影响首屏数据可用性与 CSP/首屏条数）。content-visibility 已把卡片布局那一轮的 149ms 长任务消掉，A01 从 74–101ms 降到 54–65ms（中位 58–60）。
+- **申请**：A01 p50 ≤50ms 在本机对 1.3MB 同步数据集不可达（基线分支同样命中）。按 R4-K 既有 A01 waiver 口径登记；如要真正 <50ms 需改数据加载架构（分包懒加载 / 首屏仅主库），属另立设计决策，不在本轮 UI 范围。
+
+### 3. 零过渡交互元素（A05）：241 → 0
+
+- 来源：`perViewport.mobile-390.dom.transitions`，分类为 **240 × `a.card-link`（卡片主点区）+ 1 × `#skipLink`（跳转链接）**；卡片操作 `.card .ctool` 与按钮此前已有合成过渡，原生 `select/input` 未计入本视口。
+- 做法：给 `.card-link`、`.skip-link` 补统一声明 `transition: color / background-color / border-color var(--dur-1) var(--ease)`（140ms，仅合成/非布局属性）。卡片 hover/active 的可视反馈仍由父 `.card`（transform/border/bg/shadow，140ms）承载；`.card-link` 自身补声明避免子级状态变化跳变。`#skipLink` 出现依赖 `left:-9999px→0`（布局属性，按规范不加过渡），只补非布局属性过渡。
+- 结果：`noTransitionCount` **241 → 0**（两次 probe 均 0）。
+
+### 4. 20 状态视觉校验（口径变更与理由）
+
+- **口径**：`content-visibility` 让屏外卡片不参与布局，故 computed 快照只比对「与视口有交集的可见元素」，屏外不要求（沿用 R4-K 建议的放宽口径）。截图仍为视口图。
+- **方法**：`HEAD` worktree 为基线，播种 done/doing/want/drop 四态，遍历 20 状态（作品一览 1440 / 长按菜单 / 详情 / 记录 / 记录批量 / 系列 / 人员 / 开发商 / 题材 / 平台 / 时间线 / 统计 / 系统 / 设置 / 云同步 / 帮助 / 搜索有值 / 移动 390 首屏 / 390 筛选 / 390 高级筛选），同视口截图 + 可见区 computed（约 40 属性/元素）逐张比对（pixelmatch threshold 0.1 + 逐属性）。
+- **结果**：**20/20 状态可见区像素 0 diff**（含 1440 全部 17 态与 390 全部 3 态）；**可见元素 computed 0 diff**。唯一 computed 差异是移动 3 态的 **文档 `scroll-height`**（body/grid 容器 `height`，44938→44956，约 +0.15px/行 × 120 行），来自屏外卡片的 `contain-intrinsic-size` 兜底值与真实值的小数差——属「屏外、不可见」，符合放宽口径，且滚动条无可感跳动。桌面因无 containment 完全 0 差异。
+- **不变式**：390 首卡 top / 结果栏 topControl 因像素 0 差异而无变化；四视口 `overflowX` 全 false（含 320）。
+
+### 5. 门禁 & 风险
+
+- 门禁：`verify 311/311`、`check-version 69/69`、`check-data 0`、`check-csp 2/2`（`index.html` 未改，哈希不变）。
+- 风险：①**滚动条/总高**：移动端屏外卡片用兜底高，总高与真实差约 +0.15px/行（120 行约 +18px），无可感跳动；`auto` 在卡片首次渲染后记住真实尺寸逐步收敛。②**屏外定位**：`content-visibility` 不改变 DOM 顺序与尺寸，搜索命中/键盘漫游定位不受影响（未引入分帧，无「卡片尚未插入」窗口）。③**桌面/移动分叉**：仅移动端启用屏外跳过，桌面保持原样；跨 768 断点 resize 属极少数场景，属性随媒体查询即时生效，无残留。
