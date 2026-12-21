@@ -53,3 +53,18 @@
 - v2.55.0：`data-density` 真正生效（std 2 列@390 / 5 列@1440，compact 还原 3/7 列）、字阶 8→5 档、卡片透明底去硬边、操作行 hover/focus 才抬琥珀、移动导航单行横滚；topControl 23.8%→18.6%、axes 20→8、nonText 485→5。
 - v2.56.0：状态修改全链路 Undo + `1–4` 快捷键 + 焦点回卡；`#heat` 评分可信度（100/1000）与详情热度/票数档；时长 `N 小时 · ≈M 个晚上 · 置信度`。
 - 验证：`npm run verify` 311/311；`check-version` 69/69；`ux-round2-20261221/release-galgame` gatekeeper PASSED（APCA 0 / 遮挡 0 / 拥挤 0；保留 H03 原生 select 8 个与 A01 冷启动 p50=79ms 两条既有类型 waiver）。
+
+### 2026-12-21 深夜：R4-C 收口（空态 / 卡片基线 / 侧栏搜索 / 排序归位）
+
+只动 `index.html` / `styles.css`（不改数据、不改版本号）。
+
+1. **统一空态 `.page-empty`**：新增「一句话标题 + 一句说明 + 1 个琥珀主按钮」结构，接入六个统计类全屏分页——系列 / 制作人员 / 开发商 / 题材 / 平台 / 足迹。区分「数据里根本没有」与「筛选/搜索后为空」，前者动作「返回作品一览」、后者动作「清除筛选」（就地清空 `seriesQuery`/`devQuery`/`staffQuery` 与「只看…」开关并重渲染）。修复 R3 记录的「系列一览空结果是整屏纯黑、用户分不清没数据/没结果」。
+2. **侧栏搜索 placeholder 短文案**：桌面改为「搜索游戏名 / 别名」（移动端保持「搜索游戏名 / 别名 / 拼音」），完整语法留在 `aria-label` 与「搜索语法」折叠。并让空态输入框在 `:placeholder-shown` 时不占用右侧 44px 的 × 清除位，把空间让给 placeholder，确保桌面侧栏宽度内不截断（顶栏 `<script>` 内联片段改动，已 `check-csp --write` 重算哈希）。
+3. **卡片标题 2 行预留**：`.card .title` 各生效分支补 `min-height` 与既有 `max-height` 同值（base 2.7em / 15px 2.8em / 16px 2.8em / compact 2.9em），`-webkit-line-clamp:2` 不变；1 行题与 2 行题统一占 2 行高，meta 与「+记录」在卡内固定落点（实测首行 meta 顶全部 425px、`+记录` 全部 446px，逐卡一致）。
+4. **排序控件归位**：桌面（≥769、作品一览）用 `syncPrimaryRowPlacement()` 把「全部题材 / 按评分 /（按需）清除筛选」搬进结果行右槽 `#resultbarSort`，与「N 部 · 全部年份」同一基线（计数左、排序右），不再浮在内容标题上方形成两条「顶」；移动端保持原位（顶部筛选整行隐藏、改由「筛选」面板承载），面板开关时幂等搬回。
+
+**尺寸实测**（`audit-round3-20261221/r4c/measure-*.json`）：390 首卡 top 218（≤253）、topControl 165（≤210）、320 topControl 165（≤220），四视口 `overflowX` 全 false、`ovfPx` 0（`audit/audit.json`：<12px / <24px 全 0）。桌面 1440 首卡 top 158、结果行高 47、无横向溢出。
+
+**门禁**：`check-csp` OK（内联脚本 2 / 哈希 2，已 --write）；`check-data` 0 问题；`npm run verify` 311/311（含「全程无 JS 异常」「移动筛选抽屉可打开」及系列/排序/结果栏断言）。`check-version` 68/69：唯一 FAIL 为「`clean` 脚本未写入 README」——由并行提交 `a0496ea`（fix(verify)：补看门狗与 clean.mjs）引入，非本轮 UI 改动；本轮 `git status` 仅 `index.html`/`styles.css`/`STATUS.md`。
+
+**风险**：标题 2 行预留让「整行都是短标题」的行高 +≈23px（390 首卡高 336→359），一屏条数略减；桌面因栅格已按行内最高卡拉伸，行高基本不变（首卡高仍 355）。首卡 top 与 topControl 不受影响（标题在卡内、封面之下）。截图：`frontend-opt/evidence/audit-round3-20261221/r4c/{empty-series-390,empty-series-1440,desktop-1440,mobile-390,narrow-320}.png`。

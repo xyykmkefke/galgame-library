@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Galgame 库 · 我的游玩</title>
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-b0yXYO2L4+jj+fzziTPfxB6B/zWbAD9mUFKRZ7HE6zE=' 'sha256-slRGgAL4FHjGUsLbdoYF7tmldUULLR2y/2RyFtbNLXs=' https://gcore.jsdelivr.net https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data: https:; connect-src 'self' https://api.github.com https://raw.githubusercontent.com https://gist.githubusercontent.com https://gcore.jsdelivr.net https://cdn.jsdelivr.net; worker-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-b0yXYO2L4+jj+fzziTPfxB6B/zWbAD9mUFKRZ7HE6zE=' 'sha256-z0KcggopoO65YR266scXT7YwnGMq4kGl2o9Zx2CqWA4=' https://gcore.jsdelivr.net https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data: https:; connect-src 'self' https://api.github.com https://raw.githubusercontent.com https://gist.githubusercontent.com https://gcore.jsdelivr.net https://cdn.jsdelivr.net; worker-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="icon" href="icons/icon-192.png" sizes="192x192" type="image/png">
@@ -62,7 +62,7 @@
     <!-- 2026-12-21：顶部只留 1 行主筛选（年份 / 题材 / 排序）；其余条件收进「筛选」面板 #filtersExtra -->
     <div class="filters" id="filters">
       <div class="years" id="years"></div>
-      <div class="primary-row">
+      <div class="primary-row" id="primaryRow">
         <select id="genre" aria-label="题材">
           <option value="all">全部题材</option>
         </select>
@@ -128,7 +128,7 @@
         <circle cx="11" cy="11" r="7"></circle>
         <path d="m20 20-3.5-3.5"></path>
       </svg>
-      <input id="search" type="search" placeholder="搜索游戏名、别名或拼音（空格分隔，-词 排除；可加 开发商:Key / 平台:Switch / 题材:恋爱 / 评分:>=8）" autocomplete="off" aria-label="搜索游戏名">
+      <input id="search" type="search" placeholder="搜索游戏名 / 别名" autocomplete="off" aria-label="搜索游戏名、别名或拼音（空格分隔，-词 排除；可加 开发商:Key / 平台:Switch / 题材:恋爱 / 评分:>=8）">
       <button class="search-clear" id="searchClear" type="button" aria-label="清除搜索" title="清除搜索">×</button>
       <div class="searchhist" id="searchHist" hidden></div>
     </div>
@@ -163,6 +163,7 @@
 
     <div class="resultbar" id="resultbar">
       <b id="resultCount">0</b><span id="resultLabel"></span><span class="extra-status" id="extraStatus" hidden></span>
+      <span class="resultbar-sort" id="resultbarSort"></span>
       <button class="totop tosearch" id="toSearch" type="button" aria-label="回到搜索" title="回到搜索">搜索</button>
     </div>
     <div class="grid slots" id="grid" tabindex="-1" aria-busy="true">
@@ -3183,6 +3184,19 @@
     });
   }
 
+  // 排序控件归位：桌面（≥769，作品一览）把「题材 / 排序 / 清除筛选」搬到结果行右侧，
+  // 与「N 部 · 全部年份」同一行（计数左、排序右），不再浮在内容标题上方形成两条「顶」。
+  // 移动端保持原位（顶部筛选行整行隐藏，改由「筛选」面板承载），面板打开时也临时搬回。
+  function syncPrimaryRowPlacement() {
+    var pr = $('primaryRow');
+    if (!pr) return;
+    var desktop = window.matchMedia && window.matchMedia('(min-width: 769px)').matches;
+    var slot = $('resultbarSort');
+    var home = $('filters');
+    var target = (desktop && state.page === 'works' && !$('filters').classList.contains('in-sheet')) ? slot : home;
+    if (target && pr.parentNode !== target) target.appendChild(pr);
+  }
+
   // 渲染存档槽阵列并做 roving tabindex / 首屏封面优先加载
   function renderSlotsGrid(el, items, slotLabelOf) {
     var html = '';
@@ -3233,6 +3247,7 @@
     clearFiltersBtn.textContent = filterCount > 1 ? '清除筛选 · ' + filterCount : '清除筛选';
     renderBackupHint();
     syncPageDom();
+    syncPrimaryRowPlacement();
     // 离开页面时清空其列表 DOM：避免隐藏页里的旧卡片混入全局 .card 统计，
     // 也防止切回来时残留上一次筛选的结果（硬切语义的一部分）
     if (!onWorks && gridEl.firstChild) gridEl.innerHTML = '';
@@ -3791,6 +3806,18 @@
       .slice(0, limit || 10);
   }
 
+  // 统一空态：一句话标题 + 一句说明 + 1 个动作按钮。
+  // actionAttr 形如 'data-empty-act="clear"'，由各面板的 click 委托消费。
+  function pageEmptyHtml(title, desc, actionLabel, actionAttr) {
+    return '<div class="page-empty" role="status">' +
+      '<b>' + escapeHtml(title) + '</b>' +
+      '<p>' + escapeHtml(desc) + '</p>' +
+      '<button class="btn primary" type="button" ' + (actionAttr || '') + '>' +
+      escapeHtml(actionLabel) + '</button>' +
+      '</div>';
+  }
+
+
   function renderStats() {
     var total = DATA.length;
     var dateN = 0, scoreN = 0, imgN = 0, plN = 0, devN = 0, genreN = 0, nsN = 0, voN = 0, ymN = 0, exN = 0, bgN = 0, sumS = 0;
@@ -4038,6 +4065,21 @@
     ];
     // 有收藏时才补充我的进度卡，避免全新用户看到一堆 0
     if (mineSeries) cards.push([mineSeries, '我收藏的系列']);
+    if (!entries.length) {
+      // 统一空态：区分「数据里根本没有系列」与「筛选/搜索后为空」，各给一句说明与 1 个动作
+      var hasFilter = !!q || seriesOnlyMine || seriesOnlyUnplayed;
+      var lostAll = all.length === 0;
+      $('seriesBody').innerHTML =
+        '<div class="stats-sec">' + statCards(cards) + '</div>' +
+        (lostAll
+          ? pageEmptyHtml('还没有可展示的系列',
+              fullReady ? '当前数据里没有符合「同一前缀至少 2 部」的系列。' : '系列数据仍在汇总，稍后会自动出现。',
+              '返回作品一览', 'data-empty-act="works"')
+          : pageEmptyHtml('没有匹配的系列',
+              hasFilter ? '换个关键词，或清除筛选后再看。' : '清除筛选后再看。',
+              '清除筛选', 'data-empty-act="clear"'));
+      return;
+    }
     $('seriesBody').innerHTML =
       '<div class="stats-sec">' + statCards(cards) + '</div>' +
       '<p class="hint">同一标题前缀下至少 2 部不同作品才计为系列；点击任意系列即筛出全部作品。</p>' +
@@ -4074,6 +4116,17 @@
       closeSeriesPanel();
       return;
     }
+    var emptyAct = e.target.closest('[data-empty-act]');
+    if (emptyAct) {
+      if (emptyAct.dataset.emptyAct === 'clear') {
+        seriesQuery = ''; seriesOnlyMine = false; seriesOnlyUnplayed = false;
+        if ($('seriesSearch')) $('seriesSearch').value = '';
+        renderSeriesPanel();
+      } else {
+        setPage('works');
+      }
+      return;
+    }
     var pick = e.target.closest('[data-series-pick]');
     if (!pick) return;
     var name = pick.dataset.seriesPick;
@@ -4107,6 +4160,22 @@
     $('devTotal').textContent = names.length + ' 个开发商 · 覆盖 ' + covered + ' 部';
     $('devToggleAll').setAttribute('aria-pressed', devShowAll ? 'true' : 'false');
     $('devToggleAll').textContent = devShowAll ? '只看 ≥2 部' : '显示仅 1 部的开发商';
+    if (!list.length) {
+      $('devBody').innerHTML =
+        '<div class="stats-sec">' + statCards([
+          [names.length, '开发商数'],
+          [covered, '覆盖作品'],
+          [multi, '≥2 部开发商']
+        ]) + '</div>' +
+        (names.length === 0
+          ? pageEmptyHtml('还没有开发商数据',
+              fullReady ? '条目里暂无可用的开发商字段。' : '数据仍在加载，稍后会自动出现。',
+              '返回作品一览', 'data-empty-act="works"')
+          : pageEmptyHtml('没有匹配的开发商',
+              q ? '换个关键词，或显示全部（含仅 1 部）后再看。' : '显示全部（含仅 1 部）后再看。',
+              '清除筛选', 'data-empty-act="clear"'));
+      return;
+    }
     $('devBody').innerHTML =
       '<div class="stats-sec">' + statCards([
         [names.length, '开发商数'],
@@ -4140,6 +4209,15 @@
   devEl.addEventListener('click', function (e) {
     if (e.target.closest('[data-dev-close]') || e.target.closest('#devClose')) {
       closeDevPanel();
+      return;
+    }
+    var emptyAct = e.target.closest('[data-empty-act]');
+    if (emptyAct) {
+      if (emptyAct.dataset.emptyAct === 'clear') {
+        devQuery = ''; devShowAll = false;
+        if ($('devSearch')) $('devSearch').value = '';
+        renderDevPanel();
+      } else { setPage('works'); }
       return;
     }
     var pick = e.target.closest('[data-dev-pick]');
@@ -4177,6 +4255,22 @@
     $('staffTotal').textContent = label + ' ' + names.length + ' 人 · 覆盖 ' + covered + ' 部';
     $('staffToggleAll').setAttribute('aria-pressed', staffShowAll ? 'true' : 'false');
     $('staffToggleAll').textContent = staffShowAll ? '只看 ≥2 部' : '显示仅 1 部的人员';
+    if (!list.length) {
+      $('staffBody').innerHTML =
+        '<div class="stats-sec">' + statCards([
+          [names.length, label + '人数'],
+          [covered, '覆盖作品'],
+          [multi, '≥2 部人员']
+        ]) + '</div>' +
+        (names.length === 0
+          ? pageEmptyHtml('还没有' + label + '数据',
+              fullReady ? '当前分类下条目里暂无' + label + '字段。换个分类试试。' : '数据仍在加载，稍后会自动出现。',
+              '返回作品一览', 'data-empty-act="works"')
+          : pageEmptyHtml('没有匹配的' + label,
+              q ? '换个关键词，或显示全部（含仅 1 部）后再看。' : '显示全部（含仅 1 部）后再看。',
+              '清除筛选', 'data-empty-act="clear"'));
+      return;
+    }
     $('staffBody').innerHTML =
       '<div class="stats-sec">' + statCards([
         [names.length, label + '人数'],
@@ -4214,6 +4308,15 @@
   staffEl.addEventListener('click', function (e) {
     if (e.target.closest('[data-staff-close]') || e.target.closest('#staffClose')) {
       closeStaffPanel();
+      return;
+    }
+    var emptyAct = e.target.closest('[data-empty-act]');
+    if (emptyAct) {
+      if (emptyAct.dataset.emptyAct === 'clear') {
+        staffQuery = ''; staffShowAll = false;
+        if ($('staffSearch')) $('staffSearch').value = '';
+        renderStaffPanel();
+      } else { setPage('works'); }
       return;
     }
     var pick = e.target.closest('[data-staff-pick]');
@@ -4254,6 +4357,18 @@
     });
 
     $('genreTotal').textContent = used.length + ' / ' + GENRES.length + ' 个题材 · 覆盖 ' + covered + ' 部';
+    if (!entries.length) {
+      $('genreBody').innerHTML =
+        '<div class="stats-sec">' + statCards([
+          [used.length, '有作品的题材'],
+          [covered, '覆盖作品'],
+          [mineGenres, '我收藏的题材']
+        ]) + '</div>' +
+        pageEmptyHtml('还没有题材数据',
+          fullReady ? '条目里暂无可用的题材标签。' : '数据仍在加载，稍后会自动出现。',
+          '返回作品一览', 'data-empty-act="works"');
+      return;
+    }
     $('genreBody').innerHTML =
       '<div class="stats-sec">' + statCards([
         [used.length, '有作品的题材'],
@@ -4279,6 +4394,7 @@
       closeGenrePanel();
       return;
     }
+    if (e.target.closest('[data-empty-act]')) { setPage('works'); return; }
     var pick = e.target.closest('[data-genre-pick]');
     if (!pick) return;
     var id = pick.dataset.genrePick;
@@ -4320,6 +4436,18 @@
 
     $('platformTotal').textContent = platforms.length + ' 个平台 · 覆盖 ' + covered +
       ' 部 · ' + multi + ' 部支持多平台';
+    if (!entries.length) {
+      $('platformBody').innerHTML =
+        '<div class="stats-sec">' + statCards([
+          [platforms.length, '平台数'],
+          [covered, '覆盖作品'],
+          [minePlats, '我收藏的平台']
+        ]) + '</div>' +
+        pageEmptyHtml('还没有平台数据',
+          fullReady ? '条目里暂无可用的平台字段。' : '数据仍在加载，稍后会自动出现。',
+          '返回作品一览', 'data-empty-act="works"');
+      return;
+    }
     $('platformBody').innerHTML =
       '<div class="stats-sec">' + statCards([
         [platforms.length, '平台数'],
@@ -4345,6 +4473,7 @@
       closePlatformPanel();
       return;
     }
+    if (e.target.closest('[data-empty-act]')) { setPage('works'); return; }
     var pick = e.target.closest('[data-platform-pick]');
     if (!pick) return;
     var name = pick.dataset.platformPick;
@@ -4416,7 +4545,9 @@
       (rows.length
         ? '<p class="hint">按加入时间倒序列出全部收藏，点击任意条目打开详情。</p>' +
           '<div class="stats-sec">' + groupsHtml + '</div>'
-        : '<p class="hint">还没有收藏。在卡片长按或打开详情即可加入想玩 / 在玩 / 已通关 / 弃坑，这里会按加入月份列出。</p>');
+        : pageEmptyHtml('还没有游玩记录',
+            '在卡片上「+记录」或打开详情，即可加入想玩 / 在玩 / 已通关 / 弃坑，这里会按加入月份列出。',
+            '去作品一览', 'data-empty-act="works"'));
   }
 
   function openTimelinePanel() {
@@ -4433,6 +4564,7 @@
       closeTimelinePanel();
       return;
     }
+    if (e.target.closest('[data-empty-act]')) { setPage('works'); return; }
     var pick = e.target.closest('[data-timeline-pick]');
     if (!pick) return;
     var id = pick.dataset.timelinePick;
@@ -4751,6 +4883,7 @@
     // 主筛选（年份 / 题材 / 排序）搬到面板顶部，次要条件 #filtersExtra 紧随其后
     $('filterSheetBody').insertBefore($('filters'), $('filtersExtra'));
     $('filters').classList.add('in-sheet');
+    syncPrimaryRowPlacement();
     sheet.hidden = false;
     syncScrollLock();
     $('filterToggle').setAttribute('aria-expanded', 'true');
@@ -4762,6 +4895,7 @@
     if (!sheet || sheet.hidden) return;
     $('filters').classList.remove('in-sheet');
     $('filtersSlot').appendChild($('filters'));
+    syncPrimaryRowPlacement();
     sheet.hidden = true;
     syncScrollLock();
     $('filterToggle').setAttribute('aria-expanded', 'false');
@@ -4781,6 +4915,14 @@
   });
   $('filterDone').addEventListener('click', closeFilterSheet);
   $('filterMask').addEventListener('click', closeFilterSheet);
+  // 排序控件归位：跨断点时把「题材 / 排序」在结果行与筛选行之间搬回正确位置（防抖）
+  (function () {
+    var t = null;
+    window.addEventListener('resize', function () {
+      if (t) clearTimeout(t);
+      t = setTimeout(function () { syncPrimaryRowPlacement(); }, 120);
+    });
+  })();
   // 2026-12-21：筛选面板在桌面端也由「筛选」按钮打开，resize 不再自动关闭（居中面板 / 底部面板由 CSS 自适应）
 
   // ---- 移动端搜索收纳已删除：搜索输入常驻主菜单顶部 ----
@@ -6711,15 +6853,16 @@
     if (document.fonts && document.fonts.ready) document.fonts.ready.then(syncHeaderH);
   })();
 
-  // G-2：窄屏用短 placeholder（完整语法移到搜索框下方可展开的 details）；桌面保留完整说明。
+  // G-2：窄屏用短 placeholder（完整语法移到搜索框下方可展开的 details）；桌面侧栏窄，
+  // 也用短文案「搜索游戏名 / 别名」，避免被硬截成「搜索游戏名、5」；完整语法见 aria-label 与「搜索语法」折叠。
   (function initSearchPlaceholder() {
     var input = $('search');
     if (!input) return;
-    var longPh = input.getAttribute('placeholder') || '';
-    var shortPh = '搜索游戏名 / 别名 / 拼音';
+    var desktopPh = '搜索游戏名 / 别名';
+    var narrowPh = '搜索游戏名 / 别名 / 拼音';
     function syncPh() {
       var narrow = window.matchMedia && window.matchMedia('(max-width: 768px)').matches;
-      input.setAttribute('placeholder', narrow ? shortPh : longPh);
+      input.setAttribute('placeholder', narrow ? narrowPh : desktopPh);
     }
     syncPh();
     window.addEventListener('resize', syncPh);
