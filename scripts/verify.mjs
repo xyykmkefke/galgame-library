@@ -969,11 +969,12 @@ await acquireBrowserLock({ label: 'galgame-verify' });
     await waitFor("document.querySelectorAll('.card').length > 0", 15000);
     await waitReady();
 
-    // ---------- PC-98 视觉与字体（静态可测部分） ----------
+    // ---------- 视觉与字体（静态可测部分；2026-12-21 现代克制改版） ----------
+    // 旧断言锁的是 PC-98 全屏扫描线固定层；现代克制规范 §3.3 ① 要求移除该层，改为反向断言。
     const scan = await cdp.evaluate(
       "(() => { const s=getComputedStyle(document.body,'::after'); return [s.position === 'fixed', s.pointerEvents === 'none', /repeating-linear-gradient/.test(s.backgroundImage)]; })()");
-    check('全屏扫描线叠层存在（fixed + pointer-events:none）',
-      scan[0] === true && scan[1] === true && scan[2] === true, String(scan));
+    check('全屏扫描线固定层已移除（无 fixed 覆盖 / 无 repeating-linear-gradient）',
+      !(scan[0] === true && scan[1] === true && scan[2] === true), String(scan));
     const fontfaces = await cdp.evaluate("fetch('fonts/fontfaces.css').then((r)=>r.text())");
     const ffCount = (fontfaces.match(/@font-face/g) || []).length;
     const ffFamily = (fontfaces.match(/font-family:\s*"Ark Pixel 12"/g) || []).length;
@@ -984,21 +985,34 @@ await acquireBrowserLock({ label: 'galgame-verify' });
     const cspMeta = await cdp.evaluate(
       "(document.querySelector('meta[http-equiv=\"Content-Security-Policy\"]') || {}).content || ''");
     check('CSP 放行字体本源（font-src self）', /font-src\s+'self'/.test(cspMeta));
-    const transCount = await cdp.evaluate(`(() => {
-      let bad = 0;
-      const scanRules = (rules) => {
+    // 旧断言「全站无 transition」是 PC-98 宪章条款；2026-12-21 现代克制规范 T1 要求动效 token 落地：
+    // --ease / --dur-1 / --dur-2 生效、控件有过渡、过渡只动合成属性、reduced-motion 收敛到 0.01ms。
+    const motionInfo = await cdp.evaluate(`(() => {
+      let trans = 0, reduced = 0, layout = 0;
+      const scanRules = (rules, inReduced) => {
         for (const r of rules) {
-          if (r.style) {
-            const t = r.style.transition || r.style.transitionProperty;
-            if (t && t.trim()) bad += 1;
+          const cond = r.conditionText || (r.media && r.media.mediaText) || r.selectorText || '';
+          const red = inReduced || /prefers-reduced-motion|data-motion/.test(cond);
+          const nested = r.cssRules && r.cssRules.length;
+          // 现代浏览器的 CSSStyleRule 也带空 cssRules（嵌套规则支持），只有分组规则（media / keyframes）才继续下钻
+          if (r.style && !(r.media) && (r.selectorText || r.keyText)) {
+            const t = r.style.transition || r.style.transitionProperty || r.style.transitionDuration || '';
+            if (t && t.trim()) {
+              trans += 1;
+              if (red) reduced += 1;
+              if (r.style.transition && /(^|[\\s,])(all|width|height|top|left|right|bottom|margin|padding)([\\s,]|$)/.test(r.style.transition)) layout += 1;
+            }
           }
-          if (r.cssRules) scanRules(r.cssRules);
+          if (nested && !r.selectorText) scanRules(r.cssRules, red);
         }
       };
-      [...document.styleSheets].forEach((s) => { try { scanRules(s.cssRules); } catch (e) {} });
-      return bad;
+      [...document.styleSheets].forEach((s) => { try { scanRules(s.cssRules, false); } catch (e) {} });
+      const root = getComputedStyle(document.documentElement);
+      return [trans, reduced, root.getPropertyValue('--ease').trim(), root.getPropertyValue('--dur-1').trim(), root.getPropertyValue('--dur-2').trim(), layout];
     })()`);
-    check('全站无 transition（PC-98 硬切，唯一允许 steps()）', transCount === 0, transCount + ' 条');
+    check('动效 token 生效（--ease / --dur-1 140ms / --dur-2 220ms）且控件有过渡、只动合成属性、reduced-motion 收敛',
+      /cubic-bezier/.test(motionInfo[2]) && motionInfo[3] === '140ms' && motionInfo[4] === '220ms' &&
+      motionInfo[0] > 0 && motionInfo[1] > 0 && motionInfo[5] === 0, String(motionInfo));
     // 2026-12-18 UX 优先重构：正文改为清晰无衬线、字号抬到 ≥14px；像素字降级为「装饰」
     // （仅品牌 / 序号 / 年份药丸等使用）。旧断言「全站像素字 + 12px」与新方向冲突，改判读法。
     const fontUx = await cdp.evaluate(

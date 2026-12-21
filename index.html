@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Galgame 库 · 我的游玩</title>
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-b0yXYO2L4+jj+fzziTPfxB6B/zWbAD9mUFKRZ7HE6zE=' 'sha256-wkhFb2x4AlxS1Coq0lc5pFcdErHeTqMhZpQ37+agVKk=' https://gcore.jsdelivr.net https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data: https:; connect-src 'self' https://api.github.com https://raw.githubusercontent.com https://gist.githubusercontent.com https://gcore.jsdelivr.net https://cdn.jsdelivr.net; worker-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-b0yXYO2L4+jj+fzziTPfxB6B/zWbAD9mUFKRZ7HE6zE=' 'sha256-axPnBJpHY+vZZGjwVxX677/TMYNLeuUv90VeMniQzsk=' https://gcore.jsdelivr.net https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data: https:; connect-src 'self' https://api.github.com https://raw.githubusercontent.com https://gist.githubusercontent.com https://gcore.jsdelivr.net https://cdn.jsdelivr.net; worker-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="icon" href="icons/icon-192.png" sizes="192x192" type="image/png">
@@ -59,22 +59,12 @@
     </div>
 
     <div class="filters-slot" id="filtersSlot">
+    <!-- 2026-12-21：顶部只留 1 行主筛选（年份 / 题材 / 排序）；其余条件收进「筛选」面板 #filtersExtra -->
     <div class="filters" id="filters">
       <div class="years" id="years"></div>
-      <div class="row2">
-        <select id="platform" class="adv-filter" aria-label="平台">
-          <option value="all">全部平台</option>
-        </select>
-        <input id="developer" class="adv-filter" type="search" list="developerList" placeholder="开发商（可搜索）" autocomplete="off" aria-label="按开发商筛选">
-        <datalist id="developerList"></datalist>
+      <div class="primary-row">
         <select id="genre" aria-label="题材">
           <option value="all">全部题材</option>
-        </select>
-        <select id="length" class="adv-filter" aria-label="按游玩时长筛选" title="时长来自 VNDB，仅覆盖已匹配的条目">
-          <option value="all">全部时长</option>
-          <option value="short">短篇 ≤10h</option>
-          <option value="mid">中篇 10–30h</option>
-          <option value="long">长篇 &gt;30h</option>
         </select>
         <select id="sort" aria-label="排序">
           <option value="score">按评分</option>
@@ -82,16 +72,7 @@
           <option value="date">按发售日</option>
           <option value="name">按名称</option>
         </select>
-        <button class="btn adv-filter" id="onlyMineBtn" type="button" aria-pressed="false" title="只显示已加入我的游玩的条目">只看已收藏</button>
-        <button class="btn adv-filter" id="highScoreBtn" type="button" aria-pressed="false" title="只显示评分 8.0 及以上的游戏">高分 ≥8.0</button>
-        <button class="btn adv-filter" id="hideMineBtn" type="button" aria-pressed="false" title="隐藏已加入我的游玩的条目，只看还没收藏的">隐藏已收藏</button>
-        <button class="btn adv-filter" id="recentBtn" type="button" aria-pressed="false" title="只看 2025 年起发售的新作（含尚未积累票数的作品），并自动按发售日排序">新作 2025+</button>
-        <button class="btn adv-filter" id="hideUpcomingBtn" type="button" aria-pressed="false" title="隐藏尚未发售的作品（只填了年份的占位条目）">隐藏未发售</button>
         <button class="btn" id="clearFiltersBtn" type="button" hidden title="清除平台、开发商、题材、状态与搜索等筛选条件">清除筛选</button>
-        <button class="btn adv-filter" id="copyViewBtn" type="button" title="复制包含当前筛选与视图的链接">复制视图链接</button>
-        <button class="btn" id="advFilterToggle" type="button" aria-expanded="false">高级筛选</button>
-        <span class="spacer"></span>
-        <span class="hint" id="dataHint"></span>
       </div>
     </div>
     </div>
@@ -105,7 +86,32 @@
       <b>筛选</b>
       <button class="btn" id="filterDone" type="button">完成</button>
     </div>
-    <div class="sheet-body" id="filterSheetBody"></div>
+    <div class="sheet-body" id="filterSheetBody">
+      <!-- 次要筛选条件常驻面板内；#filters 在打开时搬到它前面（见 openFilterSheet） -->
+      <div class="filters-extra" id="filtersExtra">
+        <div class="row2">
+          <select id="platform" class="adv-filter" aria-label="平台">
+            <option value="all">全部平台</option>
+          </select>
+          <input id="developer" class="adv-filter" type="search" list="developerList" placeholder="开发商（可搜索）" autocomplete="off" aria-label="按开发商筛选">
+          <datalist id="developerList"></datalist>
+          <select id="length" class="adv-filter" aria-label="按游玩时长筛选" title="时长来自 VNDB，仅覆盖已匹配的条目">
+            <option value="all">全部时长</option>
+            <option value="short">短篇 ≤10h</option>
+            <option value="mid">中篇 10–30h</option>
+            <option value="long">长篇 &gt;30h</option>
+          </select>
+          <button class="btn adv-filter" id="onlyMineBtn" type="button" aria-pressed="false" title="只显示已加入我的游玩的条目">只看已收藏</button>
+          <button class="btn adv-filter" id="highScoreBtn" type="button" aria-pressed="false" title="只显示评分 8.0 及以上的游戏">高分 ≥8.0</button>
+          <button class="btn adv-filter" id="hideMineBtn" type="button" aria-pressed="false" title="隐藏已加入我的游玩的条目，只看还没收藏的">隐藏已收藏</button>
+          <button class="btn adv-filter" id="recentBtn" type="button" aria-pressed="false" title="只看 2025 年起发售的新作（含尚未积累票数的作品），并自动按发售日排序">新作 2025+</button>
+          <button class="btn adv-filter" id="hideUpcomingBtn" type="button" aria-pressed="false" title="隐藏尚未发售的作品（只填了年份的占位条目）">隐藏未发售</button>
+          <button class="btn adv-filter" id="copyViewBtn" type="button" title="复制包含当前筛选与视图的链接">复制视图链接</button>
+          <button class="btn" id="advFilterToggle" type="button" aria-expanded="false">高级筛选</button>
+          <span class="hint" id="dataHint"></span>
+        </div>
+      </div>
+    </div>
   </div>
 </div>
 <div class="loadbar" id="loadBar" hidden><i></i></div>
@@ -118,6 +124,7 @@
         <path d="m20 20-3.5-3.5"></path>
       </svg>
       <input id="search" type="search" placeholder="搜索游戏名、别名或拼音（空格分隔，-词 排除；可加 开发商:Key / 平台:Switch / 题材:恋爱 / 评分:>=8）" autocomplete="off" aria-label="搜索游戏名">
+      <button class="search-clear" id="searchClear" type="button" aria-label="清除搜索" title="清除搜索">×</button>
       <div class="searchhist" id="searchHist" hidden></div>
     </div>
     <details class="search-syntax">
@@ -3143,7 +3150,8 @@
     var onWorks = state.page === 'works';
     var onRecords = state.page === 'records';
     $('minebar').hidden = !onRecords;
-    $('filters').style.display = onWorks ? 'flex' : 'none';
+    // 2026-12-21：display 交给 CSS（页头 1 行用 flex，面板内 .in-sheet 用 grid），这里只切显隐
+    $('filters').style.display = onWorks ? '' : 'none';
     $('filterToggle').style.display = onWorks ? '' : 'none';
     // 筛选按钮与「清除筛选」共用一套计数：前者不含状态与搜索，另单独计入排序
     var filterCount = (state.platform !== 'all' ? 1 : 0) + (state.dev ? 1 : 0) +
@@ -3611,6 +3619,7 @@
     pendingDetail = null;
     renderDetail(id);
     modalEl.hidden = false;
+    syncScrollLock();
     $('detailToggle').focus();
     if (switched) {
       var panel = modalEl.querySelector('.modal-panel');
@@ -3627,6 +3636,7 @@
     var id = modalId;
     lastModalFocus = null;
     modalEl.hidden = true;
+    syncScrollLock();
     modalId = null;
     writeHash();
     // Esc / 关闭后把焦点还给触发卡片，键盘用户不丢失位置。
@@ -4595,6 +4605,13 @@
     btn.textContent = open ? '收起高级筛选' : '高级筛选';
   }
 
+  // 2026-12-21：任何弹层（详情 / 筛选面板 / 帮助 / 设置 / 云同步）打开时锁 body 滚动，全部关闭后恢复
+  function syncScrollLock() {
+    var open = !$('filterSheet').hidden || !$('help').hidden || !$('settingsModal').hidden ||
+      !$('syncModal').hidden || !modalEl.hidden;
+    document.body.classList.toggle('sheet-open', open);
+  }
+
   function openFilterSheet() {
     if (state.page !== 'works') return;
     var sheet = $('filterSheet');
@@ -4605,10 +4622,11 @@
       state.recentOnly || state.hideUpcoming;
     $('filters').classList.toggle('adv-open', advActive);
     syncAdvFilterToggle(advActive);
-    $('filterSheetBody').appendChild($('filters'));
+    // 主筛选（年份 / 题材 / 排序）搬到面板顶部，次要条件 #filtersExtra 紧随其后
+    $('filterSheetBody').insertBefore($('filters'), $('filtersExtra'));
     $('filters').classList.add('in-sheet');
     sheet.hidden = false;
-    document.body.classList.add('sheet-open');
+    syncScrollLock();
     $('filterToggle').setAttribute('aria-expanded', 'true');
     $('filterPanel').focus();
   }
@@ -4619,9 +4637,9 @@
     $('filters').classList.remove('in-sheet');
     $('filtersSlot').appendChild($('filters'));
     sheet.hidden = true;
-    document.body.classList.remove('sheet-open');
+    syncScrollLock();
     $('filterToggle').setAttribute('aria-expanded', 'false');
-    // 关闭后把焦点还给「筛选」按钮，键盘用户不会掉回 body 丢掉位置（resize 关闭时按钮已隐藏，不还）
+    // 关闭后把焦点还给「筛选」按钮，键盘用户不会掉回 body 丢掉位置（按钮不在视口时不还）
     if ($('filterToggle').offsetParent !== null) $('filterToggle').focus();
   }
 
@@ -4637,9 +4655,7 @@
   });
   $('filterDone').addEventListener('click', closeFilterSheet);
   $('filterMask').addEventListener('click', closeFilterSheet);
-  window.addEventListener('resize', function () {
-    if (window.innerWidth > 768) closeFilterSheet();
-  });
+  // 2026-12-21：筛选面板在桌面端也由「筛选」按钮打开，resize 不再自动关闭（居中面板 / 底部面板由 CSS 自适应）
 
   // ---- 移动端搜索收纳已删除：搜索输入常驻主菜单顶部 ----
 
@@ -4977,6 +4993,16 @@
       }
       pushHist(searchEl.value);
     }
+  });
+  // T5：有值时右侧显示清除按钮（显隐由 CSS :placeholder-shown 控制），点一下清空并保留焦点
+  $('searchClear').addEventListener('click', function () {
+    if (!searchEl.value) return;
+    searchEl.value = '';
+    state.q = '';
+    if (state.tab === 'all') state.status = 'all';
+    render();
+    renderHist();
+    searchEl.focus();
   });
   searchEl.addEventListener('change', function () {
     pushHist(searchEl.value);
@@ -5347,12 +5373,14 @@
   function openSettings() {
     syncSettingsUI();
     $('settingsModal').hidden = false;
+    syncScrollLock();
     var first = $('settingsModal').querySelector('button');
     if (first) first.focus();
   }
 
   function closeSettings() {
     $('settingsModal').hidden = true;
+    syncScrollLock();
     var btn = $('helpBtn');
     if (btn) btn.focus();
   }
@@ -5487,18 +5515,19 @@
     }
   });
 
-  $('helpBtn').addEventListener('click', function () {
+  function openHelp() {
     $('help').hidden = false;
+    syncScrollLock();
     $('helpClose').focus();
-  });
-  $('helpClose').addEventListener('click', function () {
+  }
+  function closeHelp() {
     $('help').hidden = true;
+    syncScrollLock();
     $('helpBtn').focus();
-  });
-  document.querySelector('.help-mask').addEventListener('click', function () {
-    $('help').hidden = true;
-    $('helpBtn').focus();
-  });
+  }
+  $('helpBtn').addEventListener('click', openHelp);
+  $('helpClose').addEventListener('click', closeHelp);
+  document.querySelector('.help-mask').addEventListener('click', closeHelp);
 
   // 通用弹窗焦点陷阱：Tab / Shift+Tab 在弹窗可操作元素间循环
   function trapModalTab(container, e) {
@@ -5552,8 +5581,7 @@
     if (!$('help').hidden) {
       if (e.key === 'Escape' || e.key === '?') {
         e.preventDefault();
-        $('help').hidden = true;
-        $('helpBtn').focus();
+        closeHelp();
       } else if (e.key === 'Tab') {
         trapModalTab($('help'), e);
       }
@@ -5588,8 +5616,7 @@
     var typing = t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable);
     if (e.key === '?' && !typing) {
       e.preventDefault();
-      $('help').hidden = false;
-      $('helpClose').focus();
+      openHelp();
       return;
     }
     if (e.key === '/' && !typing) {
@@ -6028,11 +6055,13 @@
     if (cfg.lastSync) setSyncStatus('上次同步 ' + fmtTime(cfg.lastSync), 'ok');
     else setSyncStatus(cfg.token ? '尚未同步' : '未配置', '');
     $('syncModal').hidden = false;
+    syncScrollLock();
     setTimeout(function () { $('gistToken').focus(); }, 0);
   }
 
   function closeSync() {
     $('syncModal').hidden = true;
+    syncScrollLock();
     // 回到实际可见的入口：系统页的菜单项（帮助按钮作为焦点兜底）
     var btn = $('helpBtn');
     if (btn) btn.focus();
@@ -6356,18 +6385,30 @@
     if (show === !toTopEl.hidden) return;
     toTopEl.hidden = !show;
   }
+  // T6：吸顶头部滚过 8px 后加一条细分隔 + 极浅阴影（带过渡；窄屏头部不吸顶，无感）
+  var headerEl = document.querySelector('header');
+  var headerScrolled = false;
+  function syncHeaderScroll() {
+    if (!headerEl) return;
+    var on = window.scrollY > 8;
+    if (on === headerScrolled) return;
+    headerScrolled = on;
+    headerEl.classList.toggle('scrolled', on);
+  }
   window.addEventListener('scroll', function () {
     if (toTopTick) return;
     toTopTick = true;
     window.requestAnimationFrame(function () {
       toTopTick = false;
       syncToTop();
+      syncHeaderScroll();
     });
   }, { passive: true });
   toTopEl.addEventListener('click', function () {
     window.scrollTo({ top: 0, behavior: 'smooth' });
   });
   syncToTop();
+  syncHeaderScroll();
 
   function updateDataHint() {
     var el = $('dataHint');
