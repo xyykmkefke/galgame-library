@@ -1890,6 +1890,9 @@ input::placeholder, textarea::placeholder { color: var(--text-3); opacity: 1; }
 .help-panel h2 { font-size: 18px; font-weight: 600; color: var(--text); margin-bottom: 12px; }
 .help-panel ul { margin-bottom: 14px; }
 .help-panel li { padding: 6px 0; color: var(--text-2); gap: 8px; }
+.help-panel { max-height: min(86vh, 760px); overflow-y: auto; }
+.help-panel .help-terms li { align-items: flex-start; flex-direction: column; gap: 2px; }
+.help-panel .help-terms b { color: var(--text); font-weight: 600; }
 .setting-row { gap: 12px; margin: 12px 0; }
 .setting-row > span { color: var(--text-2); }
 .seg { display: inline-flex; border: 1px solid var(--line); border-radius: var(--radius-sm); overflow: hidden; }

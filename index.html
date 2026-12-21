@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Galgame 库 · 我的游玩</title>
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-b0yXYO2L4+jj+fzziTPfxB6B/zWbAD9mUFKRZ7HE6zE=' 'sha256-z0KcggopoO65YR266scXT7YwnGMq4kGl2o9Zx2CqWA4=' https://gcore.jsdelivr.net https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data: https:; connect-src 'self' https://api.github.com https://raw.githubusercontent.com https://gist.githubusercontent.com https://gcore.jsdelivr.net https://cdn.jsdelivr.net; worker-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-b0yXYO2L4+jj+fzziTPfxB6B/zWbAD9mUFKRZ7HE6zE=' 'sha256-Op//TIkC6GF1QWuwo64fT8ewxRP6FDklw3HKDoAkljY=' https://gcore.jsdelivr.net https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data: https:; connect-src 'self' https://api.github.com https://raw.githubusercontent.com https://gist.githubusercontent.com https://gcore.jsdelivr.net https://cdn.jsdelivr.net; worker-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="icon" href="icons/icon-192.png" sizes="192x192" type="image/png">
@@ -308,7 +308,7 @@
 
 <div class="help" id="help" hidden>
   <div class="help-mask"></div>
-  <div class="help-panel" role="dialog" aria-modal="true" aria-label="键盘快捷键">
+  <div class="help-panel" role="dialog" aria-modal="true" aria-label="键盘快捷键与术语">
     <h2>键盘快捷键</h2>
     <ul>
       <li><kbd>/</kbd><span>聚焦搜索框</span></li>
@@ -321,6 +321,13 @@
       <li><kbd>Esc</kbd><span>关闭详情或本帮助</span></li>
       <li><kbd>?</kbd><span>打开 / 关闭本帮助</span></li>
       <li><kbd>长按</kbd><span>快捷状态菜单</span></li>
+    </ul>
+    <h2>关键术语</h2>
+    <ul class="help-terms">
+      <li><b>评分可信度（按热度）</b><span>热度近似票数：热度 ≥1000 票数充足、≥100 票数偏少。票少的满分可能是偶然，可配合「高分 ≥8.0」一起看。</span></li>
+      <li><b>热度</b><span>近似该作的票数 / 评分人数，越高越大众。按热度排序 = 大众口碑优先。</span></li>
+      <li><b>搁置（弃坑）</b><span>四态之一的「弃坑」：已不打算继续玩，但仍保留在游玩记录里，不算「已通关」也不算「下一部」。</span></li>
+      <li><b>四种游玩状态</b><span>想玩 / 在玩 / 已通关 / 弃坑，均为本地记录、可用云同步备份。</span></li>
     </ul>
     <button class="btn primary" id="helpClose" type="button">知道了</button>
   </div>
@@ -1313,7 +1320,7 @@
   })();
   var $ = function (id) { return document.getElementById(id); };
   // 本地存储不可用 / 写入失败的常驻提示。
-  // 之所以要常驻：toast 只能活 1.8 秒，而「记录没存下来」这件事需要用户当下就采取行动
+  // 之所以要常驻：toast 只能活 2 秒，而「记录没存下来」这件事需要用户当下就采取行动
   //（导出备份），一闪而过的提示等于没有提示。这个横幅在问题解决前一直挂着。
   function showStorageBroken() {
     var el = $('storageWarn');
@@ -1506,7 +1513,7 @@
     var text = document.createElement('span');
     text.textContent = msg;
     toastEl.appendChild(text);
-    var wait = 1800;
+    var wait = 2000;
     if (action && action.label && typeof action.fn === 'function') {
       var btn = document.createElement('button');
       btn.type = 'button';
@@ -1518,14 +1525,42 @@
         action.fn();
       });
       toastEl.appendChild(btn);
-      wait = 5000;
+      wait = 8000;
     }
     // opts 预留给后续呈现定制（SYSTEM 消息样式分级）；当前三参签名先行落地
     if (opts && opts.tone) toastEl.setAttribute('data-tone', opts.tone);
     else toastEl.removeAttribute('data-tone');
     toastEl.classList.add('show');
-    toastTimer = setTimeout(function () { toastEl.classList.remove('show'); }, wait);
+    armToast(wait);
   }
+
+  // R4 契约：hover / focus 暂停倒计时，离开后按剩余时间续上（撤销窗 8s 更从容）。
+  var toastRemain = 0;
+  var toastDeadline = 0;
+  function armToast(ms) {
+    clearTimeout(toastTimer);
+    toastRemain = ms;
+    toastDeadline = Date.now() + ms;
+    toastTimer = setTimeout(function () {
+      toastEl.classList.remove('show');
+      toastTimer = null;
+      toastRemain = 0;
+    }, ms);
+  }
+  function pauseToast() {
+    if (!toastTimer) return;
+    clearTimeout(toastTimer);
+    toastTimer = null;
+    toastRemain = Math.max(600, toastDeadline - Date.now());
+  }
+  function resumeToast() {
+    if (toastTimer || toastRemain <= 0 || !toastEl.classList.contains('show')) return;
+    armToast(toastRemain);
+  }
+  toastEl.addEventListener('mouseenter', pauseToast);
+  toastEl.addEventListener('mouseleave', resumeToast);
+  toastEl.addEventListener('focusin', pauseToast);
+  toastEl.addEventListener('focusout', resumeToast);
 
   // ---- 备份提示：有收藏时提示是否导出过，导出后记录时间 ----
   function backupAt() {
@@ -4630,7 +4665,7 @@
   });
 
   // 状态写入的唯一入口：详情状态条 / 卡片菜单 / 批量改状态 / 数字键 1–4 都走这里。
-  // 每次写入先留存快照（原记录，或 null + 原墓碑），toast 存活 5 秒内点「撤销」可完整还原。
+  // 每次写入先留存快照（原记录，或 null + 原墓碑），toast 存活 8 秒内点「撤销」可完整还原。
   function applyStatus(id, status, opts) {
     var item = byId.get(id);
     if (!item || !STATUS[status]) return null;
@@ -5244,13 +5279,18 @@
       renderHist();
       return;
     }
-    if (e.key === 'Escape' && searchEl.value) {
-      e.preventDefault();
-      searchEl.value = '';
-      state.q = '';
-      render();
-      renderHist();
-      searchEl.blur();
+    // R4 Esc 语义：有值 → 清空并【保持焦点】便于继续输入；无值 → 失焦退出搜索。
+    if (e.key === 'Escape') {
+      if (searchEl.value) {
+        e.preventDefault();
+        searchEl.value = '';
+        state.q = '';
+        render();
+        renderHist();
+        searchEl.focus();
+      } else {
+        searchEl.blur();
+      }
       return;
     }
     if (e.key === 'Enter') {
@@ -6244,7 +6284,7 @@
         fn: function () {
           ids.forEach(clearDeleted);
           // 合并式恢复，不是整体替换。
-          // 清空之后用户完全可能又加了几条（toast 有 5 秒窗口，够点两下）。
+          // 清空之后用户完全可能又加了几条（toast 有 8 秒窗口，够点两下）。
           // 原来的 `myMap = snapshot` 会把这几条新收藏一起抹掉 —— 正是第 79 章那条
           // 「导入/恢复必须是加法，不能是状态覆盖」的同一反模式：用旧快照覆盖新操作。
           // 快照里有的补回去；快照里没有的不动。冲突时（用户在清空后又把同一条加了回来）
