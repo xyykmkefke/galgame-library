@@ -1,7 +1,7 @@
 # Galgame 库 · 落实与交接
 
 - 文档日期：2026-11-30
-- 当前状态：**v2.55.0**（主库 1968 条，其中 205 条非 gal 默认隐藏；`npm run verify` **305/305**，`check-data` **0 问题**）
+- 当前状态：**v2.56.0**（主库 1968 条，其中 205 条非 gal 默认隐藏；`npm run verify` **311/311**，`check-data` **0 问题**）
 - 模板项目：`../番剧`（Bangumi Anime Library v1.6.8）
 - 模板线上：<https://xyykmkefke.github.io/bangumi-anime-library/>
 - 目标版本：v1.0.0（已达成，v1.1.0 增补数据源与交互改进）
@@ -67,7 +67,7 @@
 | v2.51.34 | 新作索引例行刷新 +1（1347→1348），三步补齐字段同步 | 见第 158 章 |
 | v2.51.35 | 新作索引例行刷新 +4（1348→1352），三步补齐字段同步 | 见第 161 章 |
 
-**当前验收基线：`check-version` 69/69、`check-data` 0 问题、`verify` 305/305。** 改动前先跑这三项确认基线。
+**当前验收基线：`check-version` 69/69、`check-data` 0 问题、`verify` 311/311。** 改动前先跑这三项确认基线。
 
 **已知遗留（第 69.9 节详述）：**
 - 含汉字的 2 个社名（`沥` / `岚娜36号`）仍无拉丁别名（v2.51.21 复核：别名组扩充后其余已覆盖；这两个是单字与带编号的中文社名，读音不唯一，按宁缺勿错不做）
@@ -1068,13 +1068,13 @@ VNDB 匹配规则：把中文名、原名及其副标题前段做归一（NFKC�
 
 | 文件 | 位置 | 当前值 |
 |---|---|---|
-| `package.json` | `version` | 2.55.0 |
-| `package-lock.json` | `version`（顶层与 packages[""]） | 2.55.0 |
-| `index.html` | `<meta name="version">` + 页脚 `#appVersion` | 2.55.0 |
-| `README.md` | 状态行 | v2.55.0 |
-| `manifest.webmanifest` | `version` | 2.55.0 |
-| `sw.js` | `CACHE` 版本号 | v96 |
-| `HANDOVER.md` | 文档头「当前状态」 | v2.55.0 |
+| `package.json` | `version` | 2.56.0 |
+| `package-lock.json` | `version`（顶层与 packages[""]） | 2.56.0 |
+| `index.html` | `<meta name="version">` + 页脚 `#appVersion` | 2.56.0 |
+| `README.md` | 状态行 | v2.56.0 |
+| `manifest.webmanifest` | `version` | 2.56.0 |
+| `sw.js` | `CACHE` 版本号 | v97 |
+| `HANDOVER.md` | 文档头「当前状态」 | v2.56.0 |
 
 - v2.23.1 之前曾漏更新 `manifest.webmanifest`（停在 2.0.0）与 `package-lock.json`（停在 1.1.0），本次已补齐；两者不影响运行，但会造成 PWA 元数据与依赖锁文件的版本不一致。
 - `manifest.webmanifest` 的 `description` 含作品数（当前 9123），数据规模大幅变化时应同步修改。
@@ -5338,13 +5338,13 @@ Edge 158 起，`msedge.exe` 的 launcher 会立刻 `exit 0`，把真正的浏览
 
 `check-csp` OK（改内联脚本已 `--write` 重算哈希）、`check-version` **69/69**、`check-data` **0 问题**、`a11y --check` **0 violation**。
 
-## 163. 商业质感试点（Phase 3 落地）：PC-98 编目室（v2.55.0）
+## 163. 商业质感试点（Phase 3 落地）：PC-98 编目室（v2.56.0）
 
 ### 163.1 改动范围与版本
 
 - 规范：`frontend-opt/evidence/galgame-library-pilot/phase1-visual-direction.md`（r3.2）+ `phase2-ux-spec.md`（r3.1）；基准同目录 `baseline/`、`telemetry.json`、`static-audit.json`。
 - 只改 `index.html` / `styles.css` / `manifest.webmanifest` / `sw.js` / `package.json` / `package-lock.json` / `README.md` / `HANDOVER.md`；**未改 `data/`、未新增文件、未引入框架或依赖**。
-- 版本 **2.52.1 → 2.55.0**；SW 缓存名 `yuc-gl-shell-v93` → **v96**（静态资源变化）；CSP 内联脚本哈希已用 `npm run check-csp -- --write` 重算（仍 2 条）。43.1 版本表与文档头已同步。
+- 版本 **2.52.1 → 2.56.0**；SW 缓存名 `yuc-gl-shell-v93` → **v97**（静态资源变化）；CSP 内联脚本哈希已用 `npm run check-csp -- --write` 重算（仍 2 条）。43.1 版本表与文档头已同步。
 - 目标：把「一台能用的 PC-98 复刻机」提成「一间有编目纪律的收藏室」——保留 16 色 / 2px 硬框 / 扫描线 / 5×2 選択肢，不做通用卡片站。
 
 ### 163.2 落地的规格条目

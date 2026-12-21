@@ -1496,6 +1496,56 @@ await acquireBrowserLock({ label: 'galgame-verify' });
     const clearN = await cdp.evaluate("document.querySelectorAll('.card').length");
     check('清除筛选恢复全库', clearN === 240, clearN + ' 张');
 
+    // ---------- 评分可信度筛选（热度过滤）+ mh= hash 往返 ----------
+    await cdp.evaluate("(() => { const el=document.getElementById('heat'); el.value='100'; el.dispatchEvent(new Event('change',{bubbles:true})); })()");
+    await sleep(300);
+    const heatInfo = await cdp.evaluate(`(() => {
+      const map = {}; (window.GL_DATA || []).forEach((x) => { map[String(x.i)] = x; });
+      const ids = [...document.querySelectorAll('#grid .card')].map((c) => String(c.dataset.id));
+      const total = Number(document.getElementById('resultCount').textContent) || 0;
+      const expected = (window.GL_DATA || []).filter((x) => x.k !== 'off' && (Number(x.h) || 0) >= 100).length;
+      return {
+        cards: ids.length, total, expected,
+        allHot: ids.every((id) => (Number((map[id] || {}).h) || 0) >= 100),
+        hash: location.hash, chips: document.getElementById('filterChips').textContent,
+        sel: document.getElementById('heat').value
+      };
+    })()`);
+    check('评分可信度筛选只保留热度≥100',
+      heatInfo.total > 0 && heatInfo.total < totalAll && heatInfo.total === heatInfo.expected &&
+      heatInfo.allHot === true && heatInfo.cards === Math.min(heatInfo.total, 240),
+      `total=${heatInfo.total} expected=${heatInfo.expected} cards=${heatInfo.cards} allHot=${heatInfo.allHot}`);
+    check('评分可信度写入 hash 与筛选标签',
+      /(?:^|[#&])mh=100(?:&|$)/.test(heatInfo.hash) && heatInfo.chips.includes('评分可信度') &&
+      heatInfo.chips.includes('热度≥100') && heatInfo.sel === '100',
+      heatInfo.hash.slice(0, 90) + ' · ' + heatInfo.chips.slice(0, 60));
+    // 深链往返：改 hash 为 mh=1000 后控件、结果、标签与回写 hash 必须一致
+    await cdp.evaluate("location.hash = '#tab=all&y=all&f=all&mh=1000'");
+    await sleep(500);
+    const heatHash = await cdp.evaluate(`(() => {
+      const map = {}; (window.GL_DATA || []).forEach((x) => { map[String(x.i)] = x; });
+      const ids = [...document.querySelectorAll('#grid .card')].map((c) => String(c.dataset.id));
+      const expected = (window.GL_DATA || []).filter((x) => x.k !== 'off' && (Number(x.h) || 0) >= 1000).length;
+      return {
+        hash: location.hash, sel: document.getElementById('heat').value,
+        chips: document.getElementById('filterChips').textContent,
+        n: Number(document.getElementById('resultCount').textContent) || 0, expected,
+        allHot: ids.every((id) => (Number((map[id] || {}).h) || 0) >= 1000)
+      };
+    })()`);
+    check('mh= 深链可还原评分可信度并回写 hash',
+      heatHash.sel === '1000' && /(?:^|[#&])mh=1000(?:&|$)/.test(heatHash.hash) &&
+      heatHash.chips.includes('热度≥1000') && heatHash.n > 0 && heatHash.n === heatHash.expected &&
+      heatHash.allHot === true,
+      `sel=${heatHash.sel} n=${heatHash.n}/${heatHash.expected} hash=${heatHash.hash.slice(0, 80)}`);
+    await cdp.evaluate("document.querySelector('[data-chip=heat]').click()");
+    await sleep(300);
+    const heatCleared = await cdp.evaluate(
+      "(() => ({ n: document.querySelectorAll('#grid .card').length, hash: location.hash, sel: document.getElementById('heat').value }))()");
+    check('移除评分可信度筛选恢复全库并移除 mh',
+      heatCleared.n === 240 && !/(?:^|[#&])mh=/.test(heatCleared.hash) && heatCleared.sel === '0',
+      JSON.stringify(heatCleared));
+
     // 制作人员深链冷启动（扩展库未合并时不能把 sv 判成无效）
     //
     // 这条守的是一个真实缺陷（2026-11-28 修掉）：启动顺序是 applyStateMap → render →
@@ -2134,6 +2184,39 @@ await acquireBrowserLock({ label: 'galgame-verify' });
     check('加入后写入 yuc_gl_mine_v1', stored.includes('"s":"want"') && stored.includes(targetId), stored.slice(0, 80));
     const badge = await cdp.evaluate("document.querySelector('.card .badge.status') ? document.querySelector('.card .badge.status').textContent : ''");
     check('卡片显示「想玩」状态', badge === '想玩', badge);
+
+    // 数字键 1–4 快速标记状态 + toast 撤销（撤销按钮需达 44px 命中区）
+    await cdp.evaluate(`(() => {
+      const card = document.querySelector('#grid .card[data-id="${targetId}"]');
+      const link = card && card.querySelector('.card-link');
+      if (!link) return null;
+      link.tabIndex = 0;
+      link.focus();
+      link.dispatchEvent(new KeyboardEvent('keydown', { key: '3', bubbles: true }));
+      return null;
+    })()`);
+    await sleep(300);
+    const keyState = await cdp.evaluate(`(() => {
+      const m = JSON.parse(localStorage.getItem('yuc_gl_mine_v1') || '{}');
+      const a = document.activeElement;
+      const card = a && a.closest ? a.closest('.card') : null;
+      const act = document.getElementById('toastAct');
+      return {
+        s: (m['${targetId}'] || {}).s,
+        focusId: card ? card.dataset.id : '',
+        hasAct: !!act,
+        actH: act ? act.getBoundingClientRect().height : 0,
+        statusLabel: document.querySelectorAll('#statusOpts [data-status]').length
+      };
+    })()`);
+    check('数字键 1–4 可快速修改卡片状态并保留焦点',
+      keyState.s === 'done' && keyState.focusId === targetId && keyState.hasAct && keyState.actH >= 44,
+      JSON.stringify(keyState));
+    await cdp.evaluate("document.getElementById('toastAct').click()");
+    await sleep(300);
+    const keyUndone = await cdp.evaluate(
+      "JSON.parse(localStorage.getItem('yuc_gl_mine_v1') || '{}')['" + targetId + "'].s");
+    check('状态修改可撤销并恢复原状态', keyUndone === 'want', String(keyUndone));
 
     await cdp.evaluate("(() => { const t=document.querySelector('#advMenu [data-page=\"records\"]'); t.click(); })()");
     await sleep(300);

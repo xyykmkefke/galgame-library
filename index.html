@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Galgame 库 · 我的游玩</title>
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-b0yXYO2L4+jj+fzziTPfxB6B/zWbAD9mUFKRZ7HE6zE=' 'sha256-axPnBJpHY+vZZGjwVxX677/TMYNLeuUv90VeMniQzsk=' https://gcore.jsdelivr.net https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data: https:; connect-src 'self' https://api.github.com https://raw.githubusercontent.com https://gist.githubusercontent.com https://gcore.jsdelivr.net https://cdn.jsdelivr.net; worker-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-b0yXYO2L4+jj+fzziTPfxB6B/zWbAD9mUFKRZ7HE6zE=' 'sha256-slRGgAL4FHjGUsLbdoYF7tmldUULLR2y/2RyFtbNLXs=' https://gcore.jsdelivr.net https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data: https:; connect-src 'self' https://api.github.com https://raw.githubusercontent.com https://gist.githubusercontent.com https://gcore.jsdelivr.net https://cdn.jsdelivr.net; worker-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="icon" href="icons/icon-192.png" sizes="192x192" type="image/png">
@@ -20,7 +20,7 @@
 <link rel="dns-prefetch" href="https://gcore.jsdelivr.net">
 <link rel="dns-prefetch" href="https://cdn.jsdelivr.net">
 <meta name="theme-color" content="#000000">
-<meta name="version" content="2.55.0">
+<meta name="version" content="2.56.0">
 <link rel="preload" as="script" href="data/galgames.js" fetchpriority="high">
 <link rel="preload" as="script" href="data/vndb.js">
 <link rel="preload" as="script" href="data/ymgal.js">
@@ -101,8 +101,13 @@
             <option value="mid">中篇 10–30h</option>
             <option value="long">长篇 &gt;30h</option>
           </select>
+          <select id="heat" class="adv-filter" aria-label="评分可信度（按热度）" title="热度近似票数：热度≥1000 票数充足，热度≥100 票数偏少">
+            <option value="0">全部</option>
+            <option value="100">热度≥100</option>
+            <option value="1000">热度≥1000</option>
+          </select>
           <button class="btn adv-filter" id="onlyMineBtn" type="button" aria-pressed="false" title="只显示已加入我的游玩的条目">只看已收藏</button>
-          <button class="btn adv-filter" id="highScoreBtn" type="button" aria-pressed="false" title="只显示评分 8.0 及以上的游戏">高分 ≥8.0</button>
+          <button class="btn adv-filter" id="highScoreBtn" type="button" aria-pressed="false" title="只显示评分 8.0 及以上的游戏；票数偏少的高分可能是偶然，可配合「评分可信度」筛选">高分 ≥8.0</button>
           <button class="btn adv-filter" id="hideMineBtn" type="button" aria-pressed="false" title="隐藏已加入我的游玩的条目，只看还没收藏的">隐藏已收藏</button>
           <button class="btn adv-filter" id="recentBtn" type="button" aria-pressed="false" title="只看 2025 年起发售的新作（含尚未积累票数的作品），并自动按发售日排序">新作 2025+</button>
           <button class="btn adv-filter" id="hideUpcomingBtn" type="button" aria-pressed="false" title="隐藏尚未发售的作品（只填了年份的占位条目）">隐藏未发售</button>
@@ -248,7 +253,7 @@
 </div>
 
 <footer class="wrap">
-  数据来源 <a href="https://bgm.tv" target="_blank" rel="noreferrer">Bangumi 番组计划</a> · <a href="https://vndb.org" target="_blank" rel="noreferrer">VNDB</a> · <a href="https://www.ymgal.games" target="_blank" rel="noreferrer">月幕 Galgame</a> · 通过镜像接口生成 · 封面版权归原作者所有 · <button class="footer-link" id="statsLink" type="button">数据统计</button> · 数据更新于 <span id="dataUpdated" title="Bangumi 数据快照生成时间">—</span> · <span title="项目版本" id="appVersion">v2.55.0</span>
+  数据来源 <a href="https://bgm.tv" target="_blank" rel="noreferrer">Bangumi 番组计划</a> · <a href="https://vndb.org" target="_blank" rel="noreferrer">VNDB</a> · <a href="https://www.ymgal.games" target="_blank" rel="noreferrer">月幕 Galgame</a> · 通过镜像接口生成 · 封面版权归原作者所有 · <button class="footer-link" id="statsLink" type="button">数据统计</button> · 数据更新于 <span id="dataUpdated" title="Bangumi 数据快照生成时间">—</span> · <span title="项目版本" id="appVersion">v2.56.0</span>
 </footer>
 
 <div class="toast sysmsg" id="toast" role="status" aria-live="polite"></div>
@@ -309,6 +314,7 @@
       <li><kbd>←</kbd><kbd>→</kbd><span>详情内切换上一部 / 下一部</span></li>
       <li><kbd>↑</kbd><kbd>↓</kbd><span>在卡片间移动焦点</span></li>
       <li><kbd>Enter</kbd><span>打开当前聚焦的游戏</span></li>
+      <li><kbd>1</kbd><kbd>2</kbd><kbd>3</kbd><kbd>4</kbd><span>快速标记为 想玩 / 在玩 / 已通关 / 弃坑</span></li>
       <li><kbd>I</kbd><span>打开数据统计</span></li>
       <li><kbd>R</kbd><span>摇一部随机推荐</span></li>
       <li><kbd>Esc</kbd><span>关闭详情或本帮助</span></li>
@@ -1039,6 +1045,26 @@
     return 'long';
   }
 
+  // 时长人话估算：vo.l 来自 VNDB 匹配（置信度中），l 来自扩展库 length_minutes（置信度低）
+  // 返回 { minutes, hours, nights, confidence }；未标注时长返回 null。
+  // 保留「N 小时」作为开头，兼容既有展示断言；后接按每晚 2h 折算的游玩晚上数。
+  function lengthEstimate(item) {
+    if (!item) return null;
+    var minutes = 0;
+    var confidence = '';
+    if (item.vo && typeof item.vo.l === 'number' && item.vo.l > 0) {
+      minutes = item.vo.l;
+      confidence = '中';
+    } else if (typeof item.l === 'number' && item.l > 0) {
+      minutes = item.l;
+      confidence = '低';
+    }
+    if (!minutes) return null;
+    var hours = Math.max(1, Math.round(minutes / 60));
+    var nights = Math.max(1, Math.round(hours / 2));
+    return { minutes: minutes, hours: hours, nights: nights, confidence: confidence };
+  }
+
   // 制作人员字段有两种存法，这里统一拆成姓名数组用于匹配：
   //   ① 字符串 + 「、」分隔（主库、bgm-extra、历史数据）
   //   ② 词典 id 数组 + 扩展库自身携带的 staffDict（v2.40.0 起的 vndb-extra.js）
@@ -1256,6 +1282,7 @@
     status: 'all',
     onlyMine: false,
     highScore: false,
+    minHeat: 0,
     hideMine: false,
     recentOnly: false,
     // 记录「新作」开关是否自动改过排序，关闭时要还原，避免覆盖用户手动选择
@@ -1688,6 +1715,9 @@
     if (map.hs === '1' || map.hs === '0' || typeof map.hs === 'boolean') {
       state.highScore = map.hs === '1' || map.hs === true;
     }
+    // 评分可信度（最低热度）：只接受 0 / 100 / 1000，缺省或非法值回落到默认 0（不写入 hash）
+    var minHeat = Number(map.mh);
+    state.minHeat = minHeat === 100 || minHeat === 1000 ? minHeat : 0;
     if (map.hm === '1' || map.hm === '0' || typeof map.hm === 'boolean') {
       state.hideMine = map.hm === '1' || map.hm === true;
     }
@@ -1744,6 +1774,7 @@
         st: state.status,
         om: state.onlyMine,
         hs: state.highScore,
+        mh: state.minHeat,
         hm: state.hideMine,
         rn: state.recentOnly,
         hu: state.hideUpcoming,
@@ -1866,6 +1897,7 @@
       'ms=' + encodeURIComponent(state.mineSort)
     ];
     if (state.q.trim()) parts.push('q=' + encodeURIComponent(state.q.trim()));
+    if (state.minHeat) parts.push('mh=' + state.minHeat);
     if (state.group) parts.push('gb=' + encodeURIComponent(state.groupBy));
     // 深链保留参数，确保刷新后仍能打开同一部作品
     var deepId = modalId || pendingDetail;
@@ -1890,6 +1922,8 @@
     $('developer').value = state.dev;
     $('genre').value = state.genre;
     $('length').value = state.length;
+    var heatSel = $('heat');
+    if (heatSel) heatSel.value = String(state.minHeat);
     $('sort').value = state.sort;
     $('mineSort').value = state.mineSort;
     var groupBtn = $('groupBtn');
@@ -2631,6 +2665,11 @@
       list = list.filter(function (x) { return (Number(x.s) || 0) >= 8; });
     }
 
+    // 评分可信度：按热度（近似票数）过滤低票数条目，避免少量票数堆出的高分误导
+    if (state.minHeat && tabMode === 'all') {
+      list = list.filter(function (x) { return (Number(x.h) || 0) >= state.minHeat; });
+    }
+
     // 只看新作：2025 年起发售。新作票数天然低，靠这道筛选把被热度排序压到底的作品挑出来
     // 按年份而非完整日期比较：VNDB 对未公布月日的作品只给 "2025"，字符串比较会小于 "2025-01-01" 被误排除
     if (state.recentOnly && tabMode === 'all') {
@@ -2906,6 +2945,7 @@
     if (state.status !== 'all') chips.push({ k: 'status', label: '状态', v: STATUS[state.status] || state.status });
     if (state.onlyMine) chips.push({ k: 'onlyMine', label: '范围', v: '只看已收藏' });
     if (state.highScore) chips.push({ k: 'highScore', label: '评分', v: '≥8.0' });
+    if (state.minHeat) chips.push({ k: 'heat', label: '评分可信度', v: '热度≥' + state.minHeat });
     if (state.hideMine) chips.push({ k: 'hideMine', label: '范围', v: '隐藏已收藏' });
     if (state.recentOnly) chips.push({ k: 'recentOnly', label: '范围', v: '新作 2025+' });
     if (state.hideUpcoming) chips.push({ k: 'hideUpcoming', label: '范围', v: '隐藏未发售' });
@@ -2954,6 +2994,10 @@
       state.onlyMine = false;
     } else if (key === 'highScore') {
       state.highScore = false;
+    } else if (key === 'heat') {
+      state.minHeat = 0;
+      var heatSel = $('heat');
+      if (heatSel) heatSel.value = '0';
     } else if (key === 'hideMine') {
       state.hideMine = false;
     } else if (key === 'recentOnly') {
@@ -2995,30 +3039,46 @@
       toast('先选择要操作的游玩记录');
       return;
     }
+    // 状态类批量操作：逐条走 applyStatus（静默保留快照），统一保存、渲染、弹出撤销
+    if (kind !== 'remove') {
+      if (!STATUS[kind]) return;
+      var recs = [];
+      ids.forEach(function (id) {
+        var rec = applyStatus(id, kind, { silent: true });
+        if (rec) recs.push(rec);
+      });
+      saveMine();
+      bulkSel = Object.create(null);
+      state.bulk = false;
+      render();
+      // 保存失败时不能再报「已…」：那会让用户以为数据存住了（失败提示会被这句覆盖）
+      if (!anyStorageFail()) {
+        toast('已标记为' + STATUS[kind] + ' ' + ids.length + ' 部', {
+          label: '撤销',
+          fn: function () {
+            recs.forEach(function (rec) { restoreStatusRecord(rec); });
+            saveMine();
+            render();
+            if (!anyStorageFail()) toast('已撤销批量操作');
+          }
+        });
+      }
+      return;
+    }
     var snapshot = {};
     ids.forEach(function (id) {
       if (myMap[id]) snapshot[id] = { s: myMap[id].s, t: myMap[id].t, u: myMap[id].u };
     });
-    if (kind === 'remove') {
-      ids.forEach(function (id) {
-        delete myMap[id];
-        markDeleted(id);
-      });
-    } else {
-      ids.forEach(function (id) {
-        if (!myMap[id]) myMap[id] = { s: 'want', t: Date.now(), u: Date.now() };
-        myMap[id].s = kind;
-        myMap[id].u = Date.now();
-      });
-    }
+    ids.forEach(function (id) {
+      delete myMap[id];
+      markDeleted(id);
+    });
     saveMine();
     bulkSel = Object.create(null);
     state.bulk = false;
     render();
-    var verb = kind === 'remove' ? '移出' : '标记为' + STATUS[kind];
-    // 保存失败时不能再报「已…」：那会让用户以为数据存住了（失败提示会被这句覆盖）
     if (!anyStorageFail()) {
-      toast('已' + verb + ' ' + ids.length + ' 部', {
+      toast('已移出 ' + ids.length + ' 部', {
         label: '撤销',
         fn: function () {
           ids.forEach(function (id) { clearDeleted(id); });
@@ -3081,6 +3141,7 @@
     if (state.series) add('series', '去掉系列「' + state.series + '」', { series: '' });
     if (state.platform !== 'all') add('platform', '去掉平台限制', { platform: 'all' });
     if (state.highScore) add('highScore', '去掉高分限制', { highScore: false });
+    if (state.minHeat) add('heat', '去掉评分可信度限制', { minHeat: 0 });
     if (state.status !== 'all') add('status', '查看全部状态', { status: 'all' });
     return out.slice(0, 4);
   }
@@ -3158,7 +3219,7 @@
       (state.staff ? 1 : 0) + (state.series ? 1 : 0) +
       (state.genre !== 'all' ? 1 : 0) + (state.length !== 'all' ? 1 : 0) +
       (state.status !== 'all' ? 1 : 0) + (state.onlyMine ? 1 : 0) +
-      (state.highScore ? 1 : 0) + (state.hideMine ? 1 : 0) +
+      (state.highScore ? 1 : 0) + (state.minHeat ? 1 : 0) + (state.hideMine ? 1 : 0) +
       (state.recentOnly ? 1 : 0) + (state.hideUpcoming ? 1 : 0) + (state.q.trim() ? 1 : 0);
     var activeFilters = filterCount - (state.status !== 'all' ? 1 : 0) -
       (state.q.trim() ? 1 : 0) + (state.sort !== 'score' ? 1 : 0);
@@ -3429,6 +3490,13 @@
       $('detailPrev').title = prevItem ? '上一部：' + (prevItem.cn || prevItem.n || '') : '已是第一部';
       $('detailNext').title = nextItem ? '下一部：' + (nextItem.cn || nextItem.n || '') : '已是最后一部';
     }
+    // 评分附热度与票数可信度：热度≥1000 票数充足，≥100 票数偏少，其余票数不足
+    var scoreVal = item.s ? Number(item.s).toFixed(1) : '暂无';
+    if (item.s) {
+      var heatN = Number(item.h) || 0;
+      var heatBand = heatN >= 1000 ? '票数充足' : heatN >= 100 ? '票数偏少' : '票数不足';
+      scoreVal += ' · 热度 ' + heatN.toLocaleString('en-US') + '（' + heatBand + '）';
+    }
     var pairs = [
       ['发售', item.d ? dateLabel(item.d) + (isUpcoming(item) ? '（未发售）' : '') : '未知'],
       ['平台', item.pl && item.pl.length ? item.pl.join('、') : '未标注'],
@@ -3440,7 +3508,7 @@
       ['原画', staffValues(item, 'ar').join('、') || '未标注'],
       ['音乐', staffValues(item, 'mu').join('、') || '未标注'],
       ['游戏类型', item.gt || '未标注'],
-      ['评分', item.s ? Number(item.s).toFixed(1) : '暂无'],
+      ['评分', scoreVal],
       ['排名', item.rk ? '#' + item.rk : '未上榜']
     ];
     if (item.ns) pairs.push(['分级', 'R18']);
@@ -3450,7 +3518,12 @@
     // 第二数据源：VNDB 评分（0-100）折算成 10 分制，时长换算成小时
     if (item.vo) {
       pairs.push(['VNDB', item.vo.r ? (item.vo.r / 10).toFixed(1) : '暂无']);
-      if (item.vo.l) pairs.push(['时长', Math.round(item.vo.l / 60) + ' 小时']);
+    }
+    // 时长估算：保留「N 小时」开头，追加按每晚 2h 折算的晚上数与来源置信度
+    var lenEst = lengthEstimate(item);
+    if (lenEst) {
+      pairs.push(['时长', lenEst.hours + ' 小时 · ≈ ' + lenEst.nights +
+        ' 个晚上（每晚 2h）· 置信度 ' + lenEst.confidence]);
     }
     // 别名：主库 Bangumi 别名 + VNDB 英文 / 罗马字标题，去重后最多展示 5 个
     var aliasList = (item.al || []).slice();
@@ -3467,8 +3540,6 @@
       return true;
     });
     if (aliasList.length) pairs.push(['别名', aliasList.slice(0, 5).join(' / ')]);
-    // 扩展库时长直接来自 VNDB length_minutes
-    if (!item.vo && item.l) pairs.push(['时长', Math.round(item.l / 60) + ' 小时']);
     // 第三数据源：月幕评分、中文版标记与详情别名
     if (item.ym) {
       if (Number(item.ym.s) > 0) pairs.push(['月幕', Number(item.ym.s).toFixed(1)]);
@@ -3549,8 +3620,9 @@
     }).join('') + seriesHtml + genreHtml + linkHtml;
     var opts = $('statusOpts');
     opts.hidden = !collected;
-    opts.innerHTML = collected ? STATUS_ORDER.map(function (s) {
-      return '<button data-status="' + s + '"' + (myMap[id].s === s ? ' class="active"' : '') + '>' + STATUS[s] + '</button>';
+    opts.innerHTML = collected ? STATUS_ORDER.map(function (s, idx) {
+      return '<button data-status="' + s + '" aria-keyshortcuts="' + (idx + 1) + '"' +
+        (myMap[id].s === s ? ' class="active"' : '') + '>' + STATUS[s] + '<kbd>' + (idx + 1) + '</kbd></button>';
     }).join('') : '';
     var btn = $('detailToggle');
     btn.textContent = collected ? '移出我的游玩' : '加入我的游玩';
@@ -4425,15 +4497,53 @@
     try { localStorage.setItem(INSTALL_KEY, '1'); } catch (e) { /* 忽略：安装引导是否已读，失败仅导致再提示一次 */ }
   });
 
-  function setStatus(id, status) {
+  // 状态写入的唯一入口：详情状态条 / 卡片菜单 / 批量改状态 / 数字键 1–4 都走这里。
+  // 每次写入先留存快照（原记录，或 null + 原墓碑），toast 存活 5 秒内点「撤销」可完整还原。
+  function applyStatus(id, status, opts) {
     var item = byId.get(id);
-    if (!item || !myMap[id] || !STATUS[status]) return;
-    myMap[id].s = status;
-    myMap[id].u = Date.now();
+    if (!item || !STATUS[status]) return null;
+    var o = opts || {};
+    var cur = myMap[id];
+    var prev = cur ? { s: cur.s, t: cur.t, u: cur.u } : null;
+    var prevDeleted = myDeleted[id] || 0;
+    var isNew = !prev;
+    if (isNew) {
+      myMap[id] = { s: status, t: Date.now(), u: Date.now() };
+      clearDeleted(id);
+    } else {
+      myMap[id].s = status;
+      myMap[id].u = Date.now();
+    }
+    var rec = { id: id, prev: prev, prevDeleted: prevDeleted, isNew: isNew };
+    if (o.silent) return rec;
     saveMine();
-    // 失败时 saveMine 已经把常驻横幅挂上了，这里不再报「已标记为」把它盖掉
-    if (!anyStorageFail()) toast('已标记为「' + STATUS[status] + '」：' + (item.cn || item.n));
     render();
+    // 失败时 saveMine 已经把常驻横幅挂上了，这里不再报「已…」把它盖掉
+    if (!anyStorageFail()) {
+      toast((isNew ? '已加入并标记为「' : '已标记为「') + STATUS[status] + '」：' + (item.cn || item.n), {
+        label: '撤销',
+        fn: function () {
+          restoreStatusRecord(rec);
+          saveMine();
+          render();
+          if (!anyStorageFail()) toast('已恢复：' + (item.cn || item.n));
+        }
+      });
+    }
+    return rec;
+  }
+
+  function restoreStatusRecord(rec) {
+    if (!rec) return;
+    var id = rec.id;
+    if (rec.prev) {
+      myMap[id] = { s: rec.prev.s, t: rec.prev.t, u: rec.prev.u };
+    } else {
+      delete myMap[id];
+      // 撤销「新加入并标记」：恢复原墓碑；原来没有墓碑就记下当前删除时间，避免同步把它拉回来
+      myDeleted[id] = rec.prevDeleted || Date.now();
+      persistDeleted();
+    }
   }
 
   // 卡片直接加入 / 移出，不打开详情
@@ -4461,7 +4571,16 @@
       clearDeleted(id);
       saveMine();
       render();
-      if (!anyStorageFail()) toast('已加入我的游玩：' + (item.cn || item.n));
+      if (!anyStorageFail()) toast('已加入我的游玩：' + (item.cn || item.n), {
+        label: '撤销',
+        fn: function () {
+          delete myMap[id];
+          markDeleted(id);
+          saveMine();
+          render();
+          if (!anyStorageFail()) toast('已撤销加入：' + (item.cn || item.n));
+        }
+      });
     }
   }
 
@@ -4496,6 +4615,12 @@
 
   $('length').addEventListener('change', function (e) {
     state.length = e.target.value;
+    render();
+  });
+
+  $('heat').addEventListener('change', function (e) {
+    var v = Number(e.target.value) || 0;
+    state.minHeat = v === 100 || v === 1000 ? v : 0;
     render();
   });
 
@@ -4570,6 +4695,7 @@
     state.status = 'all';
     state.onlyMine = false;
     state.highScore = false;
+    state.minHeat = 0;
     state.hideMine = false;
     state.recentOnly = false;
     state.recentAutoSort = false;
@@ -4618,8 +4744,8 @@
     if (!sheet || !sheet.hidden) return;
     // 有高级条件生效时直接展开，避免用户以为筛选没生效
     var advActive = state.platform !== 'all' || !!state.dev ||
-      state.length !== 'all' || state.onlyMine || state.highScore || state.hideMine ||
-      state.recentOnly || state.hideUpcoming;
+      state.length !== 'all' || state.onlyMine || state.highScore || !!state.minHeat ||
+      state.hideMine || state.recentOnly || state.hideUpcoming;
     $('filters').classList.toggle('adv-open', advActive);
     syncAdvFilterToggle(advActive);
     // 主筛选（年份 / 题材 / 排序）搬到面板顶部，次要条件 #filtersExtra 紧随其后
@@ -5155,10 +5281,10 @@
     menuCardId = id;
     var entry = myMap[id];
     $('cardMenuTitle').textContent = item.cn || item.n || '未知游戏';
-    $('cardMenuOpts').innerHTML = STATUS_ORDER.map(function (s) {
-      return '<button type="button" data-status="' + s + '"' +
+    $('cardMenuOpts').innerHTML = STATUS_ORDER.map(function (s, idx) {
+      return '<button type="button" data-status="' + s + '" aria-keyshortcuts="' + (idx + 1) + '"' +
         (entry && entry.s === s ? ' class="active"' : '') + '>' +
-        (entry ? STATUS[s] : '加入 · ' + STATUS[s]) + '</button>';
+        (entry ? STATUS[s] : '加入 · ' + STATUS[s]) + '<kbd>' + (idx + 1) + '</kbd></button>';
     }).join('');
     // 已收藏才提供移出，避免对未收藏条目展示无效操作
     $('cardMenuRemove').hidden = !entry;
@@ -5225,23 +5351,9 @@
       return;
     }
     if (statusBtn && id) {
-      var item = byId.get(id);
       var status = statusBtn.dataset.status;
-      var isNew = !myMap[id];
-      if (isNew) {
-        myMap[id] = { s: status, t: Date.now(), u: Date.now() };
-        clearDeleted(id);
-      } else {
-        myMap[id].s = status;
-        myMap[id].u = Date.now();
-      }
-      saveMine();
       closeCardMenu();
-      if (!anyStorageFail()) {
-        toast((isNew ? '已加入并标记为「' : '已标记为「') + STATUS[status] + '」：' +
-          (item.cn || item.n || ''));
-      }
-      render();
+      applyStatus(id, status);
       return;
     }
     if (detailBtn && id) {
@@ -5271,7 +5383,7 @@
     if (!btn || !modalId) return;
     var id = modalId;
     closeDetail();
-    setStatus(id, btn.dataset.status);
+    applyStatus(id, btn.dataset.status);
   });
 
   // 复制文本：优先 Clipboard API，不可用时退回隐藏 textarea + execCommand
@@ -5308,16 +5420,37 @@
     var item = byId.get(id);
     if (!item) return;
     if (myMap[id]) {
+      var prevEntry = myMap[id];
       delete myMap[id];
       markDeleted(id);
       // 先保存、后提示：反过来会让失败提示被「已移除」盖掉
       saveMine();
-      if (!anyStorageFail()) toast('已移除：' + (item.cn || item.n));
+      if (!anyStorageFail()) toast('已移除：' + (item.cn || item.n), {
+        label: '撤销',
+        fn: function () {
+          myMap[id] = prevEntry;
+          clearDeleted(id);
+          saveMine();
+          render();
+          renderDetail(id);
+          if (!anyStorageFail()) toast('已恢复：' + (item.cn || item.n));
+        }
+      });
     } else {
       myMap[id] = { s: 'want', t: Date.now(), u: Date.now() };
       clearDeleted(id);
       saveMine();
-      if (!anyStorageFail()) toast('已加入我的游玩：' + (item.cn || item.n));
+      if (!anyStorageFail()) toast('已加入我的游玩：' + (item.cn || item.n), {
+        label: '撤销',
+        fn: function () {
+          delete myMap[id];
+          markDeleted(id);
+          saveMine();
+          render();
+          renderDetail(id);
+          if (!anyStorageFail()) toast('已撤销加入：' + (item.cn || item.n));
+        }
+      });
     }
     render();
     renderDetail(id);
@@ -5469,6 +5602,7 @@
     state.status = 'all';
     state.onlyMine = false;
     state.highScore = false;
+    state.minHeat = 0;
     state.hideMine = false;
     state.length = 'all';
     state.recentOnly = false;
@@ -5548,6 +5682,27 @@
     }
   }
 
+  // 键盘改状态后网格会整体重绘（applyStatus → render），把焦点还给同一张卡片的链接
+  function refocusGridCard(root, id) {
+    var sel = '.card[data-id="' + id + '"]';
+    var card = (root && root.querySelector ? root.querySelector(sel) : null) ||
+      document.querySelector('#grid ' + sel) ||
+      document.querySelector('#slotGrid ' + sel) ||
+      document.querySelector('#mineGrid ' + sel);
+    if (!card) return;
+    var link = card.querySelector('.card-link');
+    if (!link) {
+      if (card.focus) card.focus();
+      return;
+    }
+    var rootEl = card.closest('.grid') || root;
+    if (rootEl && rootEl.querySelectorAll) {
+      rootEl.querySelectorAll('.card-link').forEach(function (c) { c.tabIndex = -1; });
+    }
+    link.tabIndex = 0;
+    link.focus();
+  }
+
   document.addEventListener('keydown', function (e) {
     if (!$('settingsModal').hidden) {
       if (e.key === 'Escape') {
@@ -5587,9 +5742,11 @@
       }
       return;
     }
-    if (!$('cardMenu').hidden && e.key === 'Escape') {
-      e.preventDefault();
-      closeCardMenu();
+    if (!$('cardMenu').hidden) {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        closeCardMenu();
+      }
       return;
     }
     if (e.key === 'Escape' && !modalEl.hidden) { closeDetail(); return; }
@@ -5600,6 +5757,26 @@
       return;
     }
     if (!modalEl.hidden) {
+      // 详情内 1–4 快速标记状态（想玩 / 在玩 / 已通关 / 弃坑），不关闭详情
+      var dStatusIdx = '1234'.indexOf(e.key);
+      var dt = e.target;
+      var dTyping = dt && (dt.tagName === 'INPUT' || dt.tagName === 'TEXTAREA' ||
+        dt.tagName === 'SELECT' || dt.isContentEditable);
+      if (dStatusIdx >= 0 && !dTyping && !e.ctrlKey && !e.metaKey && !e.altKey) {
+        e.preventDefault();
+        var dId = modalId;
+        var dStatus = STATUS_ORDER[dStatusIdx];
+        var focusInOpts = document.activeElement && document.activeElement.closest &&
+          document.activeElement.closest('#statusOpts');
+        applyStatus(dId, dStatus);
+        if (modalId === dId && !modalEl.hidden) {
+          renderDetail(dId);
+          var activeOpt = $('statusOpts').querySelector('[data-status="' + dStatus + '"]');
+          if (focusInOpts && activeOpt) activeOpt.focus();
+          else if (focusInOpts) $('detailToggle').focus();
+        }
+        return;
+      }
       // 详情内 ←/→ 连续浏览上一部 / 下一部，与列表外切换季度区分
       if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
         e.preventDefault();
@@ -5625,6 +5802,24 @@
       return;
     }
     if (typing) return;
+    // 网格 / 存档槽卡片聚焦时 1–4 快速改状态：重绘后把焦点还给同一张卡
+    var sIdx = '1234'.indexOf(e.key);
+    if (sIdx >= 0 && !e.ctrlKey && !e.metaKey && !e.altKey) {
+      var srcCard = e.target && e.target.closest ? e.target.closest('.card[data-id]') : null;
+      if (!srcCard && document.activeElement && document.activeElement.closest) {
+        srcCard = document.activeElement.closest('.card[data-id]');
+      }
+      var scoped = srcCard && (srcCard.closest('#grid') || srcCard.closest('#slotGrid') ||
+        srcCard.closest('#mineGrid'));
+      if (scoped) {
+        e.preventDefault();
+        var gridRoot = srcCard.closest('.grid');
+        var cardId = srcCard.dataset.id;
+        applyStatus(cardId, STATUS_ORDER[sIdx]);
+        refocusGridCard(gridRoot, cardId);
+        return;
+      }
+    }
     if ((e.key === 'i' || e.key === 'I') && !e.ctrlKey && !e.metaKey && !e.altKey) {
       e.preventDefault();
       openStats();
