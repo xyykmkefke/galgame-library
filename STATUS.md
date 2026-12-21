@@ -152,3 +152,24 @@ R4-J 删 `.scene-stage` 本体后，其伪元素 `.scene-stage::before`（旧 AD
 - 全量扫描 `::before`/`::after`：其余 12 处伪元素规则的父类均在存活 DOM（`.card .cover`、`.card .badge.status/.upcoming`、`.status-opts button.active`、`.search-syntax`、`.row2 .btn.primary`、`.years .pill.future`、`#advFilterToggle` 等），全部保留。
 - 删除选择器复核：R4-J 删过的每个选择器（`.badge.upcoming/.plat/.score.none`、`.badge.status.s-doing/.s-drop`、`.card.picked/.selected`、`.card .sub`、`.btn.danger`、`.syncstate/.sync-status`、`.status-opts button.active` 等）均仍有后置权威规则存活，无选择器丢失样式（含未在探针样本内渲染的 `upcoming` 徽章，仍由 L1587 生效）。
 - 验证：删后重测 **20 状态像素 0 / computed 0**（该规则不在渲染路径，diff 本就看不到，判定依据为「父规则已删 + 父容器恒 hidden + 选择器在渲染 DOM 中 0 渲染」）；`npm run verify` 311/311、`check-version` 69/69、`check-data` 0、`check-csp` 2/2。
+
+## 2026-12-21 · R4-K TBT 归因（结论：非回归）+ 页头变量强制重排修复
+
+背景：外部 probe 报 `TBT≈316ms / A01 p50≈144ms / 单次长任务 298ms`，怀疑 `syncPrimaryRowPlacement()` 在 render 后搬 DOM 触发整页重排。
+
+### 归因（先证后改，未盲改）
+
+- **`syncPrimaryRowPlacement` 不是原因**：页面内给 `Node.prototype.appendChild` 打点，搬 `#primaryRow` 实测 **0.2ms**；且在 `render()` 内它（L3285）先于 `gridEl` 插卡（L3310）执行，搬的是单个小行控件。
+- **真实归因**：CDP CPU profile + `Performance.getMetrics`，390 移动 DPR=2 冷启动——长任务构成是 **浏览器布局/渲染**（`LayoutDuration≈285ms`、`RecalcStyle≈132ms`，`ScriptDuration` 仅 ~82ms；self-time 里 `(program)` 最高，JS 函数都很小）。`set innerHTML`（240 卡 ~13–20ms）×3 次 + 每次整页布局。**瓶颈 = 240 张卡的一次整页布局（~255ms one-shot task），与 JS/搬 DOM 无关**。
+- **确认与卡数线性相关**：把 `PAGE_SIZE` 临时改 60 → 该事件 `LayoutDuration 285→146ms`、`TBT 424→162ms`、最大任务 `255→135ms`（已还原）。
+- **证伪「回归」**：把仓库回到 R4 之前的 **v2.56.0 提交 `adf3cb0`**（worktree，数据字节一致 / 同为 PAGE_SIZE 240）跑同一 probe 两次：`TBT=274 / 311ms`、`A01 p50=142 / 143ms` —— 与当前（`332 / 258ms`、`144 / 130ms`）**统计上相同**。即 ~250–330ms TBT / ~140ms p50 是该应用在本机环境下 **240 卡的固有布局成本，R4 之前就是这样**，并非 R4/R4-C 引入；外部 114ms 基线在本机不可复现（环境/负载差异）。
+
+### 修复（只是顺手消掉一个真实反模式，非 TBT 主因）
+
+`initHeaderHeightVar/syncHeaderH`（B-01）用 `header.offsetHeight` 读高度并写根变量 `--header-h`：读 `offsetHeight` 会**强制同步整页布局**（此时 240 卡已插入），且 init / ResizeObserver / `load` / `fonts.ready` 多处触发 → 反复强制重排（1440 视口 CPU self-time `syncHeaderH 203ms + 初始 101ms`）。改为 ResizeObserver 回调直接用 `borderBoxSize`（等价 offsetHeight、不强制布局），去掉 `load`/`fonts.ready` 的重复读取，写变量前做「值未变则不写」守卫并取整（`--header-h` 只被 `.advmenu` sticky 与 `html scroll-padding` 消费，与网格无关）。效果：1440 首个脚本任务 **386→79ms**（`syncHeaderH` 从 top self-time 消失）；390 冷启动因瓶颈在卡布局本身，TBT 未变（符合预期）。
+
+- 验证：20 状态 computed/pixel **0 diff**；`verify 311/311`、`check-version 69/69`、`check-data 0`、`check-csp 2/2`（`--write` 已重算哈希，脚本数仍 2/2）。
+
+### 建议（waiver）
+
+240 卡在 390 DPR=2 的一次性布局是该规模的固有成本，基线提交同样 `TBT>200 / p50>50`。要真正压到 200 以下需 **`content-visibility:auto` + `contain-intrinsic-size`**（跳过屏幕外卡片布局 / 绘制）或**分帧惰性渲染**——前者会改变屏幕外卡片的布局盒（与本项目「20 状态 computed 0 diff」的严格口径冲突，需改用「像素 + 可见区 computed」校验），后者在无 content-visibility 时 append 会 O(n²) 重排。二者均为架构级改动，建议单独排期；本轮按既有 **A01/A07 waiver** 口径登记（既有基线同样命中）。

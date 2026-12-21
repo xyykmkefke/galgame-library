@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Galgame 库 · 我的游玩</title>
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-b0yXYO2L4+jj+fzziTPfxB6B/zWbAD9mUFKRZ7HE6zE=' 'sha256-Op//TIkC6GF1QWuwo64fT8ewxRP6FDklw3HKDoAkljY=' https://gcore.jsdelivr.net https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data: https:; connect-src 'self' https://api.github.com https://raw.githubusercontent.com https://gist.githubusercontent.com https://gcore.jsdelivr.net https://cdn.jsdelivr.net; worker-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-b0yXYO2L4+jj+fzziTPfxB6B/zWbAD9mUFKRZ7HE6zE=' 'sha256-v5LrLKrb7dwH4rKwR/zjN85gHVT3oS2KiQSdxf+KHi4=' https://gcore.jsdelivr.net https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data: https:; connect-src 'self' https://api.github.com https://raw.githubusercontent.com https://gist.githubusercontent.com https://gcore.jsdelivr.net https://cdn.jsdelivr.net; worker-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="icon" href="icons/icon-192.png" sizes="192x192" type="image/png">
@@ -6878,19 +6878,36 @@
   updateDataHint();
   renderDataUpdated();
 
-  // B-01：把吸顶页头的实际高度写进 CSS 变量 --header-h，供桌面侧栏 sticky 偏移使用。
-  // 页头高度随筛选行换行与字体加载变化，用 ResizeObserver 持续同步；字体就绪与 resize 兜底。
+  // B-01：把吸顶页头的实际高度写进 CSS 变量 --header-h，供桌面侧栏 sticky 偏移与 scroll-padding 使用。
+  // --header-h 只被 .advmenu(sticky top) 与 html(scroll-padding) 消费，与卡片网格无关，故写变量本身极便宜；
+  // 真正的开销来自 `header.offsetHeight`——读它会强制同步布局整页(此时 240 张卡已插入)，且 init/ResizeObserver/
+  // load/fonts.ready 多处触发 → 反复强制整页重排(实测 syncHeaderH 自 203ms + 初始调用 101ms)。
+  // 修复：ResizeObserver 回调已携带 borderBoxSize(即 border-box 高度，等价 offsetHeight)，直接取用、不再强制布局；
+  // 字体加载/resize 引起的页头尺寸变化 RO 也会触发，故去掉 load/fonts.ready 的重复 offsetHeight 读取。取整保持与原值一致。
   (function initHeaderHeightVar() {
     var header = document.querySelector('header');
     if (!header) return;
-    function syncHeaderH() {
-      document.documentElement.style.setProperty('--header-h', header.offsetHeight + 'px');
+    var last = -1;
+    function apply(h) {
+      h = Math.round(h) || 0;
+      if (h === last) return;
+      last = h;
+      document.documentElement.style.setProperty('--header-h', h + 'px');
     }
-    syncHeaderH();
-    if (window.ResizeObserver) new ResizeObserver(syncHeaderH).observe(header);
-    window.addEventListener('resize', syncHeaderH);
-    window.addEventListener('load', syncHeaderH);
-    if (document.fonts && document.fonts.ready) document.fonts.ready.then(syncHeaderH);
+    if (window.ResizeObserver) {
+      new ResizeObserver(function (entries) {
+        var e = entries[0];
+        var bs = e.borderBoxSize;
+        var h = bs ? (bs.length ? bs[0].blockSize : bs.blockSize) : header.offsetHeight;
+        apply(h);
+      }).observe(header); // 初始回调即给出高度，且不强制同步布局
+    } else {
+      // 兜底（无 ResizeObserver）：仅在 resize / load 时读取一次
+      var sync = function () { apply(header.offsetHeight); };
+      sync();
+      window.addEventListener('resize', sync);
+      window.addEventListener('load', sync);
+    }
   })();
 
   // G-2：窄屏用短 placeholder（完整语法移到搜索框下方可展开的 details）；桌面侧栏窄，
