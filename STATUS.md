@@ -35,11 +35,11 @@
 - `npm run check-csp`：OK（内联脚本 2 个，CSP 哈希 2 条；`--write` 已重算）。
 - `npm run check-version`：69/69。
 - `npm run check-data`：0 问题。
-- `npm run audit -- --check`：通过（覆盖文字实例 18520，去重组合 183/183，0 违规）。
+- `npm run audit -- --check`：通过（覆盖文字实例 18520，去重组合 180/180（另一轮 183/183），0 违规；同值 `--mask` 改动后复跑仍 0 违规）。
 - `npm run verify`：305/305。其中 2 条旧视觉断言按新规范改判读（项数不变，文档计数 305 仍一致）：
   1. 「全屏扫描线叠层存在」→「全屏扫描线固定层已移除」；
   2. 「全站无 transition」→「动效 token 生效（--ease / --dur-1 140ms / --dur-2 220ms）且控件有过渡、只动合成属性、reduced-motion 收敛」。
-- `audit-rules.mjs`（1280/1024/390/320）：`<12px` 0、`<24px` 0、`m390` `<44px` 0、`overflowX` 全 false；`m390` topControl 199px（阈值 ≤210）、`n320` topControl 199px（阈值 ≤220）、移动首卡 top 252px（≤253）。
+- `audit-rules.mjs`（1280/1024/390/320）：`<12px` 0、`<24px` 0、`m390` `<44px` 0、`overflowX` 全 false；`m390` topControl 199px（阈值 ≤210）、`n320` topControl 199px（阈值 ≤220）、移动首卡 top 252px（≤253）。`<14px` 读数 240 → 973（新增均为卡片辅助信息 12–13px：badge / sub / meta，见「已知缺口」；正文与控件仍 ≥14px，移动表单输入 16px）。
 - 静态审计（ui-commercial-critic static-audit）：hardcodedColors 5→0、nonCompositedTransitions 0、zIndexWars 1→0、importantCount 5→4、hiddenInteractiveRules 1（持平）、unsafeHoverRules 18→17。
 
 ### 已知缺口
