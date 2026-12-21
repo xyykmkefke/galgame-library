@@ -2001,3 +2001,148 @@ footer a, .footer-link { color: var(--text-2); transition: color var(--dur-1) va
   /* 320：5 列单格约 53.6px，13px 字 + 零左右内距让 4 字菜单不折行 */
   .advmenu-item { font-size: 13px; padding: 4px 0; }
 }
+
+/* ==========================================================================
+   2026-12-21 · 设计升级：Editorial Shelf（可浏览馆藏）
+   —— 让 data-density 真正生效：std = 2 列 @390 / 5 列 @1440，compact = 旧 3/7 列；
+      字阶收敛为 12 / 14 / 16 / 24 / 40 五档；卡片去硬边、操作去重复框，
+      封面仍是主角，PC-98 身份回到「克制 + 像素数字」而不是信息墙。
+   ========================================================================== */
+
+/* 1) 密度档位：默认 std 更疏，compact 保留旧墙 */
+html[data-density="std"] .grid.slots,
+html[data-density="std"] .grid.mine-mode {
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 14px;
+}
+html[data-density="compact"] .grid.slots { grid-template-columns: repeat(auto-fill, 120px); gap: 8px; }
+html[data-density="compact"] .grid.mine-mode { grid-template-columns: repeat(auto-fill, 140px); gap: 8px; }
+@media (min-width: 769px) and (max-width: 1023px) {
+  html[data-density="std"] .grid.slots,
+  html[data-density="std"] .grid.mine-mode { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+}
+@media (max-width: 768px) {
+  html[data-density="std"] .grid.slots,
+  html[data-density="std"] .grid.mine-mode { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+  html[data-density="compact"] .grid.slots { grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 8px; }
+  html[data-density="compact"] .grid.mine-mode { grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 8px; }
+}
+
+/* 2) 卡片：std 留白 12 / 圆角 10 / 封面圆角 8；默认去硬边，hover 才起边界 */
+html[data-density="std"] .card { padding: 12px; }
+html[data-density="std"] .card .cover { border-radius: 8px; }
+html[data-density="compact"] .card { padding: 4px; }
+html[data-density="compact"] .card .cover { border-radius: var(--radius-sm); }
+.card {
+  border-color: transparent;
+  background: transparent;
+}
+.card .body { padding: 10px 2px 2px; }
+html[data-density="compact"] .card .body { padding: 8px 4px 4px; }
+.card .ctools { margin-top: auto; padding: 10px 0 0; gap: 8px; }
+html[data-density="compact"] .card .ctools { padding: 8px 0 0; }
+@media (hover: hover) and (pointer: fine) {
+  .card:hover { border-color: var(--line-strong); }
+}
+
+/* 3) 五档字阶：12 / 14 / 16 / 24 / 40 */
+h1,
+h2,
+.page-title,
+.resultbar b,
+.adv-nameplate h2 { font-size: 24px; }
+h1 .brand-mark { font-size: 24px; }
+.card .title { font-size: 16px; line-height: 1.4; max-height: 2.8em; }
+.card .sub,
+.card .meta { font-size: 14px; line-height: 1.4; max-height: 1.4em; }
+.card .ctool { font-size: 14px; }
+.card .ctool.icon { font-size: 16px; }
+.advmenu-item { font-size: 14px; }
+.ctool { font-size: 14px; }
+.hlabel,
+.filters-extra .row2 > #dataHint,
+.chip,
+.detail-meta .chip,
+.sync-desc,
+.sync-tip,
+.page-sysmenu .popmenu-label,
+.popmenu-label,
+.cardmenu-title,
+footer,
+.stat-card.sub b,
+.stat-cards.coverage .stat-card b { font-size: 14px; }
+@media (max-width: 768px) {
+  .btn, .filters select, .filters input { font-size: 16px; }
+}
+.help-panel h2 { font-size: 24px; }
+html[data-density="compact"] .card .title { font-size: 14px; line-height: 1.45; }
+html[data-density="compact"] .card .sub,
+html[data-density="compact"] .card .meta { font-size: 12px; }
+
+/* 4) 操作行去重复框：默认安静，hover / focus-within 才抬到琥珀边界；触屏保持 44px */
+.card .ctool.add,
+.card .ctool.icon {
+  min-height: 44px;
+  background: transparent;
+  border-color: transparent;
+  color: var(--text-2);
+}
+.card .ctool.add { flex: 1 1 auto; min-width: 0; font-weight: 500; }
+.card .ctool.icon { flex: 0 0 44px; min-width: 44px; }
+@media (hover: hover) and (pointer: fine) {
+  .card:hover .ctool.add,
+  .card:focus-within .ctool.add,
+  .card:hover .ctool.icon,
+  .card:focus-within .ctool.icon {
+    background: var(--surface-2);
+    border-color: var(--line-strong);
+    color: var(--text);
+  }
+  .card:hover .ctool.on,
+  .card:focus-within .ctool.on {
+    background: var(--accent-soft);
+    border-color: var(--accent-line);
+    color: var(--accent);
+  }
+  .card .ctool.icon { opacity: 0; }
+  .card:hover .ctool.icon,
+  .card:focus-within .ctool.icon { opacity: 1; }
+}
+.card .ctool.icon:focus-visible { opacity: 1; }
+@media (pointer: coarse), (max-width: 768px) {
+  .card .ctool.add,
+  .card .ctool.icon { opacity: 1; }
+  .card .ctool.add { border-color: transparent; background: var(--surface-2); color: var(--text); }
+  .card .ctool.icon { border-color: transparent; }
+}
+
+/* 5) 窄屏导航收成单行横滚：10 项全保留，首屏不再被 5×2 菜单吃掉 44px */
+@media (max-width: 768px) {
+  .advmenu-list {
+    display: flex;
+    flex-direction: row;
+    flex-wrap: nowrap;
+    gap: 8px;
+    overflow-x: auto;
+    overflow-y: hidden;
+    padding: 2px 0 6px;
+    scrollbar-width: none;
+    mask-image: linear-gradient(to right, var(--mask-ink) 0, var(--mask-ink) calc(100% - 24px), transparent 100%);
+    -webkit-mask-image: linear-gradient(to right, var(--mask-ink) 0, var(--mask-ink) calc(100% - 24px), transparent 100%);
+  }
+  .advmenu-list::-webkit-scrollbar { display: none; }
+  .advmenu-list > li { display: contents; }
+  .advmenu-item {
+    flex: 0 0 auto;
+    width: auto;
+    min-width: 44px;
+    min-height: 44px;
+    padding: 8px 12px;
+    font-size: 14px;
+    line-height: 1.2;
+    white-space: nowrap;
+    word-break: normal;
+    overflow-wrap: normal;
+    text-align: center;
+  }
+}

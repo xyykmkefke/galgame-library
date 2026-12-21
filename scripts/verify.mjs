@@ -1033,8 +1033,8 @@ await acquireBrowserLock({ label: 'galgame-verify' });
         badge: first ? !!first.querySelector('.badge.status') : false
       };
     })()`);
-    check('作品一览为存档槽阵列（120px 列 + 封面 + 编号 + 状态章）',
-      /120px/.test(slotInfo.cols) && slotInfo.slot && slotInfo.no && slotInfo.cover && slotInfo.badge,
+    check('作品一览为馆藏阵列（std 5 列 + 封面 + 编号 + 状态章）',
+      slotInfo.cols.split(' ').length === 5 && slotInfo.slot && slotInfo.no && slotInfo.cover && slotInfo.badge,
       slotInfo.cols);
 
     // SYSTEM 消息行：位于对话框上方
