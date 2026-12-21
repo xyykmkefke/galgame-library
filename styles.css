@@ -524,24 +524,6 @@ input[type="search"], input[type="text"], input[type="password"] {
 .modal-scene[hidden] { display: none; }
 /* 立绘位：封面整幅占满左栏，是场景里唯一的「人物」层 */
 .scene-cover[hidden], .scene-cover.noimg { display: none; }
-/* 舞台：远景稀疏网格之上再叠一层近景地面，疏密对比让网格读成「纵深」 */
-.scene-stage::before {
-  content: "";
-  position: absolute;
-  left: 0; right: 0; bottom: 0;
-  height: 40%;
-  border-top: 2px solid var(--c8);
-  background-color: var(--c0);
-  background-image:
-    repeating-linear-gradient(0deg, var(--c1) 0 1px, transparent 1px 4px),
-    repeating-linear-gradient(90deg, var(--c1) 0 1px, transparent 1px 4px);
-  z-index: 0;
-}
-/* 上半部原来是一整片 16px 稀疏网格（读作「没做完」）。现在按远近分三段：
-   夜空（只有横向扫描线 1px/8px，笔画最疏）→ 远景地平带（8px 方格 + 2px 灰山脊线）→ 近景地面（4px 方格 + 亮蓝地平线）。
-   三段密度逐级加倍、两道地平线，网格读成纵深而不是一块空地。全部是 1px 硬线，无径向 / 无半透明。 */
-/* 台词条：深蓝底 + 2px 硬框 + 黄色名字牌，是场景里唯一的实心面板 */
-/* 名字牌与场景标签同一行：标签贴在台词条右上角（ADV 的「场景名」位），不再是浮在网格里的孤儿小框 */
 /* 2026-12-21：详情弹层改为居中面板，信息区封面常显（原「场景有立绘位就隐藏信息区封面」规则已随之移除） */
 .modal-panel {
   position: relative;

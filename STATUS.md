@@ -144,3 +144,11 @@
 - 门禁：`npm run verify` **311/311**；`check-version` **69/69**；`check-data` **0**；`check-csp` **OK（2/2，未改内联脚本，哈希不变）**。
 
 **风险**：删除的 41 条为「级联完整覆盖」或「恒 hidden 的 ADV 舞台」，20 状态像素与 computed 双 0，风险≈0。剩余 81 条为真实生效 / 瞬态需数据 / 交互态，本轮不删；其中 `:hover`/`:focus` 与骨架/历史/空态类需专门的 hover 模拟与种子数据采样才能继续收口，留待后续。
+
+### R4-J 补：残留伪元素 `.scene-stage::before` 清理
+
+R4-J 删 `.scene-stage` 本体后，其伪元素 `.scene-stage::before`（旧 ADV 舞台近景地面网格叠层）仍残留在 `styles.css:528`。判定：①父规则 `.scene-stage` 已在 `877a10a` 删除；②`#modalScene`（`.modal-scene`）在现代层恒 `display:none`（L1753），其内 `.scene-stage` 永不渲染，`::before` 无从生成。删除该伪元素规则及其相邻、描述已删场景（三段网格 / 台词条 / 名字牌）的陈旧注释，共 **18 行**（2100→2082）。
+
+- 全量扫描 `::before`/`::after`：其余 12 处伪元素规则的父类均在存活 DOM（`.card .cover`、`.card .badge.status/.upcoming`、`.status-opts button.active`、`.search-syntax`、`.row2 .btn.primary`、`.years .pill.future`、`#advFilterToggle` 等），全部保留。
+- 删除选择器复核：R4-J 删过的每个选择器（`.badge.upcoming/.plat/.score.none`、`.badge.status.s-doing/.s-drop`、`.card.picked/.selected`、`.card .sub`、`.btn.danger`、`.syncstate/.sync-status`、`.status-opts button.active` 等）均仍有后置权威规则存活，无选择器丢失样式（含未在探针样本内渲染的 `upcoming` 徽章，仍由 L1587 生效）。
+- 验证：删后重测 **20 状态像素 0 / computed 0**（该规则不在渲染路径，diff 本就看不到，判定依据为「父规则已删 + 父容器恒 hidden + 选择器在渲染 DOM 中 0 渲染」）；`npm run verify` 311/311、`check-version` 69/69、`check-data` 0、`check-csp` 2/2。
