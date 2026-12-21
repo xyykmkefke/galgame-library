@@ -5,7 +5,7 @@
 import http from 'node:http';
 import net from 'node:net';
 import { readFile, rm, writeFile, mkdir } from 'node:fs/promises';
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readFileSync, openSync, closeSync, mkdirSync, rmSync } from 'node:fs';
 import { spawn, spawnSync } from 'node:child_process';
 import path from 'node:path';
 import vm from 'node:vm';
@@ -23,6 +23,41 @@ const BASE_CDP_PORT = 9338;
 let PORT = BASE_PORT;
 let CDP_PORT = BASE_CDP_PORT;
 const KEEP = process.argv.includes('--keep');
+
+// 数值型环境变量（用于 VERIFY_TIMEOUT_MS 等），非法/空值回退默认，并夹在 [min,max]。
+function envNumber(name, fallback, { min = -Infinity, max = Infinity } = {}) {
+  const raw = process.env[name];
+  if (raw === undefined || raw === '') return fallback;
+  const n = Number(raw);
+  if (!Number.isFinite(n)) return fallback;
+  return Math.min(max, Math.max(min, Math.round(n)));
+}
+
+// 强删目录（幂等、尽力而为）：优先 fs.rmSync；若被「删除重定向到回收站」等包装层
+// 拖到超时，或 Windows 上仍有句柄占用报 EBUSY，再用系统原生递归删除兜底。
+// 临时 profile 一定要被清掉、不能残留占盘，因此这里不因单次 rm 失败就放弃。
+function removeDirSync(dir) {
+  if (!dir) return true;
+  try { rmSync(dir, { recursive: true, force: true }); return true; } catch {}
+  try {
+    if (process.platform === 'win32') {
+      spawnSync('cmd', ['/c', 'rmdir', '/s', '/q', dir], { stdio: 'ignore' });
+    } else {
+      spawnSync('rm', ['-rf', dir], { stdio: 'ignore' });
+    }
+  } catch {}
+  return !existsSync(dir);
+}
+
+// 异步带重试版本：强杀浏览器后 Windows 句柄可能瞬间未释放，rmdir 会失败；
+// 目录名带 pid+时间戳，仅本轮所有，逐次重试直到消失（每次重试前都尽力再删一次）。
+async function removeDirWithRetry(dir, tries = 5) {
+  for (let i = 0; i < tries; i += 1) {
+    if (removeDirSync(dir)) return true;
+    await new Promise((r) => setTimeout(r, 400 * (i + 1)));
+  }
+  return removeDirSync(dir);
+}
 // 网络类断言的重试记录：发生过重试必须在收尾显式标出，否则「重试后碰巧成功」
 // 会把真实失败静默吞掉；VERIFY_STRICT_NETWORK=1 时发生过重试即判失败。
 const netRetries = [];
@@ -262,6 +297,11 @@ function killBrowserTree(child, profileDir) {
   } catch {}
 }
 
+// 看门狗在模块作用域，拿不到 main 里的局部变量；由 main 注册清理动作，
+// 超时（强制 process.exit）时也能杀掉浏览器树、关掉 server、删临时 profile，
+// 否则下一轮会连到旧实例 / 残留目录继续占盘。幂等：字段都判空后再动。
+let emergencyCleanup = null;
+
 async function main() {
   const browser = findBrowser();
   // profile 每次运行都用独立目录（pid + 时间戳）。
@@ -281,9 +321,35 @@ async function main() {
   if (CDP_PORT !== BASE_CDP_PORT) console.log(`提示：CDP 端口 ${BASE_CDP_PORT} 被占用，改用 ${CDP_PORT}`);
   let child = null;
   let ws = null;
+  // 诊断日志 fd 与路径在 try 外声明：finally 里要关闭 fd（try 块内的 let 在 finally 不可见）。
+  const browserLogPath = path.join(ROOT, '.loop', 'verify-browser.log');
+  let diagFd = null;
+
+  // 看门狗超时 / 信号兜底：同步尽量把持有的资源收掉再强制退出。
+  emergencyCleanup = () => {
+    try { ws?.close(); } catch {}
+    try { killBrowserTree(child, profile); } catch {}
+    try { server.close(); } catch {}
+    if (!KEEP) {
+      removeDirSync(shots);
+      removeDirSync(profile);
+    }
+  };
 
   try {
 await acquireBrowserLock({ label: 'galgame-verify' });
+    // stdio 收敛为三路 ignore：此前 stderr 用 'pipe' 把 Edge 的输出接回 node，而
+    // launcher 拉起的真实浏览器是孙进程，句柄继承面大 —— 正是「子进程跑完、bash 外壳
+    // 仍挂起」的根因之一。默认不接任何管道；需要排查时设 VERIFY_DIAG=1，把浏览器
+    // stderr 落到 .loop/verify-browser.log（文件 fd，不进 node 事件循环，不会挂住外壳）。
+    let stdio = ['ignore', 'ignore', 'ignore'];
+    if (process.env.VERIFY_DIAG) {
+      try {
+        mkdirSync(path.dirname(browserLogPath), { recursive: true });
+        diagFd = openSync(browserLogPath, 'w');
+        stdio = ['ignore', 'ignore', diagFd];
+      } catch { diagFd = null; stdio = ['ignore', 'ignore', 'ignore']; }
+    }
     child = spawn(
       browser,
       [
@@ -305,23 +371,21 @@ await acquireBrowserLock({ label: 'galgame-verify' });
         '--window-size=1440,1100',
         `http://127.0.0.1:${PORT}/`,
       ],
-      { stdio: ['ignore', 'ignore', 'pipe'] },
+      { stdio },
     );
-    // 保留浏览器 stderr 末尾，连接失败时给出原因（沙箱/端口/profile 报错都在这里）
-    const browserErr = [];
-    if (child.stderr) {
-      child.stderr.on('data', (chunk) => {
-        browserErr.push(String(chunk));
-        if (browserErr.join('').length > 4000) browserErr.splice(0, browserErr.length - 8);
-      });
-    }
 
     let page;
     try {
       page = await getDebugPage(child);
     } catch (err) {
-      const tail = browserErr.join('').trim().split('\n').slice(-3).join(' / ');
-      throw new Error(err.message + (tail ? `｜浏览器 stderr：${tail}` : ''));
+      // 诊断信息不再从实时 stderr 管道取（已收敛为 ignore）；需要时读 VERIFY_DIAG 落盘的日志。
+      let tail = '';
+      if (process.env.VERIFY_DIAG) {
+        try { tail = readFileSync(browserLogPath, 'utf8').trim().split('\n').slice(-3).join(' / '); } catch {}
+      }
+      throw new Error(err.message + (tail
+        ? `｜浏览器日志：${tail}`
+        : '（浏览器输出已抑制；如需诊断设 VERIFY_DIAG=1 查看 .loop/verify-browser.log）'));
     }
     ws = new WebSocket(page.webSocketDebuggerUrl);
     await new Promise((resolve, reject) => {
@@ -4110,20 +4174,30 @@ await acquireBrowserLock({ label: 'galgame-verify' });
     // 只用 pid 版 taskkill 会漏杀，详见 killBrowserTree 的注释。
     killBrowserTree(child, profile);
     server.close();
+    // 关掉诊断日志的 fd（正常路径 / 失败路径都会走到这里，幂等）。
+    if (diagFd !== null) { try { closeSync(diagFd); } catch {} diagFd = null; }
     if (!KEEP) {
-      await rm(shots, { recursive: true, force: true });
-      // 进程被杀掉时浏览器可能仍有句柄未释放，立刻 rm 会 EBUSY；等一小会儿再清。
-      // 清理失败不能影响验收结论（它只是临时目录），但也不能静默——打印出来便于排查。
-      await new Promise((r) => setTimeout(r, 600));
-      try {
-        await rm(profile, { recursive: true, force: true });
-        if (process.env.VERIFY_DIAG) console.log('[diag] profile 已清理: ' + profile);
-      } catch (err) {
-        console.log(`提示：profile 清理失败（可忽略）: ${err && err.code ? err.code : err}`);
-      }
+      removeDirSync(shots);
+      // 进程被杀掉时浏览器可能仍有句柄未释放，立刻 rm 会 EBUSY；等一小会儿并带重试清。
+      await new Promise((r) => setTimeout(r, 400));
+      killBrowserTree(child, profile); // 幂等：再确认一次浏览器树已死
+      const ok = await removeDirWithRetry(profile);
+      if (process.env.VERIFY_DIAG) console.log(`[diag] profile ${ok ? '已清理' : '仍存在'}: ` + profile);
     }
+    emergencyCleanup = null;
   }
 }
+
+// 整体看门狗：避免 CI/本地静默挂死直到外部超时（默认 8 分钟，可用 VERIFY_TIMEOUT_MS 调整）。
+// 触发时打印明确原因，先跑 emergencyCleanup 收掉浏览器树/server/profile，再强制 exit(1)。
+const WATCHDOG_MS = envNumber('VERIFY_TIMEOUT_MS', 8 * 60 * 1000, { min: 60000, max: 6 * 3600000 });
+const watchdog = setTimeout(() => {
+  console.error(`验收看门狗触发：超过 ${WATCHDOG_MS / 60000} 分钟未结束`);
+  console.error(`已完成 ${results.length} 项，最后一项：${results[results.length - 1]?.name || '无'}`);
+  if (emergencyCleanup) { try { emergencyCleanup(); } catch {} }
+  process.exit(1);
+}, WATCHDOG_MS);
+watchdog.unref?.();
 
 main()
   .catch((err) => {
@@ -4131,6 +4205,8 @@ main()
     process.exitCode = 1;
   })
   .finally(() => {
+    // 正常/失败路径都要清除看门狗，别误杀正常退出。
+    clearTimeout(watchdog);
     // 主动退出：WebSocket / 浏览器子进程 / HTTP server 可能残留事件循环引用，
     // 导致验收跑完后 node 进程不退出（CI 上会挂到 workflow 超时；本地表现为
     // 命令行不返回，而已删掉的临时 profile 因为进程还活着又被重建/占用）。

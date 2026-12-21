@@ -45,6 +45,7 @@
     "audit": "node scripts/contrast-audit.mjs",
     "a11y": "node scripts/a11y.mjs",
     "verify": "node scripts/verify.mjs",
+    "clean": "node scripts/clean.mjs",
     "fetch-recent-index": "node scripts/fetch-recent-index.mjs",
     "fill-extra-aliases": "node scripts/fill-extra-aliases.mjs",
     "enrich-lengths-extra": "node scripts/enrich-lengths-extra.mjs",
