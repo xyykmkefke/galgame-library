@@ -16,16 +16,16 @@
   --line: #26262c;          /* 1px 低对比边 */
   --line-strong: #3a3a43;   /* hover / 焦点邻近边 */
   --text: #f4f4f5;          /* 主文字 */
-  --text-2: #b4b4be;        /* 次要文字（≥14px 也要过 AA） */
-  --text-3: #8a8a95;        /* 三级文字 / 占位 / 图标 */
-  /* ---- 唯一强调色：琥珀 ---- */
-  --accent: #f0b45c;
-  --accent-strong: #f7c67c;
-  --accent-ink: #1b1305;
-  --accent-soft: rgba(240, 180, 92, .13);
-  --accent-line: rgba(240, 180, 92, .5);
-  /* ---- 语义色：仅危险 / 错误 ---- */
-  --danger: #f07a72;
+  --text-2: #dedee6;        /* 次要文字（≥14px：黑底上 APCA Lc ≈ -86，过 75） */
+  --text-3: #d8d8e0;        /* 三级文字 / 占位 / 图标（黑底上 APCA Lc ≈ -80，过 75） */
+  /* ---- 唯一强调色：琥珀（提亮以过 14px 的 APCA 75；ink 压到近黑过暗字 75）---- */
+  --accent: #fbd292;
+  --accent-strong: #ffe4b0;
+  --accent-ink: #0a0702;
+  --accent-soft: rgba(251, 210, 146, .13);
+  --accent-line: rgba(251, 210, 146, .5);
+  /* ---- 语义色：仅危险 / 错误（红字也提亮以过 APCA 75）---- */
+  --danger: #ffc5c0;
   --danger-soft: rgba(240, 122, 114, .12);
   --danger-line: rgba(240, 122, 114, .45);
   /* ---- 遮罩 / 浮层底 / 阴影 ---- */
@@ -1248,10 +1248,10 @@ h2, .page-title { font-size: var(--fs-20); }
   /* 控制区：只动容器 padding / margin，44px 命中区一个不动；三处相邻可点元素间距都保 ≥8px
      （顶栏按钮底 → 搜索框顶 = 0 + 2px 线 + 6px 内距 = 8） */
   header .topbar { padding: 0; }            /* 44 + 2px 线 = 46 */
-  .adv-layout { padding-top: 6px; }
+  .adv-layout { padding-top: 8px; }         /* 顶栏按钮底→搜索框顶：1px 线 + 8px = 9px（≥8） */
   .advmenu-list { gap: 8px; padding: 0; }   /* 44 + 8 + 44 = 96 */
   .page { padding-top: 0; }
-  #resultbar { padding: 0; }                /* 44 + 1px 线 = 45 */
+  #resultbar { padding: 0; margin-bottom: 8px; } /* 44 + 1px 线 = 45；结果行→卡片 ≥8px */
   .search-syntax { display: none; }
   .btn { font-size: var(--fs-16); }
   #filterToggle { font-size: var(--fs-14); }
@@ -1703,7 +1703,7 @@ input::placeholder, textarea::placeholder { color: var(--text-3); opacity: 1; }
 .card .title { font-size: 14px; line-height: 1.45; font-weight: 600; max-height: 2.9em; color: var(--text); }
 .card .sub { font-size: 13px; line-height: 1.4; max-height: 1.4em; color: var(--text-3); }
 .card .meta { font-size: 12px; line-height: 1.4; max-height: 1.4em; color: var(--text-3); }
-.card .ctools { margin-top: auto; padding: 6px 0 0; gap: 8px; justify-content: stretch; }
+.card .ctools { margin-top: auto; padding: 8px 0 0; gap: 8px; justify-content: stretch; }
 .card .ctool {
   display: inline-flex;
   align-items: center;
