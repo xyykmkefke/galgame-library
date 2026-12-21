@@ -140,7 +140,6 @@ h1 .brand-mark { color: var(--c9); }
 }
 .btn:hover, .btn:focus-visible { border-color: var(--c13); color: var(--c13); outline: none; }
 .btn.primary { color: var(--c13); border-color: var(--c13); background: var(--c1); }
-.btn.danger { color: var(--c12); border-color: var(--c12); background: var(--c0); }
 .btn[hidden] { display: none; }
 
 .skip-link {
@@ -163,14 +162,6 @@ h1 .brand-mark { color: var(--c9); }
   color: var(--c13);
   padding: 8px 10px;
   margin: 8px 0;
-}
-.notice-close, .install-tip .x {
-  background: none;
-  border: 1px solid var(--c7);
-  color: var(--c13);
-  cursor: pointer;
-  min-width: 24px;
-  min-height: 24px;
 }
 .loadbar { height: 4px; background: var(--c1); border: 1px solid var(--c7); margin: 6px 0; }
 .loadbar i { display: block; height: 100%; background: var(--c13); }
@@ -341,7 +332,6 @@ input[type="search"], input[type="text"], input[type="password"] {
 .resultbar { display: flex; align-items: baseline; gap: 8px; padding: 8px 0; color: var(--c7); border-bottom: 1px solid var(--c15); }
 .resultbar b { color: var(--c13); font-size: 16px; font-weight: 400; }
 .slots-head { display: flex; align-items: baseline; gap: 8px; margin: 12px 0 8px; color: var(--c7); }
-.slots-head b { color: var(--c13); font-weight: 400; }
 
 .grid { display: grid; gap: 8px; }
 .grid.slots { grid-template-columns: repeat(auto-fill, 120px); align-items: start; }
@@ -395,8 +385,6 @@ input[type="search"], input[type="text"], input[type="password"] {
   white-space: nowrap;
 }
 .card .badge.score { right: 2px; top: 2px; color: var(--c13); }
-.card .badge.plat { right: 2px; bottom: 2px; color: var(--c7); }
-.card .badge.upcoming { left: 2px; bottom: 2px; color: var(--c9); }
 .card .badge.status { left: 2px; bottom: 20px; }
 .card .badge.status.s-done { color: var(--c10); border-color: var(--c10); }
 .card .badge.status.s-doing { color: var(--c9); border-color: var(--c9); }
@@ -469,13 +457,7 @@ input[type="search"], input[type="text"], input[type="password"] {
 /* ---- 我的游玩工具条 ---- */
 .minebar, .bulkbar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; border: var(--bd); background: var(--c1); padding: 8px; margin: 8px 0; }
 .minebar[hidden], .bulkbar[hidden] { display: none; }
-.minebar .stat { color: var(--c14); }
-.minebar .stat b { color: var(--c13); font-weight: 400; }
-.syncstate { color: var(--c7); }
-.syncstate.ok { color: var(--c10); }
-.syncstate.err { color: var(--c12); }
 .backup-hint { color: var(--c7); }
-.bulk-count { color: var(--c13); }
 .continue-series { border: var(--bd); background: var(--c1); padding: 10px; margin: 8px 0; }
 .continue-series[hidden] { display: none; }
 .continue-head { display: flex; gap: 8px; align-items: baseline; margin-bottom: 8px; }
@@ -501,7 +483,6 @@ input[type="search"], input[type="text"], input[type="password"] {
 /* ---- 长按快捷菜单 ---- */
 .cardmenu { position: fixed; z-index: 70; background: var(--c1); border: var(--bd); padding: 6px; min-width: 180px; }
 .cardmenu[hidden] { display: none; }
-.cardmenu-title { color: var(--c13); padding: 2px 4px 6px; }
 .cardmenu-opts { display: flex; flex-direction: column; gap: 4px; }
 .cardmenu-opts button, .cardmenu-detail {
   text-align: left;
@@ -514,7 +495,6 @@ input[type="search"], input[type="text"], input[type="password"] {
   width: 100%;
 }
 .cardmenu-opts button.active, .cardmenu-opts button:hover { color: var(--c13); border-color: var(--c13); }
-.cardmenu-detail { margin-top: 6px; }
 
 /* ---- 底部 ADV 对话框 ---- */
 .modal { position: fixed; inset: 0; z-index: 50; display: flex; flex-direction: column; }
@@ -543,20 +523,8 @@ input[type="search"], input[type="text"], input[type="password"] {
 }
 .modal-scene[hidden] { display: none; }
 /* 立绘位：封面整幅占满左栏，是场景里唯一的「人物」层 */
-.scene-cover {
-  position: relative;
-  flex: 0 0 auto;
-  width: min(240px, 38vw);
-  align-self: stretch;
-  min-height: 0;
-  overflow: hidden;
-  border: var(--bd);
-  background: var(--c0);
-}
 .scene-cover[hidden], .scene-cover.noimg { display: none; }
-.scene-cover img { width: 100%; height: 100%; object-fit: cover; display: block; }
 /* 舞台：远景稀疏网格之上再叠一层近景地面，疏密对比让网格读成「纵深」 */
-.scene-stage { position: relative; flex: 1; min-width: 0; display: flex; flex-direction: column; justify-content: flex-end; }
 .scene-stage::before {
   content: "";
   position: absolute;
@@ -572,30 +540,8 @@ input[type="search"], input[type="text"], input[type="password"] {
 /* 上半部原来是一整片 16px 稀疏网格（读作「没做完」）。现在按远近分三段：
    夜空（只有横向扫描线 1px/8px，笔画最疏）→ 远景地平带（8px 方格 + 2px 灰山脊线）→ 近景地面（4px 方格 + 亮蓝地平线）。
    三段密度逐级加倍、两道地平线，网格读成纵深而不是一块空地。全部是 1px 硬线，无径向 / 无半透明。 */
-.scene-sky {
-  position: absolute;
-  left: 0; right: 0; top: 0; bottom: 62%;
-  background-color: var(--c0);
-  background-image: repeating-linear-gradient(0deg, var(--c1) 0 1px, transparent 1px 8px);
-  z-index: 0;
-}
-.scene-far {
-  position: absolute;
-  left: 0; right: 0; top: 38%; bottom: 40%;
-  border-top: 2px solid var(--c15);
-  background-color: var(--c0);
-  background-image:
-    repeating-linear-gradient(0deg, var(--c1) 0 1px, transparent 1px 8px),
-    repeating-linear-gradient(90deg, var(--c1) 0 1px, transparent 1px 8px);
-  z-index: 0;
-}
 /* 台词条：深蓝底 + 2px 硬框 + 黄色名字牌，是场景里唯一的实心面板 */
-.scene-msg { position: relative; z-index: 1; background: var(--c1); border: var(--bd); padding: 10px 12px; }
 /* 名字牌与场景标签同一行：标签贴在台词条右上角（ADV 的「场景名」位），不再是浮在网格里的孤儿小框 */
-.scene-head { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 6px 8px; margin-bottom: 6px; }
-.scene-name { font-size: 16px; line-height: 1.4; color: var(--c13); border-left: 3px solid var(--c13); padding-left: 8px; min-width: 0; }
-.scene-tag { flex: 0 0 auto; margin-left: auto; background: var(--c0); border: 1px solid var(--c7); color: var(--c7); padding: 2px 8px; white-space: nowrap; }
-.scene-line { margin: 0; font-size: 12px; color: var(--c14); min-height: 1.6em; }
 /* 2026-12-21：详情弹层改为居中面板，信息区封面常显（原「场景有立绘位就隐藏信息区封面」规则已随之移除） */
 .modal-panel {
   position: relative;
@@ -616,7 +562,6 @@ input[type="search"], input[type="text"], input[type="password"] {
 .modal-sub { color: var(--c7); margin: 0 0 8px; }
 .detail-cover { flex: 0 0 160px; }
 .detail-cover img { width: 100%; border: var(--bd); display: block; }
-.detail-cover span { color: var(--c7); }
 .detail-main { flex: 1; min-width: 0; }
 .detail-nav { display: flex; gap: 8px; margin-bottom: 8px; }
 .detail-meta { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
@@ -632,7 +577,6 @@ input[type="search"], input[type="text"], input[type="password"] {
   color: var(--c14);
   cursor: pointer;
 }
-.status-opts button.active { color: var(--c13); border-color: var(--c13); }
 .similar { margin: 10px 0; }
 .similar-head { color: var(--c13); padding: 6px 0; }
 .similar-list { display: flex; flex-wrap: wrap; gap: 8px; }
@@ -676,14 +620,6 @@ input[type="search"], input[type="text"], input[type="password"] {
   gap: 10px;
 }
 /* 2026-12-21：隐藏态改为 opacity + visibility，让 T11 提示条可淡入淡出（见文末现代层） */
-.toast.sysmsg #toastAct {
-  min-height: 44px;
-  background: none;
-  border: 1px solid var(--c13);
-  color: var(--c13);
-  cursor: pointer;
-  padding: 0 10px;
-}
 
 /* ---- 帮助 / 设置 / 云同步弹窗 ---- */
 .help { position: fixed; inset: 0; z-index: 60; display: flex; align-items: center; justify-content: center; }
@@ -715,13 +651,9 @@ input[type="search"], input[type="text"], input[type="password"] {
 .seg button.active { color: var(--c13); border-color: var(--c13); }
 .settings-actions { display: flex; gap: 8px; margin-top: 14px; }
 .sync-panel { width: min(520px, 92vw); }
-.sync-desc, .sync-tip { color: var(--c7); }
 .sync-label { display: block; color: var(--c14); margin: 10px 0 4px; }
 .sync-input { width: 100%; }
 .sync-actions { display: flex; align-items: center; gap: 8px; margin-top: 12px; }
-.sync-status { color: var(--c7); }
-.sync-status.ok { color: var(--c10); }
-.sync-status.err { color: var(--c12); }
 
 /* ---- 统计页 ---- */
 .advpage { max-width: 1320px; }
@@ -833,7 +765,6 @@ footer a { text-decoration: underline; text-underline-offset: 2px; }
 /* 覆盖率是百分比，与「计数」不是同一种语义：不占实心蓝，数值改青色 */
 .stat-cards.coverage .stat-card { background: none; border: 1px solid var(--c15); padding: 6px 10px; min-width: 96px; }
 .stat-cards.coverage .stat-card b { font-size: 13px; color: var(--c11); }
-.stat-cards.coverage .stat-card.zero b { color: var(--c7); }
 
 /* ---- 筛选行减重：原来 5 个 select + 7 个按钮全是 2px 灰框，是报头最重的元素 ----
    改成 1px 深灰框 + 1px 浅灰底线；:where() 压低特异性，hover / focus 的黄色描边仍然生效 */
@@ -936,7 +867,6 @@ h1, h2, .page-title { font-family: var(--ux-sans); font-weight: 700; }
 /* 卡片 / 导航 / 筛选 / 详情：可读无衬线，字号抬升 */
 /* —— 正文与控件字号：正文 / 条目名 / 导航 / 按钮 / 筛选 ≥14px，条目名趋向 16px —— */
 .card .title { font-size: 15px; line-height: 1.4; min-height: 2.8em; max-height: 2.8em; }
-.card .sub { font-size: 14px; }
 .card .meta { font-size: 14px; }
 .advmenu-item { font-size: 15px; }
 .btn { font-size: 14px; }
@@ -946,7 +876,6 @@ h1, h2, .page-title { font-family: var(--ux-sans); font-weight: 700; }
 /* —— 辅助信息一律抬到可读下限 ≥14px（原 12 / 12.5 / 13 偏小）—— */
 .hint { font-size: 14px; }
 .sim-meta { font-size: 14px; }
-.scene-line { font-size: 14px; }
 .card .badge { font-size: 14px; }
 h3 { font-size: 14px; }
 .stat-card.sub b { font-size: 14px; }
@@ -1157,13 +1086,8 @@ body { font-variant-numeric: tabular-nums; }
   color: var(--ink-2);
 }
 /* 语义色不写字（APCA：--c9 53.3 / --c12 44.4 都低于 75）：改成 ink-2 字 + 语义色色条 + 保留符号 */
-.card .badge.upcoming { color: var(--ink-2); border-left: 2px solid var(--c9); }
 .years .pill.future { color: var(--ink-2); border-bottom: 2px solid var(--c9); }
-.card .badge.status.s-doing { color: var(--ink-2); border-left: 2px solid var(--c9); }
-.card .badge.status.s-drop { color: var(--ink-2); border-left: 2px solid var(--c12); }
-.syncstate.err, .sync-status.err { color: var(--ink-2); border-left: 2px solid var(--c12); padding-left: 6px; }
 /* 「暂无」评分不再与 10.0 同色同权重 */
-.card .badge.score.none { color: var(--ink-2); }
 /* 像素字补两处（数字属标点）：评分 / 平台 */
 .card .badge.score, .card .badge.plat {
   font-family: var(--ux-pixel);
@@ -1187,8 +1111,6 @@ body { font-variant-numeric: tabular-nums; }
 .card .ctool { font-size: var(--fs-14); }
 .card .ctool.add, .card .ctool.icon { border: 1px solid var(--c15); }
 .card .ctool.add { color: var(--c14); }
-.card.picked { outline: 2px solid var(--c10); outline-offset: -2px; }
-.card.selected { outline: 2px solid var(--c13); outline-offset: -2px; }
 .card:focus-within { outline: 2px solid var(--c13); outline-offset: -2px; }
 .card-link:focus-visible { outline: 2px solid var(--c13); outline-offset: -2px; }
 
@@ -1214,7 +1136,6 @@ footer a, .footer-link { margin-inline: 2px; }
   .stats-src a { display: inline-flex; align-items: center; min-height: 24px; }
 }
 /* 危险按钮同样不拿 --c12 写字（14px 红字 APCA 44.4）：红框 + ink-2 字 + 明确文案 */
-.btn.danger { color: var(--ink-2); border-color: var(--c12); }
 
 /* ---- 5. 搜索框（§4.2）：显式 placeholder / 图标 ink-2 / focus 有 outline ---- */
 .advmenu .search svg { stroke: var(--ink-2); }

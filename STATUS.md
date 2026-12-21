@@ -112,3 +112,35 @@
 - `check-csp`：未改内联脚本，哈希不变，无需重算。
 
 **风险**：本轮删除的 3 条规则选择器在任何可达状态均不匹配任何元素，风险≈0；余下 255 条 unused 以"覆盖/排除/状态未覆盖"保留，属后续可逐属性比对的候选，但不在本轮（超 15% 保守收口）范围内。
+
+## 2026-12-21 · R4-J 旧样式层二次收口（把「token-exists 覆盖型」逐条实证）
+
+只动 `styles.css`（不改内联脚本 / 数据 / 版本号，CSP 哈希不变）。承接 R4-I 遗留的「token-exists 覆盖型」旧层候选（210 条 total 中位于旧段 `lineStart<1309` 的 **122 条**），本轮改为**逐条实证 + 属性支配双判据**，只删「证明删除后 20 个状态像素 0 差异且 computed style 0 差异」的规则。
+
+### 方法（脚本落 `.loop/refactor/`，gitignore）
+
+1. **候选重解析**：R4-I 的 `report.json` offset 早于 `79ae793`（删了 3 条）已陈旧，故直接从**当前** `styles.css` 用同源解析器重解析，按选择器文本匹配出旧段候选 **122 条 / 191 行**（`build-candidates.mjs`）。
+2. **属性支配（确定性判据，状态无关）**：一条旧规则当且仅当「它声明的每个属性（含简写→长写展开，如后置 `border` 覆盖前置 `border-color`）」都被**后置、含同一（个体）选择器**的规则重新声明，才判为「完整覆盖 → 可删」。级联里后置同选择器必然覆盖，故此类删除对任何状态都零影响。命中 **30 条**（`analyze-dominance.mjs`）。
+3. **多态实测（权威判据）**：playwright + 本机 Edge，播种 done/doing/want/drop 四态，遍历 **20 个可达状态**——作品一览 1440 / 长按卡菜单 / 详情 / 记录 / 记录批量 / 系列 / 人员 / 开发商 / 题材 / 平台 / 时间线 / 统计 / 系统 / 设置 / 云同步 / 帮助 / 搜索有值 / 移动 390 首屏 / 390 筛选面板 / 390 高级筛选。每状态同时产出**视口截图**（阻断外链、`reducedMotion`）与**全量已渲染元素 computed style 快照**（~3300 元素/态，含 ::before/::after）。删除候选后重测 → 逐态比 screenshots（pixelmatch）+ computed（逐元素逐属性）（`measure.mjs` / `compare.mjs` / `delete.mjs`）。
+4. **先整删 122 条跑一遍**：12/20 状态出现 diff（卡片边框色、时间线内距、系列/平台/题材栅格列宽、云同步标签块级化、搜索芯片左距等）——**证明这些旧规则确实仍在生效，并非被覆盖**，遂逐簇回退。
+
+### 删除（41 条规则 / 79 行；全文件 2179 → 2100 行）
+
+- **属性支配型 30 条**（后置同选择器逐属性完整覆盖）：`.btn.danger`、`.notice-close, .install-tip .x`、`.slots-head b`、`.card .badge.plat`、`.card .badge.upcoming`、`.minebar .stat`、`.minebar .stat b`、`.syncstate{,.ok,.err}`、`.bulk-count`、`.cardmenu-title`、`.cardmenu-detail`、`.detail-cover span`、`.status-opts button.active`、`.toast.sysmsg #toastAct`、`.sync-desc,.sync-tip`、`.sync-status{,.ok,.err}`、`.stat-cards.coverage .stat-card.zero b`、`.card .sub`、`.card .badge.status.s-doing`、`.card .badge.status.s-drop`、`.syncstate.err,.sync-status.err`、`.card .badge.score.none`、`.card.picked`、`.card.selected`、`.btn.danger` 等（含现代层后置的 `.badge.upcoming/.status.s-doing/.s-drop/score.none/.card.picked/.card.selected`）。
+- **ADV 舞台型 11 条**（现代层 `#modalScene`/`.modal-scene` 恒 `display:none`，选择器永不渲染）：`.scene-cover`、`.scene-cover img`、`.scene-stage`、`.scene-sky`、`.scene-far`、`.scene-msg`、`.scene-head`、`.scene-name`、`.scene-tag`、`.scene-line`（旧 L598）、`.scene-line`（L949）。
+
+> 整删 122 条实测 12 态 diff，故「覆盖型」并非真被覆盖；本轮只收真正冗余的 41 条。
+
+### 保留（余下 81 条，均未通过零差异证明）
+
+- **仍在生效 28 条**：至少一个声明属性无任何后置规则重新声明（是唯一来源）——如 `.card .badge.status.s-done/.s-doing/.s-want/.s-drop` 的 `border-*-color`、`.card.selected/.card.picked` 的 `border-*-color`、`.card .sub` 的 `overflow/white-space/text-overflow`、`.sync-label/.sync-panel/.sync-actions`、`.slots-head`、`.grid.mine-mode{,.timeline}`、`.status-opts button`、`.search-syntax summary/div`、`.row2 .btn.primary`、`.cardmenu-opts` 等；删之实测改变渲染。
+- **状态未覆盖 47 条**：仅懒加载骨架（`.skel-*`）、搜索历史（`.hlabel/.hitem/.hchip/.hdel/.hclear`）、空态（`.empty*/.empty-actions`）、续玩卡（`.continue-*`）、时间线分组（`.tl-*/.st-group`）、长按菜单（`.popmenu*`）、记录三栏（`.selbox/.minebar/.bulkbar`）、条件芯片（`.chipbtn`）等瞬态/需前置数据才渲染；正向渲染的（如 `.tl-*` 在时间线页）删之实测 diff，其余无法在当前样本稳定复现 → 不删。
+- **交互态 6 条**：`:hover`/`:focus`（`.pill:hover`、`.inlink:hover`、`.cardmenu-opts button:hover`、`.sim-card:hover`、`button.bar-row:hover .lbl`、`.footer-link:hover`）——静态截图无法触发，删前无法证明零差异 → 不删。
+
+### 验证（视觉零变化，20 状态全 0）
+
+- computed style diff = **0**、pixel diff = **0**（20/20 状态，含任务要求的 7 个：作品一览 1440 / 详情 / 统计 / 系列 / 设置 / 帮助 / 移动 390 筛选展开）。
+- 尺寸实测（`.loop/refactor/size.mjs`）：390 首卡 top **218**（≤253）、结果栏 topControl **165**（≤210）；320 首卡 218 / 165、**无横向溢出**（scrollW=innerW）；1440 首卡 158、结果栏 111——与改前逐值一致。
+- 门禁：`npm run verify` **311/311**；`check-version` **69/69**；`check-data` **0**；`check-csp` **OK（2/2，未改内联脚本，哈希不变）**。
+
+**风险**：删除的 41 条为「级联完整覆盖」或「恒 hidden 的 ADV 舞台」，20 状态像素与 computed 双 0，风险≈0。剩余 81 条为真实生效 / 瞬态需数据 / 交互态，本轮不删；其中 `:hover`/`:focus` 与骨架/历史/空态类需专门的 hover 模拟与种子数据采样才能继续收口，留待后续。
