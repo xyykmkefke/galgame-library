@@ -137,7 +137,7 @@ npm run check-data # 数据校验，含补全快照新鲜度守卫
 npm run bump -- <版本> # 版本单一源：以 package.json 为准同步 manifest/index（.pwa-kit/bump.mjs，--dry 预演）
 npm run check-version # 版本号与文档数字一致性门禁（CI 首步）
 npm run check-csp  # CSP 内联脚本哈希门禁；改过 index.html 内联脚本后用 node scripts/check-csp.mjs --write 重算哈希
-npm run verify     # Edge/Chrome + CDP 自动验收（311 项，含 Gist mock、离线重开、统计与全部数据文件）
+npm run verify     # Edge/Chrome + CDP 自动验收（313 项，含 Gist mock、离线重开、统计与全部数据文件）
 npm run audit -- --check # 文字可见度审计门禁（PC-98 暗色 × 20 种 UI 状态，WCAG AA；报告写 .loop/contrast-report.md）
 npm run clean      # 清理 .loop 下的浏览器 profile 与旧截图缓存（保留日志与报告）
 npm run a11y       # axe-core 无障碍扫描（WCAG 2 A/AA，报告模式不设门禁；--check 可作硬门禁）

@@ -4140,6 +4140,48 @@ await acquireBrowserLock({ label: 'galgame-verify' });
 
     await shot('mobile-home');
 
+    // ---------- 字号档位真正生效（390 竖屏：md → lg）----------
+    // 缺陷背景：设置面板有「小/标准/大」，此前只写 data-font 与 localStorage，
+    // 但现代层把卡片字阶写成了字面量 px，--fs-* 到不了卡片 → 点档位视觉零变化。
+    // 这里量可读文本：点「大」后 .card .title 计算字号必须变大；且首卡 top 与横向溢出
+    // 都不得变化（档位只缩放卡片文本，不动页头，故布局锚点稳定）。
+    await cdp.send('Emulation.setDeviceMetricsOverride', {
+      width: 390, height: 844, deviceScaleFactor: 2, mobile: true,
+    });
+    await cdp.send('Page.navigate', { url: `http://127.0.0.1:${PORT}/?fonttest=${Date.now()}` });
+    await requireWaitFor("document.querySelectorAll('.card').length > 0", 12000);
+    await sleep(300);
+    const openSettingsAndPick = async (kind, val) => {
+      await cdp.evaluate(
+        `document.querySelector('#page-system [data-more="settings"]').click();` +
+        `document.querySelector('#${kind}Seg [data-${kind}="${val}"]').click();` +
+        `document.getElementById('settingsClose').click();`);
+      await sleep(160);
+    };
+    const readFontGeo = `(() => {
+      const t = document.querySelector('.card .title');
+      const c = document.querySelector('.card');
+      return {
+        fs: getComputedStyle(t).fontSize,
+        top: Math.round(c.getBoundingClientRect().top + window.scrollY),
+        overflow: document.documentElement.scrollWidth - window.innerWidth,
+        attr: document.documentElement.getAttribute('data-font'),
+      };
+    })()`;
+    await openSettingsAndPick('font', 'md');
+    const geoMd = await cdp.evaluate(readFontGeo);
+    await openSettingsAndPick('font', 'lg');
+    const geoLg = await cdp.evaluate(readFontGeo);
+    check('字号「大」档使卡片标题字号变大',
+      geoLg.attr === 'lg' && parseFloat(geoLg.fs) > parseFloat(geoMd.fs),
+      `md ${geoMd.fs} → lg ${geoLg.fs}`);
+    check('390「大」档首卡 top 不变且无横向溢出',
+      geoLg.top === geoMd.top && geoLg.overflow <= 1,
+      `top ${geoMd.top}→${geoLg.top} / 溢出 ${geoLg.overflow}px`);
+    await shot('font-lg-390');
+    // 复位到标准档，避免影响后续断言与持久化状态
+    await openSettingsAndPick('font', 'md');
+
     const jsErrors = cdp.events.filter((e) => e.method === 'Runtime.exceptionThrown');
     check('全程无 JS 异常', jsErrors.length === 0,
       jsErrors.length ? (jsErrors[0].params.exceptionDetails.exception?.description || '').split('\n')[0] : '');

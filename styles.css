@@ -1051,6 +1051,29 @@ body { font-variant-numeric: tabular-nums; }
   --fs-16: 16px;
   --fs-20: 20px;
   --fs-48: 48px;
+  /* 字号档位倍率：md 默认 1，sm/lg 见下方 html[data-font] 覆盖 */
+  --font-scale: 1;
+}
+
+/* 字号档位（设置面板「小 / 标准 / 大」）：只缩放正文/标题字阶，--fs-48（空槽首字）不动。
+   标准档 md 走上面的 :root 默认值，不在此覆盖；sm/lg 各自覆盖 4 档。
+   注意：样式表末段的「现代层」把卡片字阶重写成了字面量 px，--fs-* 到不了卡片；
+   卡片真正生效的档位缩放见文末「字号档位生效」块（用 --font-scale 倍率）。
+   这里的 --fs-* 覆盖保留给仍引用变量的元素，数值与 --font-scale 对齐：
+   lg 幅度收在 16→17 / 14→15 / 12→13 / 20→22，既明显又不让 320 卡片标题折三行。 */
+html[data-font="sm"] {
+  --fs-12: 11px;
+  --fs-14: 13px;
+  --fs-16: 15px;
+  --fs-20: 18px;
+  --font-scale: 0.94;
+}
+html[data-font="lg"] {
+  --fs-12: 13px;
+  --fs-14: 15px;
+  --fs-16: 17px;
+  --fs-20: 22px;
+  --font-scale: 1.06;
 }
 
 /* ---- 1. 次要文字迁 --ink-2（原 --c7 14–16px 全部挂 APCA 75 阈值）----
@@ -2097,17 +2120,55 @@ html[data-density="compact"] .card .meta { font-size: 12px; }
 @media (max-width: 430px) {
   .card {
     content-visibility: auto;
-    contain-intrinsic-size: auto 333px; /* 390 std: 边框盒 359 − 26 */
+    contain-intrinsic-size: auto 333px; /* 390 std md: 边框盒 359 − 26 */
+  }
+  html[data-font="sm"] .card {
+    contain-intrinsic-size: auto 329px; /* 390 std sm: 内容盒 329（实测） */
+  }
+  html[data-font="lg"] .card {
+    contain-intrinsic-size: auto 337px; /* 390 std lg: 内容盒 337（实测） */
   }
   html[data-density="compact"] .card {
-    contain-intrinsic-size: auto 265px; /* 390 compact: 边框盒 275 − 10 */
+    contain-intrinsic-size: auto 265px; /* 390 compact md: 边框盒 275 − 10 */
+  }
+  html[data-density="compact"][data-font="sm"] .card {
+    contain-intrinsic-size: auto 262px; /* 390 compact sm: 内容盒 262（实测） */
+  }
+  html[data-density="compact"][data-font="lg"] .card {
+    contain-intrinsic-size: auto 268px; /* 390 compact lg: 内容盒 268（实测） */
   }
 }
 @media (max-width: 360px) {
   .card {
-    contain-intrinsic-size: auto 296px; /* 360 std: 边框盒 322 − 26 */
+    contain-intrinsic-size: auto 296px; /* 360 std md: 边框盒 322 − 26 */
+  }
+  html[data-font="sm"] .card {
+    contain-intrinsic-size: auto 293px; /* 360 std sm: 内容盒 293（实测） */
+  }
+  html[data-font="lg"] .card {
+    contain-intrinsic-size: auto 299px; /* 360 std lg: 内容盒 299（实测） */
   }
   html[data-density="compact"] .card {
-    contain-intrinsic-size: auto 237px; /* 360 compact: 边框盒 247 − 10 */
+    contain-intrinsic-size: auto 237px; /* 360 compact md: 边框盒 247 − 10 */
+  }
+  html[data-density="compact"][data-font="sm"] .card {
+    contain-intrinsic-size: auto 234px; /* 360 compact sm: 内容盒 234（实测） */
+  }
+  html[data-density="compact"][data-font="lg"] .card {
+    contain-intrinsic-size: auto 239px; /* 360 compact lg: 内容盒 239（实测） */
   }
 }
+
+/* ---- 字号档位生效（让「小 / 标准 / 大」真正改变可读文本）----
+   现代层把卡片字阶写成字面量 px（.card .title 16 / .sub/.meta 14 / .ctool 14），
+   --fs-* 变量因此到不了卡片。这里用倍率 --font-scale 重写真正生效的字面量：
+   md=1（calc 结果与原值逐像素相同，0 视觉回归），sm=0.94 / lg=1.06。
+   只缩放卡片可读文本，不动 h1 / 结果行，故首卡 top 与 topControl 位置不受档位影响。 */
+.card .title { font-size: calc(16px * var(--font-scale)); }
+.card .sub,
+.card .meta { font-size: calc(14px * var(--font-scale)); }
+.card .ctool { font-size: calc(14px * var(--font-scale)); }
+/* 密度紧凑档叠加同一倍率（覆盖现代层 compact 的 14 / 12 字面量） */
+html[data-density="compact"] .card .title { font-size: calc(14px * var(--font-scale)); }
+html[data-density="compact"] .card .sub,
+html[data-density="compact"] .card .meta { font-size: calc(12px * var(--font-scale)); }
