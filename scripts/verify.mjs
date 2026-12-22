@@ -2330,15 +2330,18 @@ await acquireBrowserLock({ label: 'galgame-verify' });
       slot8.btnText + ' · ' + slot8.mineCards + ' 张');
     await cdp.evaluate("document.getElementById('allRecordsBtn').click()");
     await sleep(250);
-    // 还原：回作品一览，逐一点掉刚才补进的那 7 张（works 槽位卡才带 toggle 按钮）
+    // 还原：回作品一览，逐一点掉刚才补进的那 7 张。
+    // 注：已加入卡不再用「勾号=toggle 直接移出」，改为「●▾」开状态切换菜单 → 菜单内「移出我的游玩」。
     await cdp.evaluate("(() => { const t=document.querySelector('#advMenu [data-page=\"works\"]').click(); })()");
     await sleep(400);
     for (const id of (slotExtras || [])) {
       await cdp.evaluate(`(() => {
-        const card = document.querySelector('.card[data-id="${id}"] [data-act="toggle"]');
-        if (card) card.click();
+        const b = document.querySelector('.card[data-id="${id}"] [data-act="statusmenu"]');
+        if (b) b.click();
         return null;
       })()`);
+      await sleep(150);
+      await cdp.evaluate("(() => { const r=document.getElementById('cardMenuRemove'); if (r && !r.hidden) r.click(); return null; })()");
       await sleep(250);
     }
     await cdp.evaluate("(() => { const t=document.querySelector('#advMenu [data-page=\"records\"]').click(); })()");
@@ -2585,12 +2588,16 @@ await acquireBrowserLock({ label: 'galgame-verify' });
         var cards = [...document.querySelectorAll('.card')];
         var card = cards.find((c) => c.dataset.id === id) || cards[0];
         if (!card) return '';
-        var b = card.querySelector('[data-act="toggle"]');
+        // 已加入卡：先点「●▾」打开状态切换菜单，移出在菜单内（不再是勾号直接移出）
+        var b = card.querySelector('[data-act="statusmenu"]');
         if (!b) return '';
         b.click();
         return card.dataset.id || id;
       })()
     `);
+    await sleep(200);
+    // 菜单内点「移出我的游玩」——这才是写墓碑的删除路径
+    await cdp.evaluate("(() => { var r=document.getElementById('cardMenuRemove'); if (r && !r.hidden) r.click(); return null; })()");
     await sleep(700);
     const delState = await cdp.evaluate(`
       (() => ({
@@ -3008,12 +3015,14 @@ await acquireBrowserLock({ label: 'galgame-verify' });
     })()`);
     await sleep(300);
     const tombId = await cdp.evaluate(`(() => {
-      const b = document.querySelector('.card [data-act="toggle"]');
+      const b = document.querySelector('.card [data-act="statusmenu"]');
       if (!b) return '';
       const card = b.closest('.card');
-      b.click();
+      b.click();  // 打开状态切换菜单，移出在菜单内
       return card.dataset.id || '';
     })()`);
+    await sleep(200);
+    await cdp.evaluate("(() => { var r=document.getElementById('cardMenuRemove'); if (r && !r.hidden) r.click(); return null; })()");
     await sleep(500);
     const tombStored = await cdp.evaluate(
       "(() => { try { return JSON.parse(localStorage.getItem('yuc_gl_deleted_v1') || '{}'); } catch { return {}; } })()");

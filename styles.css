@@ -2276,3 +2276,39 @@ html[data-density="compact"] .card .meta { font-size: calc(12px * var(--font-sca
   /* 吸附条贴底时菜单改为向上展开（默认已向上，这里确保不被操作条自身裁切） */
   .split-menu { bottom: calc(100% + 8px); }
 }
+
+/* ---- 数据快照徽标：结果条内显示来源与日期（与页脚同源，非官网实时数据）----
+   次要色在深底上对比充足：--text-3 #d8d8e0 对 #09090b ≈ 14:1；is-stale 变淡后 ≈ 9:1，均过 4.5:1。
+   可收缩 + 省略，绝不挤压计数 / 「↑ 搜索」，也不抢右缘（#toSearch 仍 margin-left:auto）。 */
+.snapshot-badge {
+  font-size: 12px;
+  line-height: 1.4;
+  color: var(--text-3);
+  white-space: nowrap;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  vertical-align: baseline;
+  flex: 0 1 auto;
+  /* .resultbar 是 flex + gap:8px，间距已由 gap 提供，这里不再加 margin，避免双重间隙挤占空间 */
+}
+.snapshot-badge time { font-variant-numeric: tabular-nums; }
+.snapshot-badge .snapshot-stale { white-space: nowrap; }
+.snapshot-badge.is-stale { opacity: .8; }
+@media (max-width: 380px) {
+  .snapshot-badge .snapshot-src { display: none; }
+  .snapshot-badge { max-width: 42vw; }
+}
+/* 极窄（≤360，含 320）：连「快照」前缀也收起，保证 YYYY-MM-DD 日期本身永不被省略号截断 */
+@media (max-width: 360px) {
+  .snapshot-badge .snapshot-tag { display: none; }
+}
+
+/* 已加入态「●▾」状态切换入口：状态点 + 下拉箭头，读作「可切换」而非「已完成」。
+   颜色继承 .ctool.on 的 var(--accent)（复用既有已通过对比的 on 基线），不引入硬编码色；
+   ●/▾ 都是行内字形、line-height:1，44/30px 命中区与卡高不变。 */
+.card .ctool.statusentry { gap: 1px; }
+.card .ctool .ctool-dot { font-size: 11px; line-height: 1; }
+.card .ctool .ctool-caret { font-size: 9px; line-height: 1; margin-left: -1px; opacity: .9; }
+/* 菜单展开时给出明确「已打开」视觉，与 aria-expanded 同步 */
+.card .ctool.statusentry[aria-expanded="true"] { border-color: var(--accent-line); }

@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Galgame 库 · 我的游玩</title>
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-b0yXYO2L4+jj+fzziTPfxB6B/zWbAD9mUFKRZ7HE6zE=' 'sha256-vIBZf32846orMCznCXIRmBlWuEX/DyhhXhNL2ehSEPE=' https://gcore.jsdelivr.net https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data: https:; connect-src 'self' https://api.github.com https://raw.githubusercontent.com https://gist.githubusercontent.com https://gcore.jsdelivr.net https://cdn.jsdelivr.net; worker-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-b0yXYO2L4+jj+fzziTPfxB6B/zWbAD9mUFKRZ7HE6zE=' 'sha256-C5uwAnzV/c9vOC+DEDnYWHmsqf5tbrs1cljf1V2u5sk=' https://gcore.jsdelivr.net https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data: https:; connect-src 'self' https://api.github.com https://raw.githubusercontent.com https://gist.githubusercontent.com https://gcore.jsdelivr.net https://cdn.jsdelivr.net; worker-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="icon" href="icons/icon-192.png" sizes="192x192" type="image/png">
@@ -162,7 +162,7 @@
     </div>
 
     <div class="resultbar" id="resultbar">
-      <b id="resultCount">0</b><span id="resultLabel"></span><span class="extra-status" id="extraStatus" hidden></span>
+      <b id="resultCount">0</b><span id="resultLabel"></span><span class="snapshot-badge" title="镜像快照，非官网实时数据"><span class="snapshot-tag">快照 </span><time id="snapshotDate" datetime="">—</time><span class="snapshot-src"> · Bangumi/VNDB/月幕</span></span><span class="extra-status" id="extraStatus" hidden></span>
       <span class="resultbar-sort" id="resultbarSort"></span>
       <button class="totop tosearch" id="toSearch" type="button" aria-label="回到搜索" title="回到搜索">↑ 搜索</button>
     </div>
@@ -2869,9 +2869,13 @@
         '</div>' +
       '</a>' +
       '<div class="ctools">' +
-        '<button class="ctool' + (picked ? ' on' : ' add') + '" type="button" data-act="toggle" aria-pressed="' + picked +
-          '" aria-label="' + (picked ? '移出我的游玩' : '加入我的游玩') + '" title="' + (picked ? '移出我的游玩' : '加入我的游玩') + '">' +
-          (picked ? '✓' : '＋记录') + '</button>' +
+        (picked
+          ? // 已加入：勾号不再直接移出（那会把破坏性动作伪装成状态标记）。改为状态切换入口：
+            // ● 状态点 + ▾ 明确「可下拉切换」，点击开 5 态菜单；移出收进「⋯/菜单」里。
+            '<button class="ctool on statusentry" type="button" data-act="statusmenu" aria-haspopup="true" aria-expanded="false" aria-label="切换状态（当前：' + escapeHtml(STATUS[entry.s] || '已通关') + '）" title="切换状态">' +
+              '<span class="ctool-dot" aria-hidden="true">●</span><span class="ctool-caret" aria-hidden="true">▾</span></button>'
+          : // 未加入：核心动作，保持 1 次点击直接加入
+            '<button class="ctool add" type="button" data-act="toggle" aria-pressed="false" aria-label="加入我的游玩" title="加入我的游玩">＋记录</button>') +
         '<button class="ctool icon" type="button" data-act="menu" aria-label="更多操作" title="更多操作">⋯</button>' +
       '</div>' +
     '</article>';
@@ -2922,9 +2926,13 @@
         '</div>' +
       '</a>' +
       '<div class="ctools">' +
-        '<button class="ctool' + (picked ? ' on' : ' add') + '" type="button" data-act="toggle" aria-pressed="' + picked +
-          '" aria-label="' + (picked ? '移出我的游玩' : '加入我的游玩') + '" title="' + (picked ? '移出我的游玩' : '加入我的游玩') + '">' +
-          (picked ? '✓' : '＋记录') + '</button>' +
+        (picked
+          ? // 已加入：勾号不再直接移出（那会把破坏性动作伪装成状态标记）。改为状态切换入口：
+            // ● 状态点 + ▾ 明确「可下拉切换」，点击开 5 态菜单；移出收进「⋯/菜单」里。
+            '<button class="ctool on statusentry" type="button" data-act="statusmenu" aria-haspopup="true" aria-expanded="false" aria-label="切换状态（当前：' + escapeHtml(STATUS[entry.s] || '已通关') + '）" title="切换状态">' +
+              '<span class="ctool-dot" aria-hidden="true">●</span><span class="ctool-caret" aria-hidden="true">▾</span></button>'
+          : // 未加入：核心动作，保持 1 次点击直接加入
+            '<button class="ctool add" type="button" data-act="toggle" aria-pressed="false" aria-label="加入我的游玩" title="加入我的游玩">＋记录</button>') +
         '<button class="ctool icon" type="button" data-act="menu" aria-label="更多操作" title="更多操作">⋯</button>' +
       '</div>' +
     '</article>';
@@ -5407,6 +5415,13 @@
       var actId = actCard.dataset.id;
       var kind = act.dataset.act;
       if (kind === 'toggle') toggleMine(actId);
+      else if (kind === 'statusmenu') {
+        // 已加入态的「●▾」：打开就地状态切换菜单（不关闭卡片上下文），
+        // 不再执行 toggleMine（移出）——移出改由菜单内的「移出我的游玩」承担。
+        e.stopPropagation();
+        closeMenus();
+        openCardMenu(actCard, act);
+      }
       else if (kind === 'menu') {
         // 防止冒泡到 document 的「点击外部关闭」：卡片菜单刚打开就被关掉
         e.stopPropagation();
@@ -5489,22 +5504,31 @@
   // ---- 卡片长按：浮出快捷状态菜单，省去先进详情再改状态 ----
   var cardMenu = $('cardMenu');
   var menuCardId = null;
+  var menuTrigger = null;
   var pressTimer = null;
   var pressOrigin = null;
   var lastLongPress = 0;
   var suppressClick = false;
 
-  function closeCardMenu() {
+  function closeCardMenu(restoreFocus) {
     if (cardMenu.hidden) return;
     cardMenu.hidden = true;
+    if (menuTrigger) {
+      menuTrigger.setAttribute('aria-expanded', 'false');
+      // 仅键盘关闭（Esc / 触发键）时归还焦点；点外部、滚动等不抢焦点
+      if (restoreFocus) menuTrigger.focus();
+    }
     menuCardId = null;
+    menuTrigger = null;
   }
 
-  function openCardMenu(card) {
+  function openCardMenu(card, trigger) {
     var id = card.dataset.id;
     var item = byId.get(id);
     if (!item) return;
     menuCardId = id;
+    menuTrigger = trigger || null;
+    if (menuTrigger) menuTrigger.setAttribute('aria-expanded', 'true');
     var entry = myMap[id];
     $('cardMenuTitle').textContent = item.cn || item.n || '未知游戏';
     $('cardMenuOpts').innerHTML = STATUS_ORDER.map(function (s) {
@@ -5569,12 +5593,23 @@
     var id = menuCardId;
     if (removeBtn && id) {
       var ritem = byId.get(id);
+      var rprev = myMap[id];
       delete myMap[id];
       markDeleted(id);
       saveMine();
       closeCardMenu();
-      if (!anyStorageFail()) toast('已移出我的游玩：' + (ritem ? (ritem.cn || ritem.n || '') : ''));
       render();
+      // 与详情 / 主按钮同一撤销路径：移出后 toast 带「撤销」可恢复
+      if (rprev && !anyStorageFail()) toast('已移出我的游玩：' + (ritem ? (ritem.cn || ritem.n || '') : ''), {
+        label: '撤销',
+        fn: function () {
+          myMap[id] = rprev;
+          clearDeleted(id);
+          saveMine();
+          render();
+          if (!anyStorageFail()) toast('已恢复：' + (ritem ? (ritem.cn || ritem.n || '') : ''));
+        }
+      });
       return;
     }
     if (statusBtn && id) {
@@ -5980,7 +6015,7 @@
     if (!$('cardMenu').hidden) {
       if (e.key === 'Escape') {
         e.preventDefault();
-        closeCardMenu();
+        closeCardMenu(true);
       }
       return;
     }
@@ -6856,20 +6891,47 @@
     }
   }
 
-  // 页脚展示数据快照时间（本地时区），让用户知道数据新鲜度
+  // 页脚与结果条徽标同源展示数据快照时间（本地时区，均取 META.generatedAt），让用户知道数据新鲜度
   function renderDataUpdated() {
     var el = $('dataUpdated');
-    if (!el) return;
+    var sn = $('snapshotDate');
+    var badge = sn && sn.parentNode;
     var ts = META && META.generatedAt;
     var d = ts ? new Date(ts) : null;
+    function p(n) { return (n < 10 ? '0' : '') + n; }
     if (!d || isNaN(d.getTime())) {
-      el.textContent = '时间未知';
+      // META 缺失：两处都显示「时间未知」，徽标保留 title 说明来源
+      if (el) el.textContent = '时间未知';
+      if (sn) { sn.removeAttribute('datetime'); sn.textContent = '时间未知'; }
       return;
     }
-    function p(n) { return (n < 10 ? '0' : '') + n; }
-    el.textContent = d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()) +
-      ' ' + p(d.getHours()) + ':' + p(d.getMinutes());
-    el.title = 'Bangumi 数据快照：' + ts;
+    var ymd = d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate());
+    if (el) {
+      el.textContent = ymd + ' ' + p(d.getHours()) + ':' + p(d.getMinutes());
+      el.title = 'Bangumi 数据快照：' + ts;
+    }
+    if (sn) {
+      sn.textContent = ymd;
+      sn.setAttribute('datetime', d.toISOString());
+    }
+    // 快照距今天数 > 180：徽标弱提示（中性变淡 + 末尾「N 个月前」，不用警报色，内容库是静态产物）
+    if (badge) {
+      var days = Math.floor((Date.now() - d.getTime()) / 86400000);
+      var isStale = days > 180;
+      badge.classList.toggle('is-stale', isStale);
+      var suffix = badge.querySelector('.snapshot-stale');
+      if (isStale) {
+        if (!suffix) {
+          suffix = document.createElement('span');
+          suffix.className = 'snapshot-stale';
+          badge.appendChild(suffix);
+        }
+        var months = Math.floor(days / 30);
+        suffix.textContent = '（' + (months >= 1 ? months : 1) + ' 个月前）';
+      } else if (suffix) {
+        suffix.parentNode.removeChild(suffix);
+      }
+    }
   }
 
   function cmpVersion(a, b) {

@@ -4,6 +4,32 @@
 - 一句话说明：本地优先的 Galgame 浏览与游玩记录 PWA（单文件 `index.html` + `styles.css`，CSP 哈希白名单）。
 - 设计 / 验收细节以 `HANDOVER.md`、`AGENTS.md` 为准；本文件只登记状态变更与豁免。
 
+## 2026-12-22 卡片勾号→状态切换入口（语义陷阱修复）
+
+来源：`index.html` 卡片操作按钮「已加入」态显示 `✓`（视觉读作「已标记/已完成」），但点击执行 `toggle`→移出并 toast——**破坏性动作伪装成状态标记**。外部基准要求「核心动作（加入）1 次点击」，而「移出」必须是显式动作、不能藏在状态符号下。
+
+- **已加入态**：图标 `✓` → `●▾`（状态点 + 下拉箭头），`data-act` 改为 `statusmenu`；点击打开既有 `#cardMenu` 5 态菜单（想玩/在玩/搁置/已通关/弃坑），就地切状态、**点完不关闭卡片上下文**；`aria-haspopup="true"` + `aria-expanded`（去掉误导性 `aria-pressed`），`aria-label="切换状态（当前：X）"`，`title="切换状态"`。
+- **未加入态**：保持 `＋记录`，`data-act="toggle"`，1 次点击直接加入（「核心动作 1 次点击」不变）。
+- **移出**：收进菜单内 `#cardMenuRemove`，并补齐与详情/主按钮一致的 **toast 撤销**（`rprev` 快照 + `clearDeleted` 恢复）。
+- **键盘/无障碍**：原生 button 天然 Enter/Space 开菜单；Esc 关闭并经 `closeCardMenu(true)` 归还焦点到 `●▾`；菜单展开时 `aria-expanded=true` + accent 边框反馈。
+- **触屏**：`●▾` 命中区 44×44（既有 `pointer:coarse,(max-width:768px)` 兜底）；菜单项沿用既有 44px。
+- **卡高/top 不变**：仅换按钮内字形（行内 `line-height:1`），390 卡高 359→359、首卡 top 222→222；320 卡高 295、首卡 top 218（≤220）、横向溢出 0。（hover 的 `.card:hover{translateY(-1px)}` 是既有行为，非本次改动。）
+- **对比**：`●▾` 继承 `.ctool.on` 的 `--accent #fbd292`，对 `accent-soft` 底约 11:1（≥4.5）；本仓仅深色主题（`data-theme="dark"`）。
+- **verify 断言调整**：3 处「点 toggle=移出」改为「点 ●▾ 开菜单 → 点 #cardMenuRemove 移出」（还原 7 张 / 删除墓碑失败 / 导出墓碑），语义仍真实。
+- 门禁：check-csp 2/2（内联改后 `--write`）、check-version 69/69、check-data 0 问题、verify 316/316；Playwright 独立 profile 验收 16/16。
+
+## 2026-12-22 数据快照徽标（结果条显示来源与新鲜度）
+
+来源：本仓 8918 条为**镜像快照**，「用户看到旧数据会做错误决定」比缓存算法更重要——来源与新鲜度必须常在界面可见，而非只在页脚。此前来源 / 快照日期仅页脚 `#dataUpdated` 可见，列表里看不到。
+
+- 新增 `.snapshot-badge` 于 `.resultbar` 内、`#resultLabel` 之后：`快照 <time id="snapshotDate"> · Bangumi/VNDB/月幕`，`title="镜像快照，非官网实时数据"`。
+- **同源同值**：`#snapshotDate` 的 `datetime`（= `META.generatedAt` 的 ISO）与可见日期 `YYYY-MM-DD` 均在 `renderDataUpdated()` 内与页脚 `#dataUpdated` 一并填充（同一次取值，不二次取）；`META` 缺失时两处均显示「时间未知」。
+- **超期弱提示**：快照距今 >180 天加 `.is-stale`（`opacity:.8`，中性变淡，非红/琥珀警报），末尾追加 `（N 个月前）`。
+- **暗色对比**：`--text-3 #d8d8e0` 对 `--bg #09090b` 实测 14.04:1；`.is-stale` 变淡后 9.08:1，均 ≥4.5:1。
+- **响应式不换行/不挤**：`flex:0 1 auto; min-width:0; text-overflow:ellipsis`，复用 `.resultbar` 的 `gap`（不加 `margin-left`，避免双重间隙）。≤380 隐藏来源后缀、≤360 收起「快照」前缀，保证 `YYYY-MM-DD` 永不被省略号截断；`#toSearch`（`margin-left:auto`）仍贴右。
+- 三档视口实测（headless Edge）：`.snapshot-badge`/`#resultCount`/`#toSearch` 三者矩形两两不重叠；320 横向溢出 0；390 首卡 top 222（≤253）、320 首卡 top 218（≤220）、结果栏 top 165（≤210）。
+- 门禁：check-csp 2/2、check-version 69/69、check-data 0 问题、verify 316/316（内联脚本改后已 `--write` 重算哈希）。
+
 ## 2026-12-21 现代克制改版（v2.54.0 之上，视觉与交互层）
 
 依据：`frontend-opt/specs/modern-ux-20261221.md`（用户裁决：全部五仓，层面=交互与现代感，方向=克制高级 / Linear·Vercel·Stripe；裁决顺序：可访问性硬底线 > 现代克制 > 题材身份 > 既有装饰）。
