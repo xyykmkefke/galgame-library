@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Galgame 库 · 我的游玩</title>
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-b0yXYO2L4+jj+fzziTPfxB6B/zWbAD9mUFKRZ7HE6zE=' 'sha256-n85i2lAnSRMTsieeeKbTHZ8nbUSI52zrcP+CVfaEpZw=' https://gcore.jsdelivr.net https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data: https:; connect-src 'self' https://api.github.com https://raw.githubusercontent.com https://gist.githubusercontent.com https://gcore.jsdelivr.net https://cdn.jsdelivr.net; worker-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-b0yXYO2L4+jj+fzziTPfxB6B/zWbAD9mUFKRZ7HE6zE=' 'sha256-vIBZf32846orMCznCXIRmBlWuEX/DyhhXhNL2ehSEPE=' https://gcore.jsdelivr.net https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data: https:; connect-src 'self' https://api.github.com https://raw.githubusercontent.com https://gist.githubusercontent.com https://gcore.jsdelivr.net https://cdn.jsdelivr.net; worker-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="icon" href="icons/icon-192.png" sizes="192x192" type="image/png">
@@ -245,6 +245,7 @@
       <button type="button" data-more="export-md">导出 Markdown</button>
       <button type="button" data-more="import">导入备份</button>
       <button type="button" data-more="sync">云同步</button>
+      <p class="hint sysmenu-hint">JSON 含全部游玩记录、状态与删除标记，换设备/重装后用「导入备份」可直接还原；CSV / Markdown 仅用于表格查看或分享，不含删除标记。</p>
       <div class="popmenu-label">设置</div>
       <button type="button" data-more="settings">设置</button>
       <button type="button" data-more="help">键盘快捷键</button>
@@ -372,6 +373,7 @@
       </div>
     </div>
     <p class="hint">非 gal 条目默认隐藏，收藏、详情与旧链接不受影响。设置只保存在本机，不参与云同步。</p>
+    <p class="hint" id="persistStatus" role="status">存储：检查中…</p>
     <div class="settings-actions">
       <button class="btn" id="settingsReset" type="button">恢复默认</button>
       <button class="btn primary" id="settingsClose" type="button">完成</button>
@@ -1344,6 +1346,28 @@
     var el = $('storageWarn');
     if (!el) return;
     el.hidden = true;
+  }
+  // 持久存储申请：localStorage 在磁盘紧张时可能被浏览器整体淘汰，用户会以为「App 坏了 / 数据没了」。
+  // 申请 navigator.storage.persist() 让浏览器承诺不主动清理。放 idle、失败静默、不弹窗，
+  // 只在设置里更新一行只读状态（不写 localStorage，避免污染 yuc_gl_ 键空间与前缀校验）。
+  function markPersist(state) {
+    var el = $('persistStatus');
+    if (!el) return;
+    var msg;
+    if (state === 'granted') msg = '存储：已申请持久化（已授予）';
+    else if (state === 'denied') msg = '存储：已申请持久化（浏览器暂未授予，清理浏览器数据时可能被清空）';
+    else if (state === 'unsupported') msg = '存储：当前浏览器不支持持久化，建议定期导出备份';
+    else msg = '存储：检查中…';
+    el.textContent = msg;
+  }
+  function requestPersistStorage() {
+    if (!navigator.storage || !navigator.storage.persist) { markPersist('unsupported'); return; }
+    navigator.storage.persisted().then(function (already) {
+      if (already) { markPersist('granted'); return; }
+      navigator.storage.persist().then(function (ok) {
+        markPersist(ok ? 'granted' : 'denied');
+      }).catch(function () { markPersist('denied'); });
+    }).catch(function () { markPersist('denied'); });
   }
   // 关闭按钮：用户看过了就可以收起来，不必一直挂着
   document.addEventListener('click', function (e) {
@@ -6112,7 +6136,7 @@
     };
     download('我的游玩-' + stamp() + '.json', JSON.stringify(payload, null, 2), 'application/json');
     markBackup();
-    toast('已导出 ' + ids.length + ' 条游玩记录');
+    toast('已导出 JSON（' + ids.length + ' 条游玩记录）· 换设备时用「导入备份」可完整恢复');
   });
 
   $('exportCsv').addEventListener('click', function () {
@@ -6134,7 +6158,7 @@
     }).join('\r\n');
     download('我的游玩-' + stamp() + '.csv', csv, 'text/csv;charset=utf-8');
     markBackup();
-    toast('已导出 CSV：' + (rows.length - 1) + ' 条');
+    toast('已导出 CSV：' + (rows.length - 1) + ' 条（仅用于表格查看，恢复请用 JSON 备份）');
   });
 
   $('exportMd').addEventListener('click', function () {
@@ -6165,7 +6189,7 @@
     });
     download('我的游玩-' + stamp() + '.md', lines.join('\n'), 'text/markdown;charset=utf-8');
     markBackup();
-    toast('已导出 Markdown：' + validIds.length + ' 条');
+    toast('已导出 Markdown：' + validIds.length + ' 条（仅用于查看/分享，恢复请用 JSON 备份）');
   });
 
   $('importBtn').addEventListener('click', function () { $('fileInput').click(); });
@@ -6978,6 +7002,11 @@
   if (!canStore) {
     $('storageWarn').hidden = false;
   }
+  // 持久存储申请放在首屏空闲期，不阻塞渲染；失败静默，结果只在设置里体现。
+  (function bootPersist() {
+    if (window.requestIdleCallback) window.requestIdleCallback(requestPersistStorage, { timeout: 2000 });
+    else setTimeout(requestPersistStorage, 400);
+  })();
   // 已配置云同步时，启动后自动与 Gist 合并一次
   syncCfg = loadSyncCfg();
   if (syncCfg.token && syncCfg.gistId) {
