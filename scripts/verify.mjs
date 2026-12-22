@@ -4182,6 +4182,160 @@ await acquireBrowserLock({ label: 'galgame-verify' });
     // 复位到标准档，避免影响后续断言与持久化状态
     await openSettingsAndPick('font', 'md');
 
+    // ---------- R8 · content-visibility 定位断言（390 竖屏；≤430 断点给 .card 启用 content-visibility:auto）----------
+    // 背景：styles.css 的 ≤430 媒体查询给 .card 加了 content-visibility:auto + contain-intrinsic-size，
+    // 屏外卡片用占位高参与布局。此前只靠「20 状态像素 0 diff」验证，没有任何功能断言覆盖
+    // 「屏外卡片 + 搜索命中 + 定位」这条路径，属测试缺口。下面 3 条在真实 390 视口驱动、不 mock：
+    //   #1 搜索命中「屏外靠后条目」后，命中的首卡必须回到视口内（不能「命中却停在屏外」）；
+    //   #2 键盘漫游的列数检测在 content-visibility 生效时仍得到正确列数（首行前 2 张 top 相等、第 3 张更大）；
+    //   #3 styles.css 的 content-visibility 只允许出现在 max-width:430 内（防断点被改回 768，431–768 双列区滚动跳高）。
+    const evidenceDir = path.join(ROOT, 'frontend-opt', 'evidence', 'ux-walkthrough-20261222', 'r8-gal');
+    mkdirSync(evidenceDir, { recursive: true });
+    const shotTo = async (name) => {
+      const res = await cdp.send('Page.captureScreenshot', { format: 'png' });
+      if (res.result?.data) await writeFile(path.join(evidenceDir, name + '.png'), Buffer.from(res.result.data, 'base64'));
+    };
+    await cdp.send('Emulation.setDeviceMetricsOverride', {
+      width: 390, height: 844, deviceScaleFactor: 2, mobile: true,
+    });
+    await cdp.send('Page.navigate', { url: `http://127.0.0.1:${PORT}/?cvtest=${Date.now()}` });
+    await requireWaitFor("document.querySelectorAll('#page-works .card-link').length >= 30", 12000);
+    await sleep(350);
+
+    // --- 断言 #1：搜索命中「屏外」的靠后条目后，命中的首卡必须回到视口内 ---
+    const latePick = await cdp.evaluate(`(() => {
+      const cards = [...document.querySelectorAll('#page-works .card')];
+      if (cards.length < 20) return null;
+      // 取靠后的一张：索引 ≈ 70% 处（2 列下已在第 30+ 行，必在首屏视口之外）
+      const idx = Math.min(cards.length - 1, Math.max(20, Math.floor(cards.length * 0.7)));
+      const card = cards[idx];
+      const id = String(card.dataset.id);
+      const x = (window.GL_DATA || []).find((g) => String(g.i) === id) || {};
+      // 关键词取 cn / n 里一段连续的 [汉字/字母/数字]（≥3 字符）：是名称子串、且不含空格/冒号/连字符等筛选语法
+      let kw = '';
+      for (const name of [x.cn, x.n].filter(Boolean).map(String)) {
+        const mt = name.match(/[\\u4e00-\\u9fa5A-Za-z0-9]{3,}/);
+        if (mt) { kw = mt[0]; break; }
+      }
+      return { id, kw, top: Math.round(card.getBoundingClientRect().top), innerH: window.innerHeight };
+    })()`);
+    await typeSearch(latePick && latePick.kw ? latePick.kw : '\u0000__r8_no_kw__');
+    const afterSearch = await cdp.evaluate(`(() => {
+      const el = document.getElementById('resultCount');
+      const count = Number(String(el ? el.textContent : '').replace(/\\D/g, '')) || 0;
+      const cards = [...document.querySelectorAll('#page-works .card')];
+      const first = cards[0] || null;
+      const rect = first ? first.getBoundingClientRect() : null;
+      const tid = ${latePick ? JSON.stringify(latePick.id) : 'null'};
+      return {
+        count,
+        hasTarget: tid === null ? false : cards.some((c) => String(c.dataset.id) === tid),
+        firstTop: rect ? Math.round(rect.top) : null,
+        firstHeight: rect ? Math.round(rect.height) : null,
+        scrollY: Math.round(window.scrollY),
+        innerH: window.innerHeight,
+      };
+    })()`);
+    check('content-visibility #1：搜索靠后条目后命中首卡回到视口内',
+      !!latePick && !!latePick.kw && latePick.top > latePick.innerH &&
+        afterSearch.count >= 1 && afterSearch.hasTarget &&
+        afterSearch.firstTop !== null && afterSearch.firstTop >= -2 && afterSearch.firstTop < afterSearch.innerH &&
+        afterSearch.firstHeight > 100 && afterSearch.scrollY <= 50,
+      `关键词「${latePick && latePick.kw}」· 目标初始 top=${latePick && latePick.top}(>视口 ${latePick && latePick.innerH})` +
+      ` · 命中 ${afterSearch.count} · 目标在结果 ${afterSearch.hasTarget}` +
+      ` · 首卡 top=${afterSearch.firstTop}/高=${afterSearch.firstHeight}/视口 ${afterSearch.innerH} · scrollY=${afterSearch.scrollY}`);
+    await shotTo('390-search-hit-late');
+
+    // 复位全量列表（240 张卡、跨多屏），继续验证列检测
+    await cdp.evaluate("(() => { const el=document.getElementById('search'); el.value=''; el.dispatchEvent(new Event('input',{bubbles:true})); })()");
+    await requireWaitFor("document.querySelectorAll('#page-works .card-link').length >= 8", 8000);
+    await sleep(250);
+
+    // --- 断言 #2：屏外卡片不破坏键盘漫游的列数检测（与 index.html 方向键漫游同款：首行 top 相等即同一行）---
+    const colInfo = await cdp.evaluate(`(() => {
+      const links = [...document.querySelectorAll('#grid .card-link')];
+      const tops = links.slice(0, 4).map((l) => Math.round(l.getBoundingClientRect().top));
+      const card = document.querySelector('#grid .card');
+      const cv = card ? getComputedStyle(card).contentVisibility : '';
+      return { tops, cv, total: links.length };
+    })()`);
+    // 与 index.html:5450 同款列数：从首张起，top 与首张相差 <4 的都算首行（=列数）
+    const detectedCols = colInfo.tops.filter((t) => Math.abs(t - colInfo.tops[0]) < 4).length;
+    check('content-visibility #2：屏外卡片不破坏列检测（首行 2 列、第 3 张换行）',
+      colInfo.cv === 'auto' && colInfo.tops.length >= 3 && detectedCols === 2 &&
+        Math.abs(colInfo.tops[1] - colInfo.tops[0]) < 4 && colInfo.tops[2] - colInfo.tops[0] > 4,
+      `contentVisibility=${colInfo.cv} · 首 4 张 top=${colInfo.tops.join(',')} · 检出列数=${detectedCols} · 共 ${colInfo.total} 卡`);
+
+    // --- 断言 #3：content-visibility 只允许出现在 max-width:430 断点内 ---
+    const cssText = readFileSync(path.join(ROOT, 'styles.css'), 'utf8');
+    const cvOccurrences = (() => {
+      const clean = cssText.replace(/\/\*[\s\S]*?\*\//g, ''); // 去注释，避免说明文字里的 content-visibility 误命中
+      const out = [];
+      const stack = []; // 当前所在的 @media 栈：{ depth, maxWidth, minWidth }
+      let depth = 0;
+      for (let i = 0; i < clean.length; i += 1) {
+        const ch = clean[i];
+        if (ch === '{') { depth += 1; continue; }
+        if (ch === '}') {
+          if (stack.length && stack[stack.length - 1].depth === depth) stack.pop();
+          depth -= 1; continue;
+        }
+        if (ch === '@' && clean.startsWith('@media', i)) {
+          const braceIdx = clean.indexOf('{', i);
+          const header = clean.slice(i, braceIdx);
+          const mx = header.match(/max-width\s*:\s*(\d+)px/);
+          const mn = header.match(/min-width\s*:\s*(\d+)px/);
+          stack.push({ depth: depth + 1, maxWidth: mx ? Number(mx[1]) : null, minWidth: mn ? Number(mn[1]) : null });
+          continue;
+        }
+        if (clean.startsWith('content-visibility', i) && /^content-visibility\s*:\s*auto/.test(clean.slice(i, i + 40))) {
+          const mx = stack.map((s) => s.maxWidth).filter((v) => v != null);
+          const mn = stack.map((s) => s.minWidth).filter((v) => v != null);
+          out.push({ maxWidth: mx.length ? Math.max(...mx) : null, minWidth: mn.length ? Math.max(...mn) : null });
+        }
+      }
+      return out;
+    })();
+    // 全部出现都必须落在 max-width:430（且无 min-width）：断点改回 768 时 maxWidth=768 → 本断言红
+    const cvOnly430 = cvOccurrences.length > 0 &&
+      cvOccurrences.every((o) => o.maxWidth === 430 && o.minWidth === null);
+    check('content-visibility #3：仅出现在 max-width:430 断点内',
+      cvOnly430,
+      cvOccurrences.length
+        ? cvOccurrences.map((o) => `max-width:${o.maxWidth}${o.minWidth ? '/min-width:' + o.minWidth : ''}`).join(' | ')
+        : '未找到 content-visibility:auto');
+
+    // --- Task 1 按钮实测（仅记录读数 + 截图，不增减断言项）---
+    const toSearch390 = await cdp.evaluate(`(() => {
+      const b = document.getElementById('toSearch');
+      const r = b.getBoundingClientRect();
+      const rc = document.getElementById('resultCount').getBoundingClientRect();
+      const sortEl = document.getElementById('resultbarSort');
+      const sortR = sortEl ? sortEl.getBoundingClientRect() : null;
+      const vOverlap = (o) => r.left < o.right && r.right > o.left && r.top < o.bottom && r.bottom > o.top;
+      return {
+        w: Math.round(r.width), h: Math.round(r.height), text: b.textContent.trim(),
+        aria: b.getAttribute('aria-label'), display: getComputedStyle(b).display,
+        overlapCount: vOverlap(rc), overlapSort: sortR ? vOverlap(sortR) : false,
+      };
+    })()`);
+    console.log(`[R8] 390 #toSearch ${toSearch390.w}×${toSearch390.h}px · 文案「${toSearch390.text}」 · aria「${toSearch390.aria}」 · display=${toSearch390.display} · 与 count/sort 重叠=${toSearch390.overlapCount}/${toSearch390.overlapSort}`);
+
+    await cdp.send('Emulation.setDeviceMetricsOverride', { width: 320, height: 720, deviceScaleFactor: 2, mobile: true });
+    await cdp.send('Page.navigate', { url: `http://127.0.0.1:${PORT}/?btn320=${Date.now()}` });
+    await requireWaitFor("document.querySelectorAll('#page-works .card-link').length >= 8", 12000);
+    await sleep(300);
+    const at320 = await cdp.evaluate(`(() => {
+      const b = document.getElementById('toSearch');
+      const r = b.getBoundingClientRect();
+      return {
+        w: Math.round(r.width), h: Math.round(r.height), display: getComputedStyle(b).display,
+        overflowX: document.documentElement.scrollWidth - window.innerWidth,
+      };
+    })()`);
+    console.log(`[R8] 320 #toSearch ${at320.w}×${at320.h}px · display=${at320.display} · 320 横向溢出=${at320.overflowX}px`);
+    await shotTo('320-resultbar');
+
     const jsErrors = cdp.events.filter((e) => e.method === 'Runtime.exceptionThrown');
     check('全程无 JS 异常', jsErrors.length === 0,
       jsErrors.length ? (jsErrors[0].params.exceptionDetails.exception?.description || '').split('\n')[0] : '');

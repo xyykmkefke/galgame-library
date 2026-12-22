@@ -950,7 +950,7 @@ body { font-variant-numeric: tabular-nums; }
 }
 
 /* B-03：窄屏「回到搜索」固定入口（左侧，与右侧回顶按钮对称；桌面搜索常驻侧栏顶部，隐藏） */
-.tosearch { left: 16px; right: auto; min-width: auto; padding: 0 12px; display: none; }
+.tosearch { left: 16px; right: auto; min-width: 44px; padding: 0 12px; display: none; }
 @media (max-width: 768px) { .tosearch { display: inline-flex; } }
 
 /* G-4：.shared-notice 已移入 .adv-pages，去掉自身居中 padding，使其与主网格对齐 */

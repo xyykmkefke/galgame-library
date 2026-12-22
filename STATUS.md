@@ -232,4 +232,14 @@ R4-J 删 `.scene-stage` 本体后，其伪元素 `.scene-stage::before`（旧 AD
 - **风险**：只缩放卡片文本（标题 / 副标题 / meta / 操作行），未缩放页头 / 结果行 / 详情等，属有界实现；若后续要求全局缩放需另测首卡几何预算。紧凑 × 字号组合的屏外兜底一并按实测补值。
 - **后续（极窄屏孤字折行）**：320 lg 下 7 字卡名「新时代魔法少女」会折成「新时代魔法少 / 女」孤字。`@media (max-width:360px)` 内给 `.card .title` 加 `text-wrap: balance`（2 行时均衡 3+3），仅 ≤360 启用、不动 390/1440；标题盒仍受 2.8em 固定高约束，同排卡基线不变（320 lg 同排「＋记录」addTop 均 459，误差 0px；缩小 font-scale 到 1.03 实测仍孤字，故采用 balance）。verify 仍 313/313。
 
+## 2026-12-22 · R8 收尾：结果行「搜索」按钮语义澄清 + content-visibility 定位断言补全
+
+- **T1 按钮歧义**：结果行里 `.resultbar` 内的 `#toSearch`（`position:fixed` 左下浮动，仅 ≤768 显示）可见文字原为「搜索」，与页顶搜索框同屏两个「搜索」互相矛盾。改为 **「↑ 搜索」**（向上箭头表达「回到搜索框」），`aria-label`/`title` 仍是「回到搜索」。`.tosearch` 的 `min-width` 由 `auto` 收到 **44px**，保证触屏命中 ≥44×44；按钮为 `position:fixed` 脱离文档流，不挤占/遮挡同行 `#resultCount`/`#resultbarSort`。未加「滚到顶隐藏」（`scrollY` 阈值方案虽 `fixed` 无 CLS，但收益小、风险留给后续；本轮只改文案最稳）。
+- **T2 断言缺口**：≤430 给 `.card` 加的 `content-visibility:auto + contain-intrinsic-size` 此前只靠「20 状态像素 0 diff」验证，无任何功能断言覆盖「屏外卡片 + 搜索命中 + 定位」。`verify.mjs` 在 390 竖屏新增 **3 条真断言**：
+  1. **搜索靠后条目后命中首卡回到视口内**：取 240 卡中约 70% 处的靠后卡（初始 `top > innerHeight` 证明在屏外），用其名子串搜索；断言命中数 ≥1、目标在结果、命中首卡 `top∈[-2,innerH)` 且 `height>100`（真实高非占位塌陷）、`scrollY≤50`——杜绝「命中却停在屏外」。
+  2. **屏外卡片不破坏列检测**：断言 `.card` 计算样式 `contentVisibility==='auto'` 生效时，首行前 2 张 `top` 相等、第 3 张 `top` 更大（=与 `index.html` 方向键漫游同款的 2 列判定一致）。
+  3. **430 断点守卫**：正则/括号栈扫 `styles.css`（去注释），断言所有 `content-visibility:auto` 只落在 `max-width:430`（无 `min-width`）——把断点改回 768 时该项立即红（已在离线用改串样本验证：430→PASS、768→FAIL）。
+- **门禁**：`verify` 313→**316/316**、`check-version 69/69`、`check-data 0`、`check-csp 2/2`（未改内联脚本，仅改按钮静态文案）。README/HANDOVER 的 verify 项数同步为 316。
+
+
 
