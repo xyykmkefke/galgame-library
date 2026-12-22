@@ -2090,7 +2090,11 @@ html[data-density="compact"] .card .meta { font-size: 12px; }
    contain-intrinsic-size 定的是「内容盒」高度（不含 padding/border）：
    取值 = 实测 border-box 卡高 − (2×padding + 2×1px border)，std 减 26、compact 减 10；
    auto 让首次渲染后记住真实尺寸，兜底值避免屏外卡片高度塌陷引起滚动条跳动。 */
-@media (max-width: 768px) {
+/* R6 复查修正：原断点 ≤768 会在 431–768 双列区翻车——卡宽随视口涨到 366px、真实卡高
+   610px，而兜底固定 333px，滚到底 scrollHeight 实测 +1756px（滚动条变长/内容位移）。
+   该区间不再使用 content-visibility，回退到无兜底的原始行为；≤430 竖屏卡高与兜底吻合
+   （390 实高 359 = 333 + 26），继续享受 TBT 收益。 */
+@media (max-width: 430px) {
   .card {
     content-visibility: auto;
     contain-intrinsic-size: auto 333px; /* 390 std: 边框盒 359 − 26 */
