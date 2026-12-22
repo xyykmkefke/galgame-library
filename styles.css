@@ -2297,18 +2297,33 @@ html[data-density="compact"] .card .meta { font-size: calc(12px * var(--font-sca
 .snapshot-badge.is-stale { opacity: .8; }
 @media (max-width: 380px) {
   .snapshot-badge .snapshot-src { display: none; }
+  /* 紧凑徽标：不显示裸日期，用最短语义前缀「截至」代替「快照」，与 cs2 的「截至」口径统一，
+     避免日期被误读成年份筛选或实时日期。 */
+  .snapshot-badge .snapshot-tag { display: none; }
+  .snapshot-badge::before { content: '截至 '; }
   .snapshot-badge { max-width: 42vw; }
 }
-/* 极窄（≤360，含 320）：连「快照」前缀也收起，保证 YYYY-MM-DD 日期本身永不被省略号截断 */
-@media (max-width: 360px) {
-  .snapshot-badge .snapshot-tag { display: none; }
+/* 更窄（≤348，覆盖 320）：连年份也放不下「8918 部 · 全部年份 + 截至 2026-11-29」同一行，
+   退化为省略年份的「截至 11-29」——仍有语义前缀，且不让「8918 部」被挤成两行 / 不溢出、不截断日期。
+   完整日期 2026-11-29 仍留在 <time> 文本与 datetime 属性里（仅隐藏渲染，供无障碍/复制）。 */
+@media (max-width: 348px) {
+  .snapshot-badge time { font-size: 0; }
+  .snapshot-badge time::before { content: attr(data-mmdd); font-size: 12px; }
 }
 
-/* 已加入态「●▾」状态切换入口：状态点 + 下拉箭头，读作「可切换」而非「已完成」。
+/* 已加入态状态入口：按钮直接显示「状态名 + ▾」，一个按钮同时承担状态显示与切换，
+   不再另设封面状态药丸。flex:1 让它在窄卡（144px）里吃掉剩余宽度，让状态名尽量完整；
    颜色继承 .ctool.on 的 var(--accent)（复用既有已通过对比的 on 基线），不引入硬编码色；
-   ●/▾ 都是行内字形、line-height:1，44/30px 命中区与卡高不变。 */
-.card .ctool.statusentry { gap: 1px; }
-.card .ctool .ctool-dot { font-size: 11px; line-height: 1; }
-.card .ctool .ctool-caret { font-size: 9px; line-height: 1; margin-left: -1px; opacity: .9; }
+   ▾ 为行内字形、line-height:1，44px 命中区与卡高不变。 */
+.card .ctool.statusentry {
+  flex: 1 1 auto;
+  min-width: 0;
+  gap: 2px;
+  padding: 0 6px;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.card .ctool .ctool-status-text { line-height: 1; overflow: hidden; text-overflow: ellipsis; }
+.card .ctool .ctool-caret { font-size: 9px; line-height: 1; opacity: .9; flex: 0 0 auto; }
 /* 菜单展开时给出明确「已打开」视觉，与 aria-expanded 同步 */
 .card .ctool.statusentry[aria-expanded="true"] { border-color: var(--accent-line); }

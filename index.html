@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Galgame 库 · 我的游玩</title>
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-b0yXYO2L4+jj+fzziTPfxB6B/zWbAD9mUFKRZ7HE6zE=' 'sha256-C5uwAnzV/c9vOC+DEDnYWHmsqf5tbrs1cljf1V2u5sk=' https://gcore.jsdelivr.net https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data: https:; connect-src 'self' https://api.github.com https://raw.githubusercontent.com https://gist.githubusercontent.com https://gcore.jsdelivr.net https://cdn.jsdelivr.net; worker-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-b0yXYO2L4+jj+fzziTPfxB6B/zWbAD9mUFKRZ7HE6zE=' 'sha256-yd2UXBljQc1S+r/0d6z8lPhbs4aiYqvmX6a+ruaB4WY=' https://gcore.jsdelivr.net https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data: https:; connect-src 'self' https://api.github.com https://raw.githubusercontent.com https://gist.githubusercontent.com https://gcore.jsdelivr.net https://cdn.jsdelivr.net; worker-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="icon" href="icons/icon-192.png" sizes="192x192" type="image/png">
@@ -308,6 +308,7 @@
   <div class="cardmenu-title" id="cardMenuTitle"></div>
   <div class="cardmenu-opts" id="cardMenuOpts"></div>
   <button class="cardmenu-detail" type="button" data-act="detail">查看详情</button>
+  <button class="cardmenu-detail" type="button" id="cardMenuCopy" data-act="copy" hidden>复制信息</button>
   <button class="cardmenu-detail" type="button" id="cardMenuRemove" data-act="remove" hidden>移出我的游玩</button>
 </div>
 
@@ -2858,9 +2859,8 @@
           (x.pl && x.pl[0] ? '<span class="badge plat">' + escapeHtml(x.pl[0]) + '</span>' : '') +
           // 未发售标识：占位日期（2027/2028）与已发售作品视觉一致，容易误以为已经能玩
           (upcoming ? '<span class="badge upcoming">未发售</span>' : '') +
-          (entry
-            ? '<span class="badge status s-' + escapeHtml(entry.s || 'done') + '">' + escapeHtml(STATUS[entry.s] || '已通关') + '</span>'
-            : '') +
+          // 状态不再用封面药丸重复展示：改由下方 .statusentry 单按钮（状态名+▾）统一承担显示与切换，
+          // 避免「同一状态在卡面出现两遍」。
         '</div>' +
         '<div class="body">' +
           '<div class="title">' + title + '</div>' +
@@ -2870,13 +2870,13 @@
       '</a>' +
       '<div class="ctools">' +
         (picked
-          ? // 已加入：勾号不再直接移出（那会把破坏性动作伪装成状态标记）。改为状态切换入口：
-            // ● 状态点 + ▾ 明确「可下拉切换」，点击开 5 态菜单；移出收进「⋯/菜单」里。
-            '<button class="ctool on statusentry" type="button" data-act="statusmenu" aria-haspopup="true" aria-expanded="false" aria-label="切换状态（当前：' + escapeHtml(STATUS[entry.s] || '已通关') + '）" title="切换状态">' +
-              '<span class="ctool-dot" aria-hidden="true">●</span><span class="ctool-caret" aria-hidden="true">▾</span></button>'
+          ? // 已加入：状态切换的唯一入口。按钮直接显示「状态名 ▾」，同时承担状态显示职责，
+            // 不再另设封面状态药丸（避免同一状态写两遍）；移出收进菜单内「移出我的游玩」。
+            '<button class="ctool on statusentry" type="button" data-act="statusmenu" aria-haspopup="true" aria-expanded="false" aria-label="切换状态（当前：' + escapeHtml(STATUS[entry.s] || '已通关') + '）" title="切换状态：' + escapeHtml(STATUS[entry.s] || '已通关') + '">' +
+              '<span class="ctool-status-text">' + escapeHtml(STATUS[entry.s] || '已通关') + '</span><span class="ctool-caret" aria-hidden="true">▾</span></button>'
           : // 未加入：核心动作，保持 1 次点击直接加入
             '<button class="ctool add" type="button" data-act="toggle" aria-pressed="false" aria-label="加入我的游玩" title="加入我的游玩">＋记录</button>') +
-        '<button class="ctool icon" type="button" data-act="menu" aria-label="更多操作" title="更多操作">⋯</button>' +
+        '<button class="ctool icon" type="button" data-act="menu" aria-haspopup="true" aria-expanded="false" aria-label="更多操作" title="更多操作">⋯</button>' +
       '</div>' +
     '</article>';
   }
@@ -2895,8 +2895,10 @@
     var cover = x.img || ymCover;
     var coverFallback = x.img && ymCover && x.img !== ymCover ? ymCover : '';
     var score = x.s ? Number(x.s).toFixed(1) : '';
+    // 已加入槽位不再用封面「状态章」：状态由下方 .statusentry 按钮（状态名+▾）单独表达，
+    // 同一状态只在卡上出现一次；未加入槽位保留「未收藏」空槽提示（非五种游玩状态，不重复）。
     var statusBadge = entry
-      ? '<span class="badge status s-' + escapeHtml(entry.s || 'done') + '">' + escapeHtml(STATUS[entry.s] || '已通关') + '</span>'
+      ? ''
       : '<span class="badge status none">未收藏</span>';
     // 未发售标识与 cardHtml 同口径：2027 年视图按 badge 计数与隐藏开关都依赖它
     var upcoming = isUpcoming(x);
@@ -2927,13 +2929,13 @@
       '</a>' +
       '<div class="ctools">' +
         (picked
-          ? // 已加入：勾号不再直接移出（那会把破坏性动作伪装成状态标记）。改为状态切换入口：
-            // ● 状态点 + ▾ 明确「可下拉切换」，点击开 5 态菜单；移出收进「⋯/菜单」里。
-            '<button class="ctool on statusentry" type="button" data-act="statusmenu" aria-haspopup="true" aria-expanded="false" aria-label="切换状态（当前：' + escapeHtml(STATUS[entry.s] || '已通关') + '）" title="切换状态">' +
-              '<span class="ctool-dot" aria-hidden="true">●</span><span class="ctool-caret" aria-hidden="true">▾</span></button>'
+          ? // 已加入：状态切换的唯一入口。按钮直接显示「状态名 ▾」，同时承担状态显示职责，
+            // 不再另设封面状态药丸（避免同一状态写两遍）；移出收进菜单内「移出我的游玩」。
+            '<button class="ctool on statusentry" type="button" data-act="statusmenu" aria-haspopup="true" aria-expanded="false" aria-label="切换状态（当前：' + escapeHtml(STATUS[entry.s] || '已通关') + '）" title="切换状态：' + escapeHtml(STATUS[entry.s] || '已通关') + '">' +
+              '<span class="ctool-status-text">' + escapeHtml(STATUS[entry.s] || '已通关') + '</span><span class="ctool-caret" aria-hidden="true">▾</span></button>'
           : // 未加入：核心动作，保持 1 次点击直接加入
             '<button class="ctool add" type="button" data-act="toggle" aria-pressed="false" aria-label="加入我的游玩" title="加入我的游玩">＋记录</button>') +
-        '<button class="ctool icon" type="button" data-act="menu" aria-label="更多操作" title="更多操作">⋯</button>' +
+        '<button class="ctool icon" type="button" data-act="menu" aria-haspopup="true" aria-expanded="false" aria-label="更多操作" title="更多操作">⋯</button>' +
       '</div>' +
     '</article>';
   }
@@ -5416,17 +5418,18 @@
       var kind = act.dataset.act;
       if (kind === 'toggle') toggleMine(actId);
       else if (kind === 'statusmenu') {
-        // 已加入态的「●▾」：打开就地状态切换菜单（不关闭卡片上下文），
+        // 状态入口「状态名 ▾」：打开就地状态切换菜单（不关闭卡片上下文），
         // 不再执行 toggleMine（移出）——移出改由菜单内的「移出我的游玩」承担。
         e.stopPropagation();
         closeMenus();
-        openCardMenu(actCard, act);
+        openCardMenu(actCard, act, 'status');
       }
       else if (kind === 'menu') {
+        // 「⋯ 更多」：只开非状态菜单（查看详情 / 复制信息），与状态入口职责分离。
         // 防止冒泡到 document 的「点击外部关闭」：卡片菜单刚打开就被关掉
         e.stopPropagation();
         closeMenus();
-        openCardMenu(actCard);
+        openCardMenu(actCard, act, 'more');
       }
       else if (kind === 'select') {
         if (bulkSel[actId]) delete bulkSel[actId];
@@ -5522,23 +5525,34 @@
     menuTrigger = null;
   }
 
-  function openCardMenu(card, trigger) {
+  // mode: 'status'（默认，长按 / 状态入口）= 5 态直选 + 移出 + 查看详情；
+  //        'more'（⋯ 更多）= 只放非状态动作（查看详情 / 复制信息），不再重复状态项。
+  function openCardMenu(card, trigger, mode) {
     var id = card.dataset.id;
     var item = byId.get(id);
     if (!item) return;
+    var isStatus = mode !== 'more';
     menuCardId = id;
     menuTrigger = trigger || null;
     if (menuTrigger) menuTrigger.setAttribute('aria-expanded', 'true');
     var entry = myMap[id];
     $('cardMenuTitle').textContent = item.cn || item.n || '未知游戏';
-    $('cardMenuOpts').innerHTML = STATUS_ORDER.map(function (s) {
-      var k = STATUS_KEY_NUM[s];
-      return '<button type="button" data-status="' + s + '" aria-keyshortcuts="' + k + '"' +
-        (entry && entry.s === s ? ' class="active"' : '') + '>' +
-        (entry ? STATUS[s] : '加入 · ' + STATUS[s]) + '<kbd>' + k + '</kbd></button>';
-    }).join('');
-    // 已收藏才提供移出，避免对未收藏条目展示无效操作
-    $('cardMenuRemove').hidden = !entry;
+    var optsEl = $('cardMenuOpts');
+    if (isStatus) {
+      optsEl.hidden = false;
+      optsEl.innerHTML = STATUS_ORDER.map(function (s) {
+        var k = STATUS_KEY_NUM[s];
+        return '<button type="button" data-status="' + s + '" aria-keyshortcuts="' + k + '"' +
+          (entry && entry.s === s ? ' class="active"' : '') + '>' +
+          (entry ? STATUS[s] : '加入 · ' + STATUS[s]) + '<kbd>' + k + '</kbd></button>';
+      }).join('');
+    } else {
+      optsEl.hidden = true;
+      optsEl.innerHTML = '';
+    }
+    // 已加入才提供移出，避免对未收藏条目展示无效操作；「移出」只在状态菜单里出现
+    $('cardMenuRemove').hidden = !(isStatus && entry);
+    $('cardMenuCopy').hidden = isStatus;
     cardMenu.hidden = false;
     var rect = card.getBoundingClientRect();
     var mw = cardMenu.offsetWidth;
@@ -5589,8 +5603,24 @@
   cardMenu.addEventListener('click', function (e) {
     var statusBtn = e.target.closest('[data-status]');
     var detailBtn = e.target.closest('[data-act="detail"]');
+    var copyBtn = e.target.closest('[data-act="copy"]');
     var removeBtn = e.target.closest('[data-act="remove"]');
     var id = menuCardId;
+    if (copyBtn && id) {
+      var citem = byId.get(id);
+      if (citem) {
+        var parts = [citem.cn || citem.n || '未知游戏'];
+        var cy = String(citem.d || '').slice(0, 4);
+        if (/^\d{4}$/.test(cy)) parts.push(cy + ' 年');
+        if (citem.s) parts.push('评分 ' + Number(citem.s).toFixed(1));
+        var centry = myMap[id];
+        if (centry) parts.push('状态：' + (STATUS[centry.s] || '已通关'));
+        var ctext = parts.join(' · ');
+        closeCardMenu();
+        copyText(ctext, function (ok) { toast(ok ? '已复制：' + ctext : '复制失败，请手动选择文本'); });
+      }
+      return;
+    }
     if (removeBtn && id) {
       var ritem = byId.get(id);
       var rprev = myMap[id];
@@ -6913,6 +6943,8 @@
     if (sn) {
       sn.textContent = ymd;
       sn.setAttribute('datetime', d.toISOString());
+      // 极窄屏（≤348）省略年份时用：CSS 通过 attr(data-mmdd) 渲染「11-29」，完整日期仍保留在文本里供无障碍/复制
+      sn.setAttribute('data-mmdd', p(d.getMonth() + 1) + '-' + p(d.getDate()));
     }
     // 快照距今天数 > 180：徽标弱提示（中性变淡 + 末尾「N 个月前」，不用警报色，内容库是静态产物）
     if (badge) {

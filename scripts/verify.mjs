@@ -1086,6 +1086,8 @@ await acquireBrowserLock({ label: 'galgame-verify' });
       String(fontUx));
 
     // ---------- 作品一览 = 存档槽阵列 ----------
+    // 2026-12-22 UX：已加入卡不再用封面状态药丸（避免同一状态写两遍），状态改由卡下
+    // 【状态名 ▾】单按钮承担；未加入卡保留「未收藏」章。故这里改判「状态入口存在」而不是锁死药丸。
     const slotInfo = await cdp.evaluate(`(() => {
       const grid = document.getElementById('grid');
       const first = grid.querySelector('.card.slot');
@@ -1094,11 +1096,12 @@ await acquireBrowserLock({ label: 'galgame-verify' });
         slot: !!first,
         no: first ? !!first.querySelector('.slot-no') : false,
         cover: first ? !!first.querySelector('.cover') : false,
-        badge: first ? !!first.querySelector('.badge.status') : false
+        badge: first ? !!first.querySelector('.badge.status') : false,
+        entry: first ? !!first.querySelector('[data-act="toggle"],[data-act="statusmenu"]') : false
       };
     })()`);
-    check('作品一览为馆藏阵列（std 5 列 + 封面 + 编号 + 状态章）',
-      slotInfo.cols.split(' ').length === 5 && slotInfo.slot && slotInfo.no && slotInfo.cover && slotInfo.badge,
+    check('作品一览为馆藏阵列（std 5 列 + 封面 + 编号 + 状态入口）',
+      slotInfo.cols.split(' ').length === 5 && slotInfo.slot && slotInfo.no && slotInfo.cover && slotInfo.entry,
       slotInfo.cols);
 
     // SYSTEM 消息行：位于对话框上方
@@ -2246,8 +2249,10 @@ await acquireBrowserLock({ label: 'galgame-verify' });
     await sleep(300);
     const stored = await cdp.evaluate("JSON.stringify(JSON.parse(localStorage.getItem('yuc_gl_mine_v1') || '{}'))");
     check('加入后写入 yuc_gl_mine_v1', stored.includes('"s":"want"') && stored.includes(targetId), stored.slice(0, 80));
-    const badge = await cdp.evaluate("document.querySelector('.card .badge.status') ? document.querySelector('.card .badge.status').textContent : ''");
-    check('卡片显示「想玩」状态', badge === '想玩', badge);
+    // 状态显示改由卡下【状态名 ▾】单按钮承担（封面状态药丸已移除，避免同一状态写两遍）：
+    // 加入后该按钮应显示当前状态「想玩」。
+    const badge = await cdp.evaluate("(() => { const t=document.querySelector('.card [data-act=\"statusmenu\"] .ctool-status-text'); return t ? t.textContent : ''; })()");
+    check('卡片状态入口显示「想玩」', badge === '想玩', badge);
 
     // 数字键 1–4 快速标记状态 + toast 撤销（撤销按钮需达 44px 命中区）
     await cdp.evaluate(`(() => {
