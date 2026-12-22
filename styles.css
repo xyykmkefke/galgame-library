@@ -2172,3 +2172,11 @@ html[data-density="compact"] .card .meta { font-size: 12px; }
 html[data-density="compact"] .card .title { font-size: calc(14px * var(--font-scale)); }
 html[data-density="compact"] .card .sub,
 html[data-density="compact"] .card .meta { font-size: calc(12px * var(--font-scale)); }
+
+/* 极窄屏（≤360）大号字：7 字卡名（如「新时代魔法少女」）在两列里会被挤成
+   「新时代魔法少 / 女」的孤字折行。text-wrap:balance 让 2 行时均衡分配（3+3）。
+   仅 ≤360 启用，避免改变 390 / 1440 既有折行；标题盒仍受 2.8em 固定高约束，
+   故同排卡高不变、基线不动。 */
+@media (max-width: 360px) {
+  .card .title { text-wrap: balance; }
+}
