@@ -2180,3 +2180,99 @@ html[data-density="compact"] .card .meta { font-size: calc(12px * var(--font-sca
 @media (max-width: 360px) {
   .card .title { text-wrap: balance; }
 }
+
+/* ==========================================================================
+   R7：详情「加入 / 状态」拆分按钮 + 5 态直选菜单 + 移动底部吸附操作条
+   - 主按钮「加入 · 想玩」(未加入一步加入) / 「· 在玩」(已加入显示当前态)
+   - ▾ 拆开一个菜单，5 态直选 + 已加入时「移出我的游玩」
+   - 菜单向上展开（详情操作区在面板底部，向下会被面板裁切）
+   - ≤768 把整个操作条吸附到面板底部，主操作 44px，含 safe-area
+   ========================================================================== */
+.split-action { position: relative; display: inline-flex; }
+.split-main {
+  border-top-right-radius: 0;
+  border-bottom-right-radius: 0;
+}
+.split-caret {
+  border-top-left-radius: 0;
+  border-bottom-left-radius: 0;
+  border-left: 1px solid var(--accent-ink, rgba(0, 0, 0, .35));
+  padding: 0 10px;
+  min-width: 44px;
+}
+.split-menu {
+  position: absolute;
+  bottom: calc(100% + 6px);
+  top: auto;
+  left: 0;
+  z-index: 30;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 200px;
+  padding: 6px;
+  background: var(--surface-2);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-2);
+}
+.split-menu[hidden] { display: none; }
+.split-menu button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  min-height: 44px;
+  padding: 0 10px;
+  background: transparent;
+  border: 0;
+  border-radius: var(--radius-sm);
+  color: var(--text);
+  font-size: 14px;
+  text-align: left;
+  cursor: pointer;
+}
+@media (hover: hover) and (pointer: fine) {
+  .split-menu button:hover { background: var(--surface-3); }
+}
+.split-menu button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.split-menu button.active { color: var(--accent); }
+.split-menu button.active::before { content: "✓ "; }
+.split-menu button .kbd,
+.split-menu kbd {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  color: var(--text-3);
+  font-size: 12px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  padding: 0 4px;
+  min-width: 18px;
+  text-align: center;
+}
+.split-menu .split-remove { color: var(--danger); }
+@media (hover: hover) and (pointer: fine) {
+  .split-menu .split-remove:hover { background: var(--danger-soft, var(--surface-3)); }
+}
+
+/* 5 态新增「搁置」徽章配色（沿用低饱和 16 色板的一档） */
+.card .badge.status.s-hold { color: var(--c11); border-color: var(--c11); }
+
+/* 触屏 / 窄屏：所有次要按钮（含详情操作条）补到 44px；桌面维持既有 ≥24 命中区 */
+@media (pointer: coarse), (max-width: 768px) {
+  .modal-actions .btn,
+  .split-main,
+  .split-caret { min-height: 44px; }
+  /* 详情底部吸附操作条：主操作固定可见，不再被上方 chip 堆叠压出首屏 */
+  .modal-actions {
+    position: sticky;
+    bottom: 0;
+    z-index: 6;
+    margin-top: 12px;
+    padding: 10px 0 calc(10px + env(safe-area-inset-bottom, 0px));
+    background: var(--surface);
+    border-top: 1px solid var(--line);
+  }
+  /* 吸附条贴底时菜单改为向上展开（默认已向上，这里确保不被操作条自身裁切） */
+  .split-menu { bottom: calc(100% + 8px); }
+}

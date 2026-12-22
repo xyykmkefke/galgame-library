@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Galgame 库 · 我的游玩</title>
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-b0yXYO2L4+jj+fzziTPfxB6B/zWbAD9mUFKRZ7HE6zE=' 'sha256-v5LrLKrb7dwH4rKwR/zjN85gHVT3oS2KiQSdxf+KHi4=' https://gcore.jsdelivr.net https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data: https:; connect-src 'self' https://api.github.com https://raw.githubusercontent.com https://gist.githubusercontent.com https://gcore.jsdelivr.net https://cdn.jsdelivr.net; worker-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-b0yXYO2L4+jj+fzziTPfxB6B/zWbAD9mUFKRZ7HE6zE=' 'sha256-n85i2lAnSRMTsieeeKbTHZ8nbUSI52zrcP+CVfaEpZw=' https://gcore.jsdelivr.net https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data: https:; connect-src 'self' https://api.github.com https://raw.githubusercontent.com https://gist.githubusercontent.com https://gcore.jsdelivr.net https://cdn.jsdelivr.net; worker-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="icon" href="icons/icon-192.png" sizes="192x192" type="image/png">
@@ -25,7 +25,7 @@
 <link rel="preload" as="script" href="data/vndb.js">
 <link rel="preload" as="script" href="data/ymgal.js">
 <link rel="preload" as="script" href="data/series.js">
-<meta name="description" content="本地优先的 Galgame 浏览与游玩记录：9123 部日系作品（1968 部 Bangumi 主库 + 20 部 Bangumi 关联 + 5737 部 VNDB 扩展 + 1398 部 2025 年起新作，其中 205 部非 gal 默认隐藏；不含乙女向），按年份、平台、开发商、题材筛选，支持只想看新作与想玩 / 在玩 / 已通关 / 弃坑四种状态、GitHub Gist 云同步，可离线使用。">
+<meta name="description" content="本地优先的 Galgame 浏览与游玩记录：9123 部日系作品（1968 部 Bangumi 主库 + 20 部 Bangumi 关联 + 5737 部 VNDB 扩展 + 1398 部 2025 年起新作，其中 205 部非 gal 默认隐藏；不含乙女向），按年份、平台、开发商、题材筛选，支持只想看新作与想玩 / 在玩 / 搁置 / 已通关 / 弃坑五种状态、GitHub Gist 云同步，可离线使用。">
 <link rel="canonical" href="https://xyykmkefke.github.io/galgame-library/">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Galgame 库">
@@ -47,7 +47,7 @@
   <div class="wrap">
     <div class="topbar">
       <h1><span class="brand-mark">G</span><span class="brand-name">Galgame 库</span></h1>
-      <button class="btn theme-toggle" id="helpBtn" type="button" aria-label="键盘快捷键帮助" title="键盘快捷键">?</button>
+      <button class="btn theme-toggle" id="helpBtn" type="button" aria-label="快捷键与帮助（按 ? 打开）" title="快捷键与帮助（快捷键 ?）">?</button>
       <button class="btn filter-toggle" id="filterToggle" type="button" aria-expanded="false" aria-controls="filterSheet">筛选</button>
     </div>
 
@@ -106,7 +106,7 @@
             <option value="100">热度≥100</option>
             <option value="1000">热度≥1000</option>
           </select>
-          <button class="btn adv-filter" id="onlyMineBtn" type="button" aria-pressed="false" title="只显示已加入我的游玩的条目">只看已收藏</button>
+          <button class="btn adv-filter" id="onlyMineBtn" type="button" aria-pressed="false" title="只显示已加入我的游玩的条目">只看已加入</button>
           <button class="btn adv-filter" id="highScoreBtn" type="button" aria-pressed="false" title="只显示评分 8.0 及以上的游戏；票数偏少的高分可能是偶然，可配合「评分可信度」筛选">高分 ≥8.0</button>
           <button class="btn adv-filter" id="hideMineBtn" type="button" aria-pressed="false" title="隐藏已加入我的游玩的条目，只看还没收藏的">隐藏已收藏</button>
           <button class="btn adv-filter" id="recentBtn" type="button" aria-pressed="false" title="只看 2025 年起发售的新作（含尚未积累票数的作品），并自动按发售日排序">新作 2025+</button>
@@ -137,16 +137,16 @@
       <div>空格分隔多个词 · <b>-词</b> 排除 · <b>开发商:Key</b> · <b>平台:Switch</b> · <b>题材:恋爱</b> · <b>评分:&gt;=8</b></div>
     </details>
     <ol class="advmenu-list">
-      <li><button class="advmenu-item active" type="button" data-page="works">作品一览</button></li>
-      <li><button class="advmenu-item" type="button" data-page="records">游玩记录</button></li>
-      <li><button class="advmenu-item" type="button" data-page="series">系列</button></li>
-      <li><button class="advmenu-item" type="button" data-page="staffs">制作人员</button></li>
-      <li><button class="advmenu-item" type="button" data-page="devs">开发商</button></li>
-      <li><button class="advmenu-item" type="button" data-page="genres">题材</button></li>
-      <li><button class="advmenu-item" type="button" data-page="platforms">平台</button></li>
-      <li><button class="advmenu-item" type="button" data-page="timeline">足迹</button></li>
-      <li><button class="advmenu-item" type="button" data-page="stats">数据统计</button></li>
-      <li><button class="advmenu-item" type="button" data-page="system">系统</button></li>
+      <li><button class="advmenu-item active" type="button" data-page="works" title="按年份 / 平台 / 开发商 / 题材浏览全库">作品一览</button></li>
+      <li><button class="advmenu-item" type="button" data-page="records" title="你收藏的作品与各自的游玩状态">游玩记录</button></li>
+      <li><button class="advmenu-item" type="button" data-page="series" title="按系列查看作品与通关进度">系列</button></li>
+      <li><button class="advmenu-item" type="button" data-page="staffs" title="按剧本 / 原画 / 音乐等制作人员浏览">制作人员</button></li>
+      <li><button class="advmenu-item" type="button" data-page="devs" title="按开发商浏览作品">开发商</button></li>
+      <li><button class="advmenu-item" type="button" data-page="genres" title="按题材浏览作品">题材</button></li>
+      <li><button class="advmenu-item" type="button" data-page="platforms" title="按平台浏览作品">平台</button></li>
+      <li><button class="advmenu-item" type="button" data-page="timeline" title="按加入月份回顾你的收藏（浏览足迹）">浏览足迹</button></li>
+      <li><button class="advmenu-item" type="button" data-page="stats" title="库规模、字段覆盖率与游玩时长统计">数据统计</button></li>
+      <li><button class="advmenu-item" type="button" data-page="system" title="发现、数据导入导出与设置">系统</button></li>
     </ol>
   </nav>
 
@@ -215,6 +215,7 @@
       <span class="bulk-count" id="bulkCount">已选 0 部</span>
       <button class="btn" data-bulk="want" type="button">想玩</button>
       <button class="btn" data-bulk="doing" type="button">在玩</button>
+      <button class="btn" data-bulk="hold" type="button">搁置</button>
       <button class="btn" data-bulk="done" type="button">已通关</button>
       <button class="btn" data-bulk="drop" type="button">弃坑</button>
       <button class="btn danger" data-bulk="remove" type="button">移出</button>
@@ -287,10 +288,13 @@
         <button class="btn" id="detailNext" type="button">下一部 ›</button>
       </div>
       <div class="detail-meta" id="detailMeta"></div>
-      <div class="status-opts" id="statusOpts" hidden></div>
       <div class="similar" id="detailSimilar"></div>
       <div class="modal-actions">
-        <button class="btn primary" id="detailToggle">加入我的游玩</button>
+        <div class="split-action" id="detailAction">
+          <button class="btn primary split-main" id="detailToggle" type="button" aria-haspopup="true" aria-expanded="false">加入 · 想玩</button>
+          <button class="btn primary split-caret" id="detailCaret" type="button" aria-haspopup="true" aria-expanded="false" aria-label="展开游玩状态菜单" title="选择游玩状态">▾</button>
+          <div class="split-menu" id="statusOpts" role="menu" hidden></div>
+        </div>
         <button class="btn" id="detailShare" type="button">复制链接</button>
         <a class="btn" id="detailLink" target="_blank" rel="noreferrer">Bangumi</a>
         <button class="btn" id="modalClose">关闭</button>
@@ -315,7 +319,7 @@
       <li><kbd>←</kbd><kbd>→</kbd><span>详情内切换上一部 / 下一部</span></li>
       <li><kbd>↑</kbd><kbd>↓</kbd><span>在卡片间移动焦点</span></li>
       <li><kbd>Enter</kbd><span>打开当前聚焦的游戏</span></li>
-      <li><kbd>1</kbd><kbd>2</kbd><kbd>3</kbd><kbd>4</kbd><span>快速标记为 想玩 / 在玩 / 已通关 / 弃坑</span></li>
+      <li><kbd>1</kbd><kbd>2</kbd><kbd>3</kbd><kbd>4</kbd><kbd>5</kbd><span>快速标记为 想玩 / 在玩 / 已通关 / 弃坑 / 搁置</span></li>
       <li><kbd>I</kbd><span>打开数据统计</span></li>
       <li><kbd>R</kbd><span>摇一部随机推荐</span></li>
       <li><kbd>Esc</kbd><span>关闭详情或本帮助</span></li>
@@ -326,8 +330,8 @@
     <ul class="help-terms">
       <li><b>评分可信度（按热度）</b><span>热度近似票数：热度 ≥1000 票数充足、≥100 票数偏少。票少的满分可能是偶然，可配合「高分 ≥8.0」一起看。</span></li>
       <li><b>热度</b><span>近似该作的票数 / 评分人数，越高越大众。按热度排序 = 大众口碑优先。</span></li>
-      <li><b>搁置（弃坑）</b><span>四态之一的「弃坑」：已不打算继续玩，但仍保留在游玩记录里，不算「已通关」也不算「下一部」。</span></li>
-      <li><b>四种游玩状态</b><span>想玩 / 在玩 / 已通关 / 弃坑，均为本地记录、可用云同步备份。</span></li>
+      <li><b>搁置</b><span>暂时放下、以后可能继续的作品，与「弃坑」区分：弃坑是不打算再玩，搁置是留待以后。都保留在游玩记录里，不算「已通关」，也不作为「下一部」。</span></li>
+      <li><b>五种游玩状态</b><span>想玩 / 在玩 / 搁置 / 已通关 / 弃坑，均为本地记录、可用云同步备份。</span></li>
     </ul>
     <button class="btn primary" id="helpClose" type="button">知道了</button>
   </div>
@@ -338,13 +342,14 @@
   <div class="help-panel" role="dialog" aria-modal="true" aria-label="设置">
     <h2>设置</h2>
     <div class="setting-row">
-      <span>字号</span>
+      <span>卡片字号</span>
       <div class="seg" id="fontSeg">
         <button type="button" data-font="sm">小</button>
         <button type="button" data-font="md">标准</button>
         <button type="button" data-font="lg">大</button>
       </div>
     </div>
+    <p class="hint">字号只放大作品卡片的标题与元信息，导航、搜索与详情文字不受影响。</p>
     <div class="setting-row">
       <span>卡片密度</span>
       <div class="seg" id="densitySeg">
@@ -1008,8 +1013,12 @@
   var GIST_FILE = 'yuc-galgame-list.json';
   var DEL_MAX_AGE = 180 * 24 * 60 * 60 * 1000;
   var HIST_MAX = 8;
-  var STATUS = { want: '想玩', doing: '在玩', done: '已通关', drop: '弃坑' };
-  var STATUS_ORDER = ['want', 'doing', 'done', 'drop'];
+  var STATUS = { want: '想玩', doing: '在玩', hold: '搁置', done: '已通关', drop: '弃坑' };
+  var STATUS_ORDER = ['want', 'doing', 'hold', 'done', 'drop'];
+  // 数字键定位：保留 1–4 旧语义（1想玩/2在玩/3已通关/4弃坑），新增 5=搁置，
+  // 避免老用户按 3 期望「已通关」却得到其它状态；菜单里按钮旁标注的就是这套编号。
+  var STATUS_KEY = { '1': 'want', '2': 'doing', '3': 'done', '4': 'drop', '5': 'hold' };
+  var STATUS_KEY_NUM = { want: '1', doing: '2', done: '3', drop: '4', hold: '5' };
 
   // 题材分类：与 scripts/genres.mjs 的 id/label 保持一致，构建期把 tag 归一后写入 tg 字段
   var GENRES = [
@@ -2119,7 +2128,7 @@
 
   // 我的游玩按状态分组统计（只统计当前数据里能展示的条目）
   function renderStatusRow() {
-    var counts = { all: 0, want: 0, doing: 0, done: 0, drop: 0 };
+    var counts = { all: 0, want: 0, doing: 0, hold: 0, done: 0, drop: 0 };
     Object.keys(myMap).forEach(function (id) {
       if (!byId.has(id)) return;
       var e = myMap[id];
@@ -3407,6 +3416,8 @@
   // ---- 详情弹窗：大图、元信息、收藏状态、Bangumi 跳转 ----
   var modalEl = $('modal');
   var modalId = null;
+  // 详情「加入 / 状态」拆分按钮的状态菜单是否展开；渲染与键盘/点击共用，切换条目时重置
+  var detailMenuOpen = false;
   // 深链目标尚未进入当前数据（首屏仅最近一年）时暂存，全库补齐后自动打开
   var pendingDetail = null;
   // 筛选条件里「依赖全库才能判定有效性」的待恢复项，定义见 fullReady 声明处。
@@ -3669,14 +3680,22 @@
       return '<span class="chip"><i>' + p[0] + '</i>' + escapeHtml(p[1]) + '</span>';
     }).join('') + seriesHtml + genreHtml + linkHtml;
     var opts = $('statusOpts');
-    opts.hidden = !collected;
-    opts.innerHTML = collected ? STATUS_ORDER.map(function (s, idx) {
-      return '<button data-status="' + s + '" aria-keyshortcuts="' + (idx + 1) + '"' +
-        (myMap[id].s === s ? ' class="active"' : '') + '>' + STATUS[s] + '<kbd>' + (idx + 1) + '</kbd></button>';
-    }).join('') : '';
+    // 状态菜单：5 态直选（未加入时显示「加入 · 想玩」等前缀，一步加入即定态），已加入时追加「移出我的游玩」。
+    opts.innerHTML = STATUS_ORDER.map(function (s) {
+      var k = STATUS_KEY_NUM[s];
+      return '<button type="button" role="menuitem" data-status="' + s + '" aria-keyshortcuts="' + k + '"' +
+        (collected && myMap[id].s === s ? ' class="active"' : '') + '>' +
+        (collected ? '' : '加入 · ') + STATUS[s] + '<kbd>' + k + '</kbd></button>';
+    }).join('') + (collected
+      ? '<button type="button" role="menuitem" class="split-remove" id="detailRemoveMine">移出我的游玩</button>'
+      : '');
+    opts.hidden = !detailMenuOpen;
     var btn = $('detailToggle');
-    btn.textContent = collected ? '移出我的游玩' : '加入我的游玩';
-    btn.className = 'btn' + (collected ? ' danger' : ' primary');
+    // 已加入：主按钮显示当前态（如「· 在玩」），点它展开菜单换态；未加入：显示「加入 · 想玩」，点它一步加入并设想玩。
+    btn.textContent = collected ? ('· ' + (STATUS[myMap[id].s] || '想玩')) : '加入 · 想玩';
+    btn.setAttribute('aria-expanded', detailMenuOpen ? 'true' : 'false');
+    var caret = $('detailCaret');
+    if (caret) caret.setAttribute('aria-expanded', detailMenuOpen ? 'true' : 'false');
     var dl = $('detailLink');
     if (item.vx) {
       dl.href = 'https://vndb.org/' + item.vx;
@@ -3739,6 +3758,7 @@
     if (modalEl.hidden) lastModalFocus = document.activeElement;
     modalId = id;
     pendingDetail = null;
+    detailMenuOpen = false;
     renderDetail(id);
     modalEl.hidden = false;
     syncScrollLock();
@@ -3884,7 +3904,7 @@
     });
 
     var mineN = 0;
-    var statusCounts = { want: 0, doing: 0, done: 0, drop: 0 };
+    var statusCounts = { want: 0, doing: 0, hold: 0, done: 0, drop: 0 };
     // 我的时长估算：只累计收藏中已匹配 VNDB 时长的条目，运行时计算，不写入数据文件
     var mineMin = 0, mineTimedN = 0, doneMin = 0, todoMin = 0;
     Object.keys(myMap).forEach(function (id) {
@@ -3954,7 +3974,7 @@
       '<div class="stats-sec"><h3>题材分布</h3>' + barRows(genreEntries, total, 'data-stat-genre') + '</div>' +
       '<div class="stats-sec"><h3>我的游玩</h3>' + barRows([
         ['想玩', statusCounts.want], ['在玩', statusCounts.doing],
-        ['已通关', statusCounts.done], ['弃坑', statusCounts.drop]
+        ['搁置', statusCounts.hold], ['已通关', statusCounts.done], ['弃坑', statusCounts.drop]
       ], mineN || 1) + '</div>' +
       '<div class="stats-sec"><h3>我的时长（估算）</h3>' + statCards([
         [mineTimedN ? Math.round(mineMin / 60) + ' 小时' : '—', '收藏总时长', 'key'],
@@ -4581,7 +4601,7 @@
         ? '<p class="hint">按加入时间倒序列出全部收藏，点击任意条目打开详情。</p>' +
           '<div class="stats-sec">' + groupsHtml + '</div>'
         : pageEmptyHtml('还没有游玩记录',
-            '在卡片上「+记录」或打开详情，即可加入想玩 / 在玩 / 已通关 / 弃坑，这里会按加入月份列出。',
+            '在卡片上「+记录」或打开详情，即可加入想玩 / 在玩 / 搁置 / 已通关 / 弃坑，这里会按加入月份列出。',
             '去作品一览', 'data-empty-act="works"'));
   }
 
@@ -5463,10 +5483,11 @@
     menuCardId = id;
     var entry = myMap[id];
     $('cardMenuTitle').textContent = item.cn || item.n || '未知游戏';
-    $('cardMenuOpts').innerHTML = STATUS_ORDER.map(function (s, idx) {
-      return '<button type="button" data-status="' + s + '" aria-keyshortcuts="' + (idx + 1) + '"' +
+    $('cardMenuOpts').innerHTML = STATUS_ORDER.map(function (s) {
+      var k = STATUS_KEY_NUM[s];
+      return '<button type="button" data-status="' + s + '" aria-keyshortcuts="' + k + '"' +
         (entry && entry.s === s ? ' class="active"' : '') + '>' +
-        (entry ? STATUS[s] : '加入 · ' + STATUS[s]) + '<kbd>' + (idx + 1) + '</kbd></button>';
+        (entry ? STATUS[s] : '加入 · ' + STATUS[s]) + '<kbd>' + k + '</kbd></button>';
     }).join('');
     // 已收藏才提供移出，避免对未收藏条目展示无效操作
     $('cardMenuRemove').hidden = !entry;
@@ -5561,11 +5582,39 @@
   });
 
   $('statusOpts').addEventListener('click', function (e) {
-    var btn = e.target.closest('[data-status]');
-    if (!btn || !modalId) return;
+    if (!modalId) return;
     var id = modalId;
-    closeDetail();
+    var removeBtn = e.target.closest('#detailRemoveMine');
+    var btn = e.target.closest('[data-status]');
+    if (removeBtn) {
+      // 移出我的游玩：走与主按钮一致的删除 + 墓碑 + 撤销路径，菜单收起后刷新按钮
+      var item = byId.get(id);
+      var prevEntry = myMap[id];
+      if (!prevEntry) return;
+      detailMenuOpen = false;
+      delete myMap[id];
+      markDeleted(id);
+      saveMine();
+      render();
+      renderDetail(id);
+      if (!anyStorageFail()) toast('已移出：' + (item.cn || item.n), {
+        label: '撤销',
+        fn: function () {
+          myMap[id] = prevEntry;
+          clearDeleted(id);
+          saveMine();
+          render();
+          if (!modalEl.hidden && modalId === id) renderDetail(id);
+          if (!anyStorageFail()) toast('已恢复：' + (item.cn || item.n));
+        }
+      });
+      return;
+    }
+    if (!btn) return;
+    // 直选某一态：立即生效（含「未加入→加入并定态」），toast 带撤销，详情保持打开便于继续操作
+    detailMenuOpen = false;
     applyStatus(id, btn.dataset.status);
+    if (!modalEl.hidden && modalId === id) renderDetail(id);
   });
 
   // 复制文本：优先 Clipboard API，不可用时退回隐藏 textarea + execCommand
@@ -5602,40 +5651,20 @@
     var item = byId.get(id);
     if (!item) return;
     if (myMap[id]) {
-      var prevEntry = myMap[id];
-      delete myMap[id];
-      markDeleted(id);
-      // 先保存、后提示：反过来会让失败提示被「已移除」盖掉
-      saveMine();
-      if (!anyStorageFail()) toast('已移除：' + (item.cn || item.n), {
-        label: '撤销',
-        fn: function () {
-          myMap[id] = prevEntry;
-          clearDeleted(id);
-          saveMine();
-          render();
-          renderDetail(id);
-          if (!anyStorageFail()) toast('已恢复：' + (item.cn || item.n));
-        }
-      });
+      // 已加入：主按钮显示当前态，点它展开 / 收起状态菜单（换态、移出都在菜单里）
+      detailMenuOpen = !detailMenuOpen;
+      renderDetail(id);
     } else {
-      myMap[id] = { s: 'want', t: Date.now(), u: Date.now() };
-      clearDeleted(id);
-      saveMine();
-      if (!anyStorageFail()) toast('已加入我的游玩：' + (item.cn || item.n), {
-        label: '撤销',
-        fn: function () {
-          delete myMap[id];
-          markDeleted(id);
-          saveMine();
-          render();
-          renderDetail(id);
-          if (!anyStorageFail()) toast('已撤销加入：' + (item.cn || item.n));
-        }
-      });
+      // 未加入：一步加入并设想玩，无需先加入再选态（走 applyStatus 统一拿 toast + 撤销）
+      applyStatus(id, 'want');
+      if (!modalEl.hidden && modalId === id) renderDetail(id);
     }
-    render();
-    renderDetail(id);
+  });
+
+  $('detailCaret').addEventListener('click', function () {
+    if (!modalId) return;
+    detailMenuOpen = !detailMenuOpen;
+    renderDetail(modalId);
   });
 
   $('detailShare').addEventListener('click', function () {
@@ -5939,15 +5968,14 @@
       return;
     }
     if (!modalEl.hidden) {
-      // 详情内 1–4 快速标记状态（想玩 / 在玩 / 已通关 / 弃坑），不关闭详情
-      var dStatusIdx = '1234'.indexOf(e.key);
+      // 详情内 1–5 快速标记状态（1想玩/2在玩/3已通关/4弃坑/5搁置），不关闭详情
+      var dStatus = STATUS_KEY[e.key];
       var dt = e.target;
       var dTyping = dt && (dt.tagName === 'INPUT' || dt.tagName === 'TEXTAREA' ||
         dt.tagName === 'SELECT' || dt.isContentEditable);
-      if (dStatusIdx >= 0 && !dTyping && !e.ctrlKey && !e.metaKey && !e.altKey) {
+      if (dStatus && !dTyping && !e.ctrlKey && !e.metaKey && !e.altKey) {
         e.preventDefault();
         var dId = modalId;
-        var dStatus = STATUS_ORDER[dStatusIdx];
         var focusInOpts = document.activeElement && document.activeElement.closest &&
           document.activeElement.closest('#statusOpts');
         applyStatus(dId, dStatus);
@@ -5984,9 +6012,9 @@
       return;
     }
     if (typing) return;
-    // 网格 / 存档槽卡片聚焦时 1–4 快速改状态：重绘后把焦点还给同一张卡
-    var sIdx = '1234'.indexOf(e.key);
-    if (sIdx >= 0 && !e.ctrlKey && !e.metaKey && !e.altKey) {
+    // 网格 / 存档槽卡片聚焦时 1–5 快速改状态：重绘后把焦点还给同一张卡
+    var sStatus = STATUS_KEY[e.key];
+    if (sStatus && !e.ctrlKey && !e.metaKey && !e.altKey) {
       var srcCard = e.target && e.target.closest ? e.target.closest('.card[data-id]') : null;
       if (!srcCard && document.activeElement && document.activeElement.closest) {
         srcCard = document.activeElement.closest('.card[data-id]');
@@ -5997,7 +6025,7 @@
         e.preventDefault();
         var gridRoot = srcCard.closest('.grid');
         var cardId = srcCard.dataset.id;
-        applyStatus(cardId, STATUS_ORDER[sIdx]);
+        applyStatus(cardId, sStatus);
         refocusGridCard(gridRoot, cardId);
         return;
       }
