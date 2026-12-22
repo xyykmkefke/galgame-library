@@ -949,8 +949,10 @@ body { font-variant-numeric: tabular-nums; }
   .resultbar { padding: 4px 0; }
 }
 
-/* B-03：窄屏「回到搜索」固定入口（左侧，与右侧回顶按钮对称；桌面搜索常驻侧栏顶部，隐藏） */
-.tosearch { left: 16px; right: auto; min-width: 44px; padding: 0 12px; display: none; }
+/* B-03：窄屏「回到搜索」固定入口（左侧，与右侧回顶按钮对称；桌面搜索常驻侧栏顶部，隐藏）
+   v5.3：mobile-390 实测「↑ 搜索」被挤成两行（「↑ 搜 / 索」）——resultbar 里徽标与按钮抢宽时，
+   flex 子项默认 flex-shrink:1 会压缩按钮，文字就折了。改为不收缩 + nowrap。 */
+.tosearch { left: 16px; right: auto; min-width: 44px; padding: 0 12px; display: none; flex: 0 0 auto; white-space: nowrap; }
 @media (max-width: 768px) { .tosearch { display: inline-flex; } }
 
 /* G-4：.shared-notice 已移入 .adv-pages，去掉自身居中 padding，使其与主网格对齐 */
@@ -2295,7 +2297,10 @@ html[data-density="compact"] .card .meta { font-size: calc(12px * var(--font-sca
 .snapshot-badge time { font-variant-numeric: tabular-nums; }
 .snapshot-badge .snapshot-stale { white-space: nowrap; }
 .snapshot-badge.is-stale { opacity: .8; }
-@media (max-width: 380px) {
+/* v5.3：断点从 380 提到 430。mobile-390 恰好卡在旧断点之外，于是「快照 2026-11-29 · Bangumi/VNDB/月幕」
+   在 390 宽下被 flex 挤压、以省略号截成「快照 2026-11-29 · Bangumi…」——截掉的正是"来源"这半句。
+   390 与 375 同样放不下完整来源，故把紧凑态（隐藏来源、改用「截至」前缀）上移到 430。 */
+@media (max-width: 430px) {
   .snapshot-badge .snapshot-src { display: none; }
   /* 紧凑徽标：不显示裸日期，用最短语义前缀「截至」代替「快照」，与 cs2 的「截至」口径统一，
      避免日期被误读成年份筛选或实时日期。 */
@@ -2324,6 +2329,8 @@ html[data-density="compact"] .card .meta { font-size: calc(12px * var(--font-sca
   font-variant-numeric: tabular-nums;
 }
 .card .ctool .ctool-status-text { line-height: 1; overflow: hidden; text-overflow: ellipsis; }
-.card .ctool .ctool-caret { font-size: 9px; line-height: 1; opacity: .9; flex: 0 0 auto; }
+/* v5.3：9px 的 ▾ 在 14px 状态名旁只有 7.5×9 的视觉高，2x 屏下像一个小句点，
+   用户看不出「这里能展开菜单」。提到 11px 并把基线抬 1px，让箭头读得出来。 */
+.card .ctool .ctool-caret { font-size: 11px; line-height: 1; opacity: .9; flex: 0 0 auto; position: relative; top: 0.5px; }
 /* 菜单展开时给出明确「已打开」视觉，与 aria-expanded 同步 */
 .card .ctool.statusentry[aria-expanded="true"] { border-color: var(--accent-line); }

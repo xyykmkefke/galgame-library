@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Galgame 库 · 我的游玩</title>
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-b0yXYO2L4+jj+fzziTPfxB6B/zWbAD9mUFKRZ7HE6zE=' 'sha256-yd2UXBljQc1S+r/0d6z8lPhbs4aiYqvmX6a+ruaB4WY=' https://gcore.jsdelivr.net https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data: https:; connect-src 'self' https://api.github.com https://raw.githubusercontent.com https://gist.githubusercontent.com https://gcore.jsdelivr.net https://cdn.jsdelivr.net; worker-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-b0yXYO2L4+jj+fzziTPfxB6B/zWbAD9mUFKRZ7HE6zE=' 'sha256-hrUJ+zQ5txNTpGLgsTTluRG+ufZswYHwZS2LZTLi8us=' https://gcore.jsdelivr.net https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data: https:; connect-src 'self' https://api.github.com https://raw.githubusercontent.com https://gist.githubusercontent.com https://gcore.jsdelivr.net https://cdn.jsdelivr.net; worker-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="icon" href="icons/icon-192.png" sizes="192x192" type="image/png">
@@ -1508,8 +1508,92 @@
   // 删除标记（墓碑）写入失败的时间戳：与收藏本体分开记账，删除失败不影响收藏侧提示
   var delFailedAt = 0;
 
+  // P0（2026-12-23 实证）：整份覆盖导致的开双窗口丢数据。
+  // 复现：A 页加 662427 → B 页（先打开、内存里还没有这一条）加 688359 → A 刷新后只剩 688359，
+  // A 加的那条被 B 的整份 setItem 永久写没了，全程没有任何提示。
+  // 修法：写盘前先把「磁盘上本页不知道的」三方并回来（新增的并入、同一条按 u 取新、另一端删过的不复活），
+  // 顺序不能反 —— 写在前面就又把别人的数据盖掉了。
+  function adoptForeignState() {
+    var raw;
+    try {
+      raw = localStorage.getItem(STORAGE_KEY);
+    } catch (e) {
+      return false; // 读都读不了，交给随后的写入去报错
+    }
+    if (!raw) return false;
+    var disk;
+    try {
+      disk = JSON.parse(raw);
+    } catch (e) {
+      // 磁盘上是坏数据：不因为别人写坏了就不保存自己的，继续写覆盖掉
+      return false;
+    }
+    if (!disk || typeof disk !== 'object' || Array.isArray(disk)) return false;
+    var diskDeleted;
+    try {
+      var dRaw = localStorage.getItem(DEL_KEY);
+      diskDeleted = dRaw ? (JSON.parse(dRaw) || {}) : {};
+    } catch (e) {
+      diskDeleted = {};
+    }
+    if (!diskDeleted || typeof diskDeleted !== 'object' || Array.isArray(diskDeleted)) diskDeleted = {};
+    var changed = false;
+    Object.keys(disk).forEach(function (id) {
+      if (!/^\d+$/.test(id)) return;
+      var diskEntry = normalizeEntry(disk[id]);
+      if (!diskEntry) return;
+      var local = myMap[id];
+      if (local) {
+        // 同一条两边都动过：按 u 取新的。不能整条丢给磁盘（会吞掉本页刚改的状态），
+        // 也不能直接 return（另一端改的状态就再也并不进来了）。
+        if (Number(diskEntry.u) > Number(local.u)) {
+          local.s = diskEntry.s;
+          local.t = diskEntry.t;
+          local.u = diskEntry.u;
+          changed = true;
+        }
+        return;
+      }
+      if (myDeleted[id]) return;                 // 本页刚删 → 不复活
+      if (Number(diskDeleted[id]) > 0) return;   // 另一端删过 → 不复活
+      myMap[id] = diskEntry;
+      changed = true;
+    });
+    Object.keys(diskDeleted).forEach(function (id) {
+      if (!/^\d+$/.test(id)) return;
+      var cur = myMap[id];
+      if (!cur) return;
+      var tomb = Number(diskDeleted[id]) || 0;
+      if (!tomb) return;
+      var stamp = Number(cur.u) || Number(cur.t) || 0;
+      if (tomb < stamp) return; // 本页在这之后又动过（可能是重新加回来的）
+      delete myMap[id];
+      myDeleted[id] = tomb;
+      changed = true;
+    });
+    return changed;
+  }
+
+  // 另一个标签页改了收藏/墓碑 → 本页直接跟随（否则本页按钮停在「没加入」的陈旧态，
+  // 用户再点一次就是撤销自己刚在别处做的操作）。
+  window.addEventListener('storage', function (e) {
+    if (e.key !== STORAGE_KEY && e.key !== DEL_KEY) return;
+    try {
+      if (adoptForeignState()) {
+        // 重绘整张网格（卡片上的状态按钮/药丸必须跟着变），但保住滚动位置 ——
+        // 用户正在浏览列表，不该因为另一个窗口改了收藏就被弹回顶部。
+        var keepY = window.scrollY;
+        render();
+        window.scrollTo(0, keepY);
+        scheduleSync();
+      }
+    } catch (err) { /* 跟随失败不影响本页继续操作 */ }
+  });
+
   function saveMine(opts) {
     try {
+      // 先对齐再写。顺序不能反：写在前面就又把别人的数据盖掉了。
+      adoptForeignState();
       localStorage.setItem(STORAGE_KEY, JSON.stringify(myMap));
       clearStorageFail(STORAGE_KEY);
       // 写成功后清掉收藏侧失败记账：8 秒内的后续成功提示不再被降级
@@ -3161,7 +3245,8 @@
         label: '撤销',
         fn: function () {
           ids.forEach(function (id) { clearDeleted(id); });
-          Object.keys(snapshot).forEach(function (id) { myMap[id] = snapshot[id]; });
+          // 同 restoreStatusRecord：撤销后的 u 取当下，避免被 adoptForeignState 判旧而覆盖
+          Object.keys(snapshot).forEach(function (id) { myMap[id] = { s: snapshot[id].s, t: snapshot[id].t, u: Date.now() }; });
           ids.forEach(function (id) {
             if (!snapshot[id]) delete myMap[id];
           });
@@ -4758,7 +4843,10 @@
     if (!rec) return;
     var id = rec.id;
     if (rec.prev) {
-      myMap[id] = { s: rec.prev.s, t: rec.prev.t, u: rec.prev.u };
+      // 撤销是一次「新的修改」，u 必须是当下而非旧时间戳：
+      // 否则 saveMine 前的 adoptForeignState 会认为磁盘上那条（u=刚才的修改时刻）更新，
+      // 把刚撤销回去的状态又盖回被撤销的值 —— 撤销按钮点了等于没点（本轮真实回归）。
+      myMap[id] = { s: rec.prev.s, t: rec.prev.t, u: Date.now() };
     } else {
       delete myMap[id];
       // 撤销「新加入并标记」：恢复原墓碑；原来没有墓碑就记下当前删除时间，避免同步把它拉回来
