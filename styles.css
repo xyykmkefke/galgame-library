@@ -2196,7 +2196,7 @@ html[data-density="compact"] .card .meta { font-size: calc(12px * var(--font-sca
 .split-caret {
   border-top-left-radius: 0;
   border-bottom-left-radius: 0;
-  border-left: 1px solid var(--accent-ink, rgba(0, 0, 0, .35));
+  border-left: 1px solid var(--accent-ink, var(--c0));
   padding: 0 10px;
   min-width: 44px;
 }
