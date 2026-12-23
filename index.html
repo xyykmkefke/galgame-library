@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Galgame 库 · 我的游玩</title>
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-b0yXYO2L4+jj+fzziTPfxB6B/zWbAD9mUFKRZ7HE6zE=' 'sha256-3qCiLmKyjzrdJqKjheGPapdG9uGnp854plSq3nPKR34=' https://gcore.jsdelivr.net https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data: https:; connect-src 'self' https://api.github.com https://raw.githubusercontent.com https://gist.githubusercontent.com https://gcore.jsdelivr.net https://cdn.jsdelivr.net; worker-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-b0yXYO2L4+jj+fzziTPfxB6B/zWbAD9mUFKRZ7HE6zE=' 'sha256-B7jv6Q09OqCyEvp+k43PuqN7K2y3P0JFnLrbZ2JejFs=' https://gcore.jsdelivr.net https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data: https:; connect-src 'self' https://api.github.com https://raw.githubusercontent.com https://gist.githubusercontent.com https://gcore.jsdelivr.net https://cdn.jsdelivr.net; worker-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="icon" href="icons/icon-192.png" sizes="192x192" type="image/png">
@@ -531,6 +531,8 @@
   })();
   // 数据量约 7000 条，一次加载，无需分层
   var fullReady = false;
+  // 扩展库合并的后半段排在下一个任务里：这段时间里的 render() 先跳过，等合并完成再画
+  var extraMergePending = false;
   // 筛选条件里「依赖全库才能判定有效性」的待恢复项。
   // 首屏 applyStateMap 跑在扩展库合并之前（启动顺序 applyStateMap → render → scheduleExtraData），
   // 那时 DATA 只有主库 1968 条。任何靠遍历 DATA 建出来的可选值集合都缺扩展库那一半：
@@ -795,6 +797,16 @@
     window.GL_DATA = DATA;
     buildSeriesIndex();
     renderYears();
+    // 合并（装饰 7000+ 条 + 建索引）与「筛选项 / 控件 / 就绪标记 / 首屏重绘」拆成两段任务：
+    // 一次做完实测是紧跟在 2MB vndb-extra 解析之后的一段 ~60ms 长任务（首屏最长任务的剩项），
+    // 拆开之后每段 20ms 上下。推迟的只有「就绪标记 + 首屏重绘」一个任务，
+    // 期间到达的 render() 直接跳过（见 extraMergePending），不会先闪一次半截列表。
+    extraMergePending = true;
+    setTimeout(finishExtraMerge, 0);
+  }
+
+  // mergeExtraData 的后半段：筛选项 → 控件 → 恢复暂存筛选 → 就绪标记 → 首屏重绘
+  function finishExtraMerge() {
     fillFilterOptions();
     syncControls();
     // 恢复首屏因扩展库未就绪而暂存的筛选条件（开发商 / 系列 / 制作人员）。
@@ -848,9 +860,11 @@
     // 如果不说一声，用户在扩展库加载完之前导入、发现列表里少了几条，会以为导入失败或数据丢了；
     // 而实际上它们一直在（存进 localStorage 了），只是被 visibleMineIds() 当幽灵记录挡在列表外。
     reportPendingImport();
+    extraMergePending = false;
     render();
     var status = $('extraStatus');
-    if (status) {
+    // 部分加载时状态条由 scheduleExtraData / retryExtraData 的 then 改写并保留，这里不能盖掉
+    if (status && !extraPartial) {
       status.hidden = true;
       status.onclick = null;
       status.style.cursor = '';
@@ -3484,24 +3498,85 @@
     if (target && pr.parentNode !== target) target.appendChild(pr);
   }
 
-  // 渲染存档槽阵列并做 roving tabindex / 首屏封面优先加载
-  function renderSlotsGrid(el, items, slotLabelOf) {
+  // 首屏网格分帧绘制：一帧只画一批，其余留到后续帧（同 bangumi-anime-library 的 UX-07a）。
+  // 240 张卡一次写完是一段 100ms+ 的长任务（探针实测最长 120ms），点进来后第一次筛选有明显迟滞。
+  // 第一批同步绘制（40 张 ≈ 桌面 4 行 / 移动 20 行，首屏可见内容不延迟），其余按主线程时间片
+  // （每帧 ~9ms，至少 20 张）追加。重渲染前必须取消上一轮未完成的尾巴，否则旧结果会追加到新列表。
+  var slotsFrame = 0;
+  var slotsPaint = null;   // { el, items, label, i, finish }：在途分帧的游标，供 flushSlots 补齐
+  var SLOTS_FIRST = 40;
+
+  function cancelSlotsPaint() {
+    if (slotsFrame && typeof cancelAnimationFrame === 'function') cancelAnimationFrame(slotsFrame);
+    slotsFrame = 0;
+    slotsPaint = null;
+  }
+
+  // 立刻画完剩余批次（「加载更多」等按 DOM 里 .card 数量计算起点的地方，必须先补齐再动手）
+  function flushSlots() {
+    var p = slotsPaint;
+    if (!p) return;
+    cancelSlotsPaint();
     var html = '';
-    for (var i = 0; i < items.length; i += 1) {
-      html += slotHtml(items[i], slotLabelOf ? slotLabelOf(i, items[i]) : String(i + 1));
-    }
-    el.innerHTML = html;
+    for (var k = p.i; k < p.items.length; k += 1) html += slotHtml(p.items[k], p.label(k));
+    if (html) p.el.insertAdjacentHTML('beforeend', html);
+    p.finish();
+  }
+
+  // 渲染存档槽阵列并做 roving tabindex / 首屏封面优先加载
+  function renderSlotsGrid(el, items, slotLabelOf, after) {
+    cancelSlotsPaint();
+    var label = function (i) { return slotLabelOf ? slotLabelOf(i, items[i]) : String(i + 1); };
     el.className = 'grid slots';
-    el.setAttribute('aria-busy', 'false');
-    var links = el.querySelectorAll('.card-link');
-    for (var li = 0; li < links.length; li += 1) {
-      links[li].tabIndex = li === 0 ? 0 : -1;
+    function finalize() {
+      slotsPaint = null;
+      el.setAttribute('aria-busy', 'false');
+      var links = el.querySelectorAll('.card-link');
+      for (var li = 0; li < links.length; li += 1) {
+        links[li].tabIndex = li === 0 ? 0 : -1;
+      }
+      var imgs = el.querySelectorAll('.card img');
+      for (var bi = 0; bi < imgs.length && bi < 5; bi += 1) {
+        imgs[bi].setAttribute('loading', 'eager');
+        imgs[bi].setAttribute('fetchpriority', 'high');
+      }
+      if (after) after();
     }
-    var imgs = el.querySelectorAll('.card img');
-    for (var bi = 0; bi < imgs.length && bi < 5; bi += 1) {
-      imgs[bi].setAttribute('loading', 'eager');
-      imgs[bi].setAttribute('fetchpriority', 'high');
+    var total = items.length;
+    if (total <= SLOTS_FIRST || typeof requestAnimationFrame !== 'function') {
+      var all = '';
+      for (var ai = 0; ai < total; ai += 1) all += slotHtml(items[ai], label(ai));
+      el.innerHTML = all;
+      finalize();
+      return;
     }
+    var first = '';
+    for (var fi = 0; fi < SLOTS_FIRST; fi += 1) first += slotHtml(items[fi], label(fi));
+    el.innerHTML = first;
+    el.setAttribute('aria-busy', 'true');
+    var paint = { el: el, items: items, label: label, i: SLOTS_FIRST, finish: finalize };
+    slotsPaint = paint;
+    var step = function () {
+      slotsFrame = 0;
+      // 新一轮渲染 / 换页已经把游标换掉：这一帧作废，绝不把旧结果追加到新列表
+      if (slotsPaint !== paint) return;
+      var t0 = (window.performance && performance.now) ? performance.now() : Date.now();
+      var html = '';
+      var n = 0;
+      while (paint.i < paint.items.length) {
+        html += slotHtml(paint.items[paint.i], label(paint.i));
+        paint.i += 1;
+        n += 1;
+        if (n >= 20) {
+          var now = (window.performance && performance.now) ? performance.now() : Date.now();
+          if (now - t0 >= 9) break;
+        }
+      }
+      el.insertAdjacentHTML('beforeend', html);
+      if (paint.i < paint.items.length) slotsFrame = requestAnimationFrame(step);
+      else finalize();
+    };
+    slotsFrame = requestAnimationFrame(step);
   }
 
   // 无障碍（WCAG 4.1.3）：筛选 / 搜索 / 排序 / 页签变化后，用礼貌级 live region 播报结果数。
@@ -3523,6 +3598,7 @@
   }
 
   function render() {
+    if (extraMergePending) return;
     // 状态筛选只在「游玩记录」或搜索时生效，其他场景静默清掉，避免出现无效条件
     if (state.page === 'works' && !state.q.trim()) state.status = 'all';
     var mineTotal = visibleMineIds().length;
@@ -3553,6 +3629,9 @@
     renderBackupHint();
     syncPageDom();
     syncPrimaryRowPlacement();
+    // 分帧进行中又触发一次 render（筛选 / 排序 / 换页）：先作废上一轮的尾巴，
+    // 否则旧结果会追加到新列表里，出现重复卡片或残留。
+    cancelSlotsPaint();
     // 离开页面时清空其列表 DOM：避免隐藏页里的旧卡片混入全局 .card 统计，
     // 也防止切回来时残留上一次筛选的结果（硬切语义的一部分）
     if (!onWorks && gridEl.firstChild) gridEl.innerHTML = '';
@@ -3562,8 +3641,9 @@
     if (!onRecords && slotGrid0 && slotGrid0.firstChild) slotGrid0.innerHTML = '';
     var q = state.q.trim();
 
-    var slotFocusId = null;
-    if (pendingFocusId && document.activeElement === document.body) slotFocusId = pendingFocusId;
+    // 分帧绘制要到画完才替换 DOM，卡片链接被移除、焦点落回 body 是那一刻的事；
+    // 所以这里只登记目标 id，是否真的抢焦点留到 after 回调里再说（见 focusSlot）。
+    var slotFocusId = pendingFocusId;
 
     if (onWorks) {
       var list = filteredList('all');
@@ -3578,15 +3658,18 @@
       announceResults(list.length, labelText, filterCount);
       // 作品一览 = 存档槽阵列：带封面的小格（120px auto-fill），每格封面 + 编号 + 状态章
       var shown = list.slice(0, PAGE_SIZE);
-      renderSlotsGrid(gridEl, shown);
-      updateLoadMore(list.length, shown.length, true);
-      if (slotFocusId) {
+      // 目标卡片可能落在后续帧：焦点归还放到分帧画完（或取消后由新 render 接手）时再做
+      var focusSlot = slotFocusId ? function () {
+        // 焦点已经落在用户/其它控件上就不抢（分帧只在自己把焦点弄丢时兜底）
+        if (document.activeElement && document.activeElement !== document.body) return;
         var pfCard = gridEl.querySelector('.card[data-id="' + slotFocusId + '"]');
         var pfLink = pfCard ? pfCard.querySelector('.card-link') : null;
         var pfTarget = pfLink || gridEl;
         if (pfLink) pfLink.tabIndex = 0;
         if (pfTarget && pfTarget.focus) pfTarget.focus();
-      }
+      } : null;
+      renderSlotsGrid(gridEl, shown, null, focusSlot);
+      updateLoadMore(list.length, shown.length, true);
       emptyEl.hidden = list.length > 0;
       emptyActions = [];
       if (!list.length) {
@@ -5483,6 +5566,8 @@
   });
 
   $('loadMoreBtn').addEventListener('click', function () {
+    // 分帧还没画完时 .card 数量是半截的，按它算起点会把同一批卡片再追加一遍 → 先补齐
+    flushSlots();
     var list = filteredList('all');
     var start = gridEl.querySelectorAll('.card').length;
     var next = list.slice(start, start + PAGE_SIZE);
