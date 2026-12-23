@@ -81,7 +81,9 @@ html, body {
 }
 
 body {
+  /* v5.6：100vh 在移动端是「地址栏收起」的大视口，用它做最小高度会在地址栏展开时多留一截空白。 */
   min-height: 100vh;
+  min-height: 100dvh;
   overflow-x: hidden;
 }
 
@@ -195,6 +197,18 @@ h1 .brand-mark { color: var(--c9); }
     width: 100%;
     max-width: none;
   }
+
+  /* 全屏页会盖住侧栏导航（z 40 > 导航 z auto）：只留 Esc 一条退路，触屏没有 Esc 就是死锁。
+     粘在滚动区顶部，长列表滚到深处也能一键回「作品一览」。 */
+  .page-backbar {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    display: flex;
+    padding: 2px 0 10px;
+    background: var(--c0);
+  }
+  .page-backbar .btn { min-height: 44px; }
 
   @media (max-width: 640px) {
     /* 移动端年份条平铺 40+ 个按钮会占满首屏：改单行横向滚动 */
@@ -335,6 +349,11 @@ input[type="search"], input[type="text"], input[type="password"] {
 
 .grid { display: grid; gap: 8px; }
 .grid.slots { grid-template-columns: repeat(auto-fill, 120px); align-items: start; }
+/* CLS（实测 4× CPU + slow4g = 0.193，阈值 0.05）：数据未到位时页脚停在 y≈165，
+   480 张卡渲染完把它推到页底，页脚整块可见面积 × 满位移 = 0.19。
+   给网格一个「至少一屏」的最小高度，页脚初始就落在折叠线以下，不发生可见跳动。
+   内容够一屏时 min-height 不起作用，不影响任何卡片位置（首卡 top 不变）。 */
+#grid { min-height: calc(100vh - 170px); min-height: calc(100dvh - 170px); }
 .grid.mine-mode { grid-template-columns: repeat(auto-fill, 140px); margin-top: 8px; }
 .grid.mine-mode.timeline { display: block; }
 
@@ -472,6 +491,37 @@ input[type="search"], input[type="text"], input[type="password"] {
 .continue-bar { height: 6px; background: var(--c15); }
 .continue-bar i { display: block; height: 100%; background: var(--c10); }
 
+/* 作品一览首屏「继续」带：个人队列优先，横向可滑；不含 .card，不参与卡片统计与几何断言 */
+.continue-band { border: var(--bd); background: var(--c1); padding: 10px; margin: 8px 0; }
+.continue-band[hidden] { display: none; }
+.cb-head { display: flex; gap: 8px; align-items: baseline; margin-bottom: 8px; }
+.cb-head b { color: var(--c13); }
+.cb-head span { color: var(--text-2); }
+.cb-row {
+  display: flex; gap: 8px; overflow-x: auto; overflow-y: hidden;
+  padding-bottom: 4px; scroll-snap-type: x proximity; -webkit-overflow-scrolling: touch;
+}
+.cb-item {
+  flex: 0 0 auto; width: 92px; display: flex; flex-direction: column; gap: 4px;
+  background: var(--c0); border: var(--bd); color: var(--c14); padding: 6px;
+  cursor: pointer; text-align: left; scroll-snap-align: start;
+}
+.cb-item:hover, .cb-item:focus-visible { border-color: var(--c13); }
+.cb-cover {
+  position: relative; display: flex; align-items: center; justify-content: center;
+  width: 100%; aspect-ratio: 116 / 154; overflow: hidden;
+  background: var(--surface-2);
+}
+.cb-cover img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.cb-cover .ph { font-size: 16px; font-weight: 700; color: var(--text-3); }
+.cb-cover.noimg img { display: none; }
+.cb-cover:not(.noimg) .ph { display: none; }
+.cb-title {
+  font-size: 12px; line-height: 1.3;
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+}
+.cb-status { font-size: 12px; color: var(--c11); }
+
 /* 分组时间线 */
 .tl-group { margin: 12px 0; }
 .tl-head { display: flex; align-items: baseline; gap: 8px; color: var(--c13); padding: 6px 0; border-bottom: 1px solid var(--c15); }
@@ -584,6 +634,20 @@ input[type="search"], input[type="text"], input[type="password"] {
 .type-cursor { color: var(--c13); }
 .type-cursor.blink { animation: type-blink 1s steps(2) infinite; }
 @keyframes type-blink { 50% { opacity: 0; } }
+
+/* ---- 只给读屏的播报节点（结果数变化用，视觉零占位） ---- */
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}
 
 /* ---- SYSTEM 消息行（对话框上方） ---- */
 .toast.sysmsg {
@@ -2334,3 +2398,22 @@ html[data-density="compact"] .card .meta { font-size: calc(12px * var(--font-sca
 .card .ctool .ctool-caret { font-size: 11px; line-height: 1; opacity: .9; flex: 0 0 auto; position: relative; top: 0.5px; }
 /* 菜单展开时给出明确「已打开」视觉，与 aria-expanded 同步 */
 .card .ctool.statusentry[aria-expanded="true"] { border-color: var(--accent-line); }
+
+/* ===== v5.6 追加层：移动端 ADV 菜单改换行，不再横向滚动 =====
+   问题（用户报「各界面切换不了」）：≤768 时 8 个导航项被压成一行横向滚动（8×88px=704px），
+   并加了 mask-image 右缘渐隐。mask 会建立隔离组，透明区内的元素不接收点击 ——
+   实测 staffs / platforms / timeline 等后半段项 click 超时，用户看到的就是「切不过去」。
+   改成 flex-wrap 换行（390 宽 4 项/行 × 2 行），8 个界面全部可见可点。
+   代价：菜单从 1 行变 2 行（约 +44px），换取所有入口可达。 */
+@media (max-width: 768px) {
+  /* 关键只有一件事：去掉 mask。mask 建立隔离组，透明区内的元素不接收点击 ——
+     后 5 项因此点不到。滚动本身不拦点击，保留单行横向滚动，顶栏高度不变
+     （换行方案实测把顶栏从 24.2% 推到 39.8%，代价太大，已弃用）。
+     滚动的可发现性由右缘留白 + 下一项露出半截保证，不再用遮罩做渐隐。 */
+  .advmenu-list {
+    -webkit-mask-image: none;
+    mask-image: none;
+    padding-right: 8px;
+  }
+  .advmenu-item { min-width: 88px; }
+}

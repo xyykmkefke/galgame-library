@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Galgame 库 · 我的游玩</title>
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-b0yXYO2L4+jj+fzziTPfxB6B/zWbAD9mUFKRZ7HE6zE=' 'sha256-hrUJ+zQ5txNTpGLgsTTluRG+ufZswYHwZS2LZTLi8us=' https://gcore.jsdelivr.net https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data: https:; connect-src 'self' https://api.github.com https://raw.githubusercontent.com https://gist.githubusercontent.com https://gcore.jsdelivr.net https://cdn.jsdelivr.net; worker-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-b0yXYO2L4+jj+fzziTPfxB6B/zWbAD9mUFKRZ7HE6zE=' 'sha256-3qCiLmKyjzrdJqKjheGPapdG9uGnp854plSq3nPKR34=' https://gcore.jsdelivr.net https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data: https:; connect-src 'self' https://api.github.com https://raw.githubusercontent.com https://gist.githubusercontent.com https://gcore.jsdelivr.net https://cdn.jsdelivr.net; worker-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="icon" href="icons/icon-192.png" sizes="192x192" type="image/png">
@@ -37,6 +37,12 @@
 <meta name="twitter:title" content="Galgame 库 · 我的游玩">
 <meta name="twitter:description" content="9064 部日系 Galgame / 视觉小说（不含乙女向）的本地优先浏览与游玩记录。">
 <script type="application/ld+json">{"@context":"https://schema.org","@type":"WebApplication","name":"Galgame 库","applicationCategory":"EntertainmentApplication","operatingSystem":"Any","offers":{"@type":"Offer","price":"0","priceCurrency":"CNY"},"description":"本地优先的 Galgame 浏览与游玩记录 PWA"}</script>
+  <!-- CLS 关键样式：必须内联。实测 4× CPU + slow4g 下，外部 styles.css 要到 ~40s 才到达，
+       在此之前页面按默认样式渲染，页脚停在 y≈165；等脚本把 240 张卡铺进网格后，
+       页脚被推到 4 万像素外，可见面积 19% × 满位移 = CLS 0.193（阈值 0.05）。
+       放在这里而不是 styles.css 里：外部样式到达前就要生效，否则修了等于没修。
+       值 = 100dvh - 170px（header+结果条实测高度），让页脚初始就在折叠线以下。 -->
+  <style>#grid{min-height:calc(100vh - 170px);min-height:calc(100dvh - 170px)}</style>
   <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
@@ -67,6 +73,7 @@
           <option value="all">全部题材</option>
         </select>
         <select id="sort" aria-label="排序">
+          <option value="recent">最近动过</option>
           <option value="score">按评分</option>
           <option value="heat">按热度</option>
           <option value="date">按发售日</option>
@@ -166,6 +173,9 @@
       <span class="resultbar-sort" id="resultbarSort"></span>
       <button class="totop tosearch" id="toSearch" type="button" aria-label="回到搜索" title="回到搜索">↑ 搜索</button>
     </div>
+    <!-- 只给读屏的播报节点：结果条数值变化时由 render() 写入（.sr-only 见 styles.css） -->
+    <span class="sr-only" id="resultAnnounce" role="status" aria-live="polite" aria-atomic="true"></span>
+    <div class="continue-band" id="continueQuick" hidden></div>
     <div class="grid slots" id="grid" tabindex="-1" aria-busy="true">
       <div class="skel-card" aria-hidden="true"><div class="skel-cover"></div><div class="skel-line"></div><div class="skel-line short"></div></div>
       <div class="skel-card" aria-hidden="true"><div class="skel-cover"></div><div class="skel-line"></div><div class="skel-line short"></div></div>
@@ -383,6 +393,9 @@
 </div>
 
 <section class="page advpage" id="statsModal" hidden>
+    <div class="page-backbar">
+      <button class="btn" type="button" data-page-back="works">‹ 返回作品一览</button>
+    </div>
     <h2>数据统计 <small id="statsCount"></small></h2>
     <div id="statsBody"></div>
     <div class="settings-actions">
@@ -391,6 +404,9 @@
 </section>
 
 <section class="page advpage" id="seriesModal" hidden>
+    <div class="page-backbar">
+      <button class="btn" type="button" data-page-back="works">‹ 返回作品一览</button>
+    </div>
     <h2>系列一览 <small id="seriesTotal"></small></h2>
     <div class="staff-tools">
       <input class="sync-input" id="seriesSearch" type="search" placeholder="搜索系列名称" autocomplete="off" aria-label="搜索系列">
@@ -403,6 +419,9 @@
 </section>
 
 <section class="page advpage" id="devModal" hidden>
+    <div class="page-backbar">
+      <button class="btn" type="button" data-page-back="works">‹ 返回作品一览</button>
+    </div>
     <h2>开发商一览 <small id="devTotal"></small></h2>
     <input class="sync-input dev-search" id="devSearch" type="search" placeholder="搜索开发商名称" autocomplete="off" aria-label="搜索开发商">
     <div id="devBody"></div>
@@ -412,6 +431,9 @@
 </section>
 
 <section class="page advpage" id="staffModal" hidden>
+    <div class="page-backbar">
+      <button class="btn" type="button" data-page-back="works">‹ 返回作品一览</button>
+    </div>
     <h2>制作人员一览 <small id="staffTotal"></small></h2>
     <div class="staff-tools">
       <select id="staffKind" aria-label="制作人员类型">
@@ -429,16 +451,25 @@
 </section>
 
 <section class="page advpage" id="genreModal" hidden>
+    <div class="page-backbar">
+      <button class="btn" type="button" data-page-back="works">‹ 返回作品一览</button>
+    </div>
     <h2>题材一览 <small id="genreTotal"></small></h2>
     <div id="genreBody"></div>
 </section>
 
 <section class="page advpage" id="platformModal" hidden>
+    <div class="page-backbar">
+      <button class="btn" type="button" data-page-back="works">‹ 返回作品一览</button>
+    </div>
     <h2>平台一览 <small id="platformTotal"></small></h2>
     <div id="platformBody"></div>
 </section>
 
 <section class="page advpage" id="timelineModal" hidden>
+    <div class="page-backbar">
+      <button class="btn" type="button" data-page-back="works">‹ 返回作品一览</button>
+    </div>
     <h2>我的足迹 <small id="timelineTotal"></small></h2>
     <div id="timelineBody"></div>
 </section>
@@ -974,7 +1005,12 @@
     });
   }
   var STORAGE_KEY = 'yuc_gl_mine_v1';
-  var PREFS_KEY = 'yuc_gl_prefs_v1';
+  // v1→v2：默认排序由「按评分」改为「最近动过」。旧版每次渲染都会把 o=score 写进偏好，
+  // 若沿用 v1，回访者会被这条自动写入的偏好拉回评分墙。升级时做一次性迁移：继承 v1 的
+  // 全部字段（年份/题材/页签等用户主动选过的偏好），只把排序覆盖成 recent 后写回 v2，
+  // 再删 v1 —— 迁移幂等，收藏数据 yuc_gl_mine_v1 不受影响。
+  var PREFS_KEY = 'yuc_gl_prefs_v2';
+  var OLD_PREFS_KEY = 'yuc_gl_prefs_v1';
   var HIST_KEY = 'yuc_gl_hist_v1';
   var BACKUP_KEY = 'yuc_gl_backup_v1';
   var DIRTY_KEY = 'yuc_gl_dirty_v1';
@@ -1282,6 +1318,53 @@
       }).join('') + '</div>';
   }
 
+  // 作品一览首屏「继续」带：把「在玩 / 想玩」里最近动过的若干条提到网格之前。
+  // 与「继续系列」（系列级进度）语义不同——这里逐部作品；只复用 myMap / byId 与既有
+  // 详情入口（data-continue-id → openDetail），不新造卡片或交互，也不改网格卡片。
+  function quickContinueItems(limit) {
+    var out = [];
+    Object.keys(myMap).forEach(function (id) {
+      var e = myMap[id];
+      if (!e || (e.s !== 'doing' && e.s !== 'want')) return;
+      var it = byId.get(String(id));
+      if (!it || it.k === 'off') return;
+      out.push({ item: it, status: e.s, ts: e.u || e.t || 0 });
+    });
+    out.sort(function (a, b) {
+      if (b.ts !== a.ts) return b.ts - a.ts;
+      return (b.item.s || 0) - (a.item.s || 0);
+    });
+    return out.slice(0, limit || 8);
+  }
+
+  function renderContinueQuick() {
+    var el = $('continueQuick');
+    if (!el) return;
+    // 只在作品一览、无搜索、且有本地记录时显示；避免出现在筛选搜索结果里、也不留空带
+    if (state.page !== 'works' || state.q.trim() || !Object.keys(myMap).length) {
+      el.hidden = true; el.innerHTML = ''; return;
+    }
+    var items = quickContinueItems(8);
+    if (!items.length) { el.hidden = true; el.innerHTML = ''; return; }
+    el.hidden = false;
+    el.innerHTML = '<div class="cb-head"><b>继续</b><span>在玩 / 想玩，最近动过的排在前面</span></div>' +
+      '<div class="cb-row">' + items.map(function (rec) {
+        var x = rec.item, id = String(x.i);
+        var titleText = x.cn || x.n || '未知游戏';
+        var initial = String(titleText).replace(/^[\s「『《【(（"'“]+/, '').charAt(0) || '?';
+        var cover = x.img || (x.ym && x.ym.i) || '';
+        var st = STATUS[rec.status] || '';
+        return '<button class="cb-item" type="button" data-continue-id="' + id + '" title="' + escapeHtml(titleText) + '">' +
+          '<span class="cb-cover' + (cover ? '' : ' noimg') + '">' +
+            (cover ? '<img loading="lazy" decoding="async" referrerpolicy="no-referrer" src="' + escapeHtml(cover) + '" alt="">' : '') +
+            '<span class="ph">' + escapeHtml(initial) + '</span>' +
+          '</span>' +
+          '<span class="cb-title">' + escapeHtml(titleText) + '</span>' +
+          '<span class="cb-status">' + escapeHtml(st) + '</span>' +
+          '</button>';
+      }).join('') + '</div>';
+  }
+
   var now = new Date();
   // 主菜单页名清单：hash tab 参数与 setPage 的合法值
   var PAGES = ['works', 'records', 'series', 'staffs', 'devs', 'genres', 'platforms', 'timeline', 'stats', 'system'];
@@ -1298,7 +1381,9 @@
     series: '',
     genre: 'all',
     length: 'all',
-    sort: 'score',
+    // 默认按「最近动过」：本地有收藏记录时，最近在玩 / 想玩的作品排在最前；
+    // 一条本地记录都没有时回退到评分排序（见 sortList 的 recent 分支），不会给一张空首页。
+    sort: 'recent',
     status: 'all',
     onlyMine: false,
     highScore: false,
@@ -1861,7 +1946,7 @@
       if (Object.prototype.hasOwnProperty.call(seriesInfo, sname)) state.series = sname;
       else if (!fullReady) pend('series', sname);
     }
-    if (['score', 'heat', 'date', 'name'].indexOf(map.o) >= 0) state.sort = map.o;
+    if (['recent', 'score', 'heat', 'date', 'name'].indexOf(map.o) >= 0) state.sort = map.o;
     if (['all'].concat(STATUS_ORDER).indexOf(map.st) >= 0) state.status = map.st;
     if (map.om === '1' || map.om === '0' || typeof map.om === 'boolean') {
       state.onlyMine = map.om === '1' || map.om === true;
@@ -1882,7 +1967,7 @@
       state.hideUpcoming = map.hu === '1' || map.hu === true;
     }
     // 深链带 rn=1 时与按钮行为保持一致：默认排序会自动切到发售日，否则打开分享链接看到的还是那批有分老作
-    if (state.recentOnly && state.sort === 'score') {
+    if (state.recentOnly && (state.sort === 'score' || state.sort === 'recent')) {
       state.sort = 'date';
       state.recentAutoSort = true;
     }
@@ -1904,11 +1989,33 @@
   // 记住上次的浏览偏好，直接打开页面（无 hash）时沿用
   function loadPrefs() {
     if (!canStore) return null;
+    // 优先读 v2（当前版本）。存在即直接用，保证幂等：不会再被 v1 覆盖回去。
     try {
-      return JSON.parse(localStorage.getItem(PREFS_KEY) || 'null');
+      var cur = localStorage.getItem(PREFS_KEY);
+      if (cur) {
+        var parsed = JSON.parse(cur);
+        return parsed && typeof parsed === 'object' ? parsed : null;
+      }
+    } catch (e) { return null; }
+    // v2 不存在：尝试从 v1 一次性迁移。继承 v1 的全部字段，仅把排序覆盖为 recent。
+    try {
+      var oldRaw = localStorage.getItem(OLD_PREFS_KEY);
+      if (oldRaw) {
+        var old = JSON.parse(oldRaw);
+        if (old && typeof old === 'object') {
+          old.o = 'recent';
+          localStorage.setItem(PREFS_KEY, JSON.stringify(old));
+          localStorage.removeItem(OLD_PREFS_KEY);
+          return old;
+        }
+        // v1 解析成非对象：按坏偏好处理，删掉避免下次再尝试
+        localStorage.removeItem(OLD_PREFS_KEY);
+      }
     } catch (e) {
-      return null;
+      // v1 解析失败：当作无偏好处理，别让坏偏好卡住首屏；顺手清掉
+      try { localStorage.removeItem(OLD_PREFS_KEY); } catch (e2) { /* 忽略 */ }
     }
+    return null;
   }
 
   function savePrefs() {
@@ -2883,6 +2990,23 @@
       });
     }
     switch (state.sort) {
+      // 最近动过：本地有记录的作品按最近更新时间（u，缺失退回加入时间 t）降序排前；
+      // 尚无任何本地记录时回退到与「按评分」完全一致的口径，避免回访前一屏全是随机顺序。
+      // 复用 myMap 与已有的评分/热度比较，不引入新状态。
+      case 'recent':
+        if (!Object.keys(myMap).length) {
+          return copy.sort(function (a, b) {
+            return (b.s || 0) - (a.s || 0) || (b.h || 0) - (a.h || 0);
+          });
+        }
+        return copy.sort(function (a, b) {
+          var ea = myMap[String(a.i)] || {};
+          var eb = myMap[String(b.i)] || {};
+          var ta = ea.u || ea.t || 0;
+          var tb = eb.u || eb.t || 0;
+          if (ta !== tb) return tb - ta;
+          return (b.s || 0) - (a.s || 0) || (b.h || 0) - (a.h || 0);
+        });
       case 'heat':
         return copy.sort(function (a, b) { return (b.h || 0) - (a.h || 0); });
       // 发售日降序：同年内未发售的排后面，避免占位日期（如 2028）插在真正最新的作品前面
@@ -3104,7 +3228,7 @@
     if (state.series) chips.push({ k: 'series', label: '系列', v: state.series });
     if (state.genre !== 'all') chips.push({ k: 'genre', label: '题材', v: GENRE_LABEL[state.genre] || state.genre });
     if (state.length !== 'all') chips.push({ k: 'length', label: '时长', v: LENGTH_LABEL[state.length] || state.length });
-    if (state.sort !== 'score') chips.push({ k: 'sort', label: '排序', v: chipLabel('sort') });
+    if (state.sort !== 'recent') chips.push({ k: 'sort', label: '排序', v: chipLabel('sort') });
     if (state.status !== 'all') chips.push({ k: 'status', label: '状态', v: STATUS[state.status] || state.status });
     if (state.onlyMine) chips.push({ k: 'onlyMine', label: '范围', v: '只看已收藏' });
     if (state.highScore) chips.push({ k: 'highScore', label: '评分', v: '≥8.0' });
@@ -3149,8 +3273,8 @@
       state.length = 'all';
       $('length').value = 'all';
     } else if (key === 'sort') {
-      state.sort = 'score';
-      $('sort').value = 'score';
+      state.sort = 'recent';
+      $('sort').value = 'recent';
     } else if (key === 'status') {
       state.status = 'all';
     } else if (key === 'onlyMine') {
@@ -3167,7 +3291,7 @@
       state.recentOnly = false;
       // 移除 chip 等同关闭开关，自动改过的排序也要回退
       if (state.recentAutoSort) {
-        state.sort = 'score';
+        state.sort = 'recent';
         state.recentAutoSort = false;
       }
     } else if (key === 'hideUpcoming') {
@@ -3380,6 +3504,24 @@
     }
   }
 
+  // 无障碍（WCAG 4.1.3）：筛选 / 搜索 / 排序 / 页签变化后，用礼貌级 live region 播报结果数。
+  // 只在「条件或结果真的变了」时写入——否则每次 render（翻页、批量重绘）都念一遍，
+  // 比不播报更烦人。可见的结果条 #resultCount/#resultLabel 保持不变，这里只复用它们的文案。
+  var resultAnnounceSig = '';
+  var resultAnnounceTimer = 0;
+  function announceResults(count, labelText, filterCount) {
+    var sig = [state.page, count, labelText, filterCount, state.sort].join('|');
+    if (sig === resultAnnounceSig) return;
+    resultAnnounceSig = sig;
+    var text = (filterCount > 0 ? '筛选后 ' : '') + count + ' ' + labelText;
+    clearTimeout(resultAnnounceTimer);
+    // 350ms 节流：连续输入/连点筛选时只播最后一次，避免逐字打断读屏
+    resultAnnounceTimer = setTimeout(function () {
+      var el = $('resultAnnounce');
+      if (el) el.textContent = text;
+    }, 350);
+  }
+
   function render() {
     // 状态筛选只在「游玩记录」或搜索时生效，其他场景静默清掉，避免出现无效条件
     if (state.page === 'works' && !state.q.trim()) state.status = 'all';
@@ -3399,7 +3541,7 @@
       (state.highScore ? 1 : 0) + (state.minHeat ? 1 : 0) + (state.hideMine ? 1 : 0) +
       (state.recentOnly ? 1 : 0) + (state.hideUpcoming ? 1 : 0) + (state.q.trim() ? 1 : 0);
     var activeFilters = filterCount - (state.status !== 'all' ? 1 : 0) -
-      (state.q.trim() ? 1 : 0) + (state.sort !== 'score' ? 1 : 0);
+      (state.q.trim() ? 1 : 0) + (state.sort !== 'recent' ? 1 : 0);
     $('filterToggle').textContent = activeFilters ? '筛选 · ' + activeFilters : '筛选';
     renderChips();
     renderBulkBar();
@@ -3433,6 +3575,7 @@
         : (state.year === 'all' ? '部 · 全部年份' : '部 · ' + state.year + ' 年');
       $('resultCount').textContent = countText;
       $('resultLabel').textContent = labelText;
+      announceResults(list.length, labelText, filterCount);
       // 作品一览 = 存档槽阵列：带封面的小格（120px auto-fill），每格封面 + 编号 + 状态章
       var shown = list.slice(0, PAGE_SIZE);
       renderSlotsGrid(gridEl, shown);
@@ -3527,6 +3670,7 @@
       emptyEl.hidden = true;
     }
     renderContinueSeries();
+    renderContinueQuick();
     writeHash();
     savePrefs();
     updateDataHint();
@@ -3875,6 +4019,9 @@
     // 切换到另一部游戏时回到顶部，避免沿用上一部的滚动位置
     var switched = modalId !== id;
     if (modalEl.hidden) lastModalFocus = document.activeElement;
+    // 2026-12-23：详情永远开在最上层。已在作品一览时不会走 setPage，抽屉/帮助等
+    // （z 60 > 详情 50）会留在上面把「关闭」压住 —— 这里先收掉同级的其它浮层。
+    closeSiblingLayers('modal');
     modalId = id;
     pendingDetail = null;
     detailMenuOpen = false;
@@ -4968,13 +5115,13 @@
     // 打开时若还是默认的「按评分」，自动切到「按发售日」：
     // 66.5% 的新作没有评分，按评分排会把它们全部压到第 583 位之后，等于白点
     if (state.recentOnly) {
-      if (state.sort === 'score') {
+      if (state.sort === 'score' || state.sort === 'recent') {
         state.sort = 'date';
         state.recentAutoSort = true;
       }
     } else if (state.recentAutoSort) {
       // 关闭时只回退本开关自动改过的排序，用户手动选的排序不动
-      state.sort = 'score';
+      state.sort = 'recent';
       state.recentAutoSort = false;
     }
     syncControls();
@@ -5012,7 +5159,7 @@
     state.q = '';
     searchEl.value = '';
     if (o.year) state.year = 'all';
-    if (o.sort) state.sort = 'score';
+    if (o.sort) state.sort = 'recent';
   }
 
   // 一键清除平台/地区/状态/搜索等筛选，保留当前年份季度与视图偏好
@@ -5040,17 +5187,58 @@
     btn.textContent = open ? '收起高级筛选' : '高级筛选';
   }
 
-  // 2026-12-21：任何弹层（详情 / 筛选面板 / 帮助 / 设置 / 云同步）打开时锁 body 滚动，全部关闭后恢复
-  function syncScrollLock() {
-    var open = !$('filterSheet').hidden || !$('help').hidden || !$('settingsModal').hidden ||
+  function anyOverlayOpen() {
+    return !$('filterSheet').hidden || !$('help').hidden || !$('settingsModal').hidden ||
       !$('syncModal').hidden || !modalEl.hidden;
-    document.body.classList.toggle('sheet-open', open);
+  }
+  // 2026-12-23：浮层互斥，同一时刻只留一层。
+  // 抽屉 / 帮助 / 设置 / 云同步的 z-index（60）都高于详情（50），两层叠起来时详情的「关闭」
+  // 被压在上层下面：触屏点不到、也切不了，只能靠 Esc —— 手机没有 Esc 就是死锁。
+  function closeSiblingLayers(keep) {
+    if (keep !== 'filterSheet' && !$('filterSheet').hidden) closeFilterSheet();
+    if (keep !== 'help' && !$('help').hidden) closeHelp();
+    if (keep !== 'settingsModal' && !$('settingsModal').hidden) closeSettings();
+    if (keep !== 'syncModal' && !$('syncModal').hidden) closeSync();
+    if (keep !== 'modal' && !modalEl.hidden) closeDetail();
+  }
+  // 2026-12-23：滚动锁改为「引用计数 + 位置还原」。
+  // 旧实现只有 body.classList.toggle('sheet-open') 一把裸锁，两个问题：
+  //   ① 没有计数：任何一条关闭路径漏调一次，锁就永久留着（页面再也滑不动）；
+  //   ② 移动端 body 就是文档滚动容器，overflow:hidden 生效时 scrollY 会被清零，
+  //      解锁后不回位 —— 关掉浮层人已经回到页顶，读作「页面不动了」。
+  // 现在所有路径统一走 lockScroll() / unlockScroll()，计数归零才真正解锁，并还原滚动位置。
+  var scrollLocks = 0;
+  var scrollLockY = 0;
+  function lockScroll() {
+    if (scrollLocks === 0) {
+      scrollLockY = window.scrollY || window.pageYOffset || 0;
+      document.body.classList.add('sheet-open');
+    }
+    scrollLocks += 1;
+  }
+  function unlockScroll() {
+    if (scrollLocks === 0) return;
+    scrollLocks -= 1;
+    if (scrollLocks > 0) return;
+    document.body.classList.remove('sheet-open');
+    // 只在位置真的被重置时才回滚，避免干扰用户刚做的滚动
+    if (Math.abs((window.scrollY || 0) - scrollLockY) > 1) window.scrollTo(0, scrollLockY);
+  }
+  // 任何弹层（详情 / 筛选面板 / 帮助 / 设置 / 云同步）打开时锁 body 滚动，全部关闭后恢复。
+  // 状态由 DOM 现值推导，天然幂等；计数不为 0 而弹层已全关时强制清零，杜绝残留锁。
+  function syncScrollLock() {
+    if (anyOverlayOpen()) {
+      if (scrollLocks === 0) lockScroll();
+      return;
+    }
+    while (scrollLocks > 0) unlockScroll();
   }
 
   function openFilterSheet() {
     if (state.page !== 'works') return;
     var sheet = $('filterSheet');
     if (!sheet || !sheet.hidden) return;
+    closeSiblingLayers('filterSheet');
     // 有高级条件生效时直接展开，避免用户以为筛选没生效
     var advActive = state.platform !== 'all' || !!state.dev ||
       state.length !== 'all' || state.onlyMine || state.highScore || !!state.minHeat ||
@@ -5255,6 +5443,20 @@
     btn.addEventListener('click', function () {
       setPage(btn.dataset.page);
     });
+  });
+
+  // 2026-12-23：七个全屏统计页（系列 / 制作 / 开发商 / 题材 / 平台 / 足迹 / 数据统计）是
+  // position:fixed、z 40 的整屏层，把侧栏导航整个盖住 —— 触屏上原先只有 Esc 能退出，
+  // 等于进得去出不来。页面顶部补一个「‹ 返回作品一览」，并把焦点还给导航项。
+  document.addEventListener('click', function (e) {
+    var back = e.target.closest('[data-page-back]');
+    if (!back) return;
+    var target = back.dataset.pageBack;
+    setPage(target);
+    var nav = document.querySelector('#advMenu [data-page="' + target + '"]');
+    if (nav) {
+      try { nav.focus({ preventScroll: true }); } catch (err) { nav.focus(); }
+    }
   });
 
   // 游玩记录：8 个存档槽之外的完整列表入口
@@ -5892,6 +6094,7 @@
   }
 
   function openSettings() {
+    closeSiblingLayers('settingsModal');
     syncSettingsUI();
     $('settingsModal').hidden = false;
     syncScrollLock();
@@ -5960,6 +6163,11 @@
   $('continueSeries').addEventListener('click', function (e) {
     var card = e.target.closest('[data-continue-id]');
     if (card) openDetail(String(card.dataset.continueId));
+  });
+  // 作品一览「继续」带：复用同一详情入口（点条目 → 打开详情，状态在那里切换）
+  $('continueQuick').addEventListener('click', function (e) {
+    var btn = e.target.closest('[data-continue-id]');
+    if (btn) openDetail(String(btn.dataset.continueId));
   });
 
   // pendingFocusId 只是「一次性」兜底：用户任何键盘/指针操作后不再干预焦点
@@ -6038,6 +6246,7 @@
   });
 
   function openHelp() {
+    closeSiblingLayers('help');
     $('help').hidden = false;
     syncScrollLock();
     $('helpClose').focus();
@@ -6629,6 +6838,7 @@
   }
 
   function openSync() {
+    closeSiblingLayers('syncModal');
     // 存储写失败时刚填的 Token 只在内存里；用存储值覆盖会让用户「怎么重填都同步不了」。
     var cfg = (syncCfg && syncCfg.token) ? syncCfg : loadSyncCfg();
     syncCfg = cfg;
@@ -7208,18 +7418,25 @@
       sw.postMessage({ type: 'img-error', url: src });
     }, true);
     window.addEventListener('load', function () {
-      navigator.serviceWorker.register('sw.js').then(function (reg) {
+      // updateViaCache:'none'：sw.js 本身不走 HTTP 缓存，否则 max-age 内永远检查不到新版本
+      navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then(function (reg) {
+        // SW 不自动 skipWaiting：点「刷新」先通知它接管，再 reload。直接 reload 会让旧 SW
+        // 继续控制新页面，用户以为更新了其实还是旧缓存。
+        function applyUpdate() {
+          if (reg.waiting) reg.waiting.postMessage({ type: 'SKIP_WAITING' });
+          location.reload();
+        }
         // 更新可能在本页注册前就已进入 waiting（另一标签页触发或浏览器自动检查）；
         // 只靠 updatefound 会漏掉这种状态，用户永远看不到刷新提示。
         if (reg.waiting && navigator.serviceWorker.controller) {
-          toast('新版本已就绪', { label: '刷新', fn: function () { location.reload(); } });
+          toast('新版本已就绪', { label: '刷新', fn: applyUpdate });
         }
         reg.addEventListener('updatefound', function () {
           var next = reg.installing;
           if (!next) return;
           next.addEventListener('statechange', function () {
             if (next.state === 'installed' && navigator.serviceWorker.controller) {
-              toast('新版本已就绪', { label: '刷新', fn: function () { location.reload(); } });
+              toast('新版本已就绪', { label: '刷新', fn: applyUpdate });
             }
           });
         });

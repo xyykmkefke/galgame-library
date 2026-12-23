@@ -3838,7 +3838,8 @@ await acquireBrowserLock({ label: 'galgame-verify' });
     await cdp.evaluate("document.getElementById('recentBtn').click()");
     await sleep(400);
     const sortRestored = await cdp.evaluate("document.getElementById('sort').value");
-    check('关闭新作筛选还原自动改过的排序', sortRestored === 'score', 'sort=' + sortRestored);
+    // 默认排序已由「按评分」改为「最近动过」（recent）；关闭新作筛选后应回退到新默认值。
+    check('关闭新作筛选还原自动改过的排序', sortRestored === 'recent', 'sort=' + sortRestored);
 
     // 年份精度日期必须显示为「2028 年」，不能渲染成 2028-01-01 误导
     const yearItem = await cdp.evaluate(
