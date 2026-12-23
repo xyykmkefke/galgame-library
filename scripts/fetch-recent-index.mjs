@@ -17,6 +17,7 @@ import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { mapVndbGenres, genreFromTitle } from './vndb-genre-map.mjs';
 import { sleep, writeFileAtomic } from './util.mjs';
+import { isRealDateParts as isRealDate } from './lib/data-kit.mjs';
 import { parseWindow } from './window-data.mjs';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
@@ -65,12 +66,20 @@ function cleanDevs(list) {
   return out;
 }
 
+// isRealDate（分段版）来自 ./lib/data-kit.mjs，与 check-data 同口径，单一真源
+
 function fullDate(value) {
   const m = String(value || '').match(/^(\d{4})(?:-(\d{2}))?(?:-(\d{2}))?$/);
   if (!m) return '';
+  const y = Number(m[1]);
+  // 与 check-data.mjs 的 DATE_MAX 年份一致，避免未来越界年份写进索引
+  if (y > 2030) return '';
   // 只到年份（如 "2028"）时保留年份精度，不臆造 01-01 —— 否则会被当成已确切的发售日
   if (!m[2]) return m[1];
-  return `${m[1]}-${m[2]}-${m[3] || '01'}`;
+  const mo = Number(m[2]);
+  const day = Number(m[3] || '01');
+  if (mo < 1 || mo > 12 || !isRealDate(y, mo, day)) return '';
+  return `${m[1]}-${m[2]}-${String(day).padStart(2, '0')}`;
 }
 
 function buildItem(c) {
@@ -85,11 +94,15 @@ function buildItem(c) {
   // 页面再用「隐藏未发售」开关过滤；这里只要求日期可解析。
   const d = fullDate(c.released);
   if (!d) return null;
+  // VNDB id 必须形如 v12345：否则 slice(1) 会把非法 id 变成 NaN 写进 i
+  const vid = String(c.id || '');
+  const num = /^v\d+$/.test(vid) ? Number(vid.slice(1)) : 0;
+  if (!Number.isSafeInteger(num) || num <= 0) return null;
   const item = {
-    i: 1000000 + Number(String(c.id || '').slice(1)),
+    i: 1000000 + num,
     n,
     d,
-    vx: c.id,
+    vx: vid,
     rn: 1,
   };
   if (c.rating) item.s = Number((Number(c.rating) / 10).toFixed(1));
@@ -197,6 +210,9 @@ async function main() {
   for (let page = 1; page <= MAX_PAGE; page += 1) {
     const data = await queryPage(page);
     const results = data.results || [];
+    // moreAtEnd 必须先于空结果 break 设置：more:true + 空 results 是分页异常，
+    // 不能绕过下方 MAX_PAGE 截断保护直接当作抓完。
+    moreAtEnd = !!data.more;
     if (!results.length) break;
     total += results.length;
     for (const c of results) {
@@ -210,8 +226,7 @@ async function main() {
       if (!item) { skippedInvalid += 1; continue; }
       list.push(item);
     }
-    moreAtEnd = !!data.more;
-    if (!data.more) break;
+    if (!moreAtEnd) break;
     if (page % 10 === 0) console.log(`  第 ${page} 页，累计原始 ${total} 条，保留 ${list.length} 条`);
     await sleep(DELAY_MS);
   }
@@ -253,12 +268,8 @@ async function main() {
     },
     list,
   };
-  // 保留 enrich 脚本写入的时长元信息
-  if (prev && prev.meta) {
-    ['lengthFilledAt', 'lengthFilled'].forEach((k) => {
-      if (prev.meta[k] !== undefined) payload.meta[k] = prev.meta[k];
-    });
-  }
+  // 重抓会重建逐条 l，不能继承上一代的 lengthFilled/lengthFilledAt：否则跨代累加失真；
+  // generatedAt 已在上方取当前时间，实际写盘后与 mtime 一致。
   const body = `// 由 scripts/fetch-recent-index.mjs 生成，请勿手动修改\nwindow.GL_RECENT = ${JSON.stringify(payload)};\n`;
   const kb = (Buffer.byteLength(body, 'utf8') / 1024).toFixed(0);
 

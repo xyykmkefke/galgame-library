@@ -47,9 +47,10 @@ jobs:
           npm run fetch-vndb-relations
           npm run build-series
           npm run build-alias-groups
-          # 该 16MB 索引仅供 fill 补别名；check 的语言白名单校验设计为「无索引即跳过」（CI 常态），用完移除恢复常态
-          rm -f data/build/vndb-titles.json
           npm run check-data
+          # 该 16MB 索引供 fill 补别名与 check-data 的语言白名单校验使用；
+          # 必须在 check-data 之后移除，否则语言白名单校验会空转，用完移除恢复 CI 常态
+          rm -f data/build/vndb-titles.json
           node scripts/sync-stats.mjs   # 数据刷新后自动对齐 README/HANDOVER 统计数字，避免文档漂移
 
       - name: 有变更才自动提交
@@ -58,10 +59,11 @@ jobs:
           commit_message: "chore(data): 定时增量刷新"
 
       - name: 失败时告警
-        if: failure()
+        if: ${{ failure() || cancelled() }}
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          CONCLUSION: ${{ job.status }}
         run: |
-          body="galgame 增量刷新失败（$(date -u +%FT%TZ)）。日志：${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
+          body="galgame 增量刷新 ${CONCLUSION}（conclusion=${CONCLUSION}，$(date -u +%FT%TZ)）。日志：${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
           num=$(gh issue list --state open --search "数据刷新失败 in:title" --json number --jq '.[0].number // empty')
           if [ -n "$num" ]; then gh issue comment "$num" --body "$body"; else gh issue create --title "数据刷新失败" --body "$body"; fi

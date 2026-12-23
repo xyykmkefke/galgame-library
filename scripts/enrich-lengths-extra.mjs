@@ -94,17 +94,20 @@ targets.forEach((t) => {
   else wroteRecent += 1;
 });
 if (wroteExtra) {
+  // 实际写盘即刷新 generatedAt（页脚展示的数据时间），lengthFilled 只记本次写入量，避免跨代累加
   extra.meta = Object.assign({}, extra.meta, {
+    generatedAt: at,
     lengthFilledAt: at,
-    lengthFilled: (Number(extra.meta.lengthFilled) || 0) + wroteExtra,
+    lengthFilled: wroteExtra,
   });
   await writeFileAtomic(EXTRA, '// 由 scripts/fetch-vndb-extra.mjs 生成，请勿手动修改\n' +
     'window.GL_VNDB_EXTRA = ' + JSON.stringify(extra) + ';\n', 'utf8');
 }
 if (wroteRecent) {
   recent.meta = Object.assign({}, recent.meta, {
+    generatedAt: at,
     lengthFilledAt: at,
-    lengthFilled: (Number(recent.meta.lengthFilled) || 0) + wroteRecent,
+    lengthFilled: wroteRecent,
   });
   await writeFileAtomic(RECENT, '// 由 scripts/fetch-recent-index.mjs 生成，请勿手动修改\n' +
     'window.GL_RECENT = ' + JSON.stringify(recent) + ';\n', 'utf8');

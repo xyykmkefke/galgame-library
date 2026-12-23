@@ -18,6 +18,12 @@ import { readFile } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 import path from 'node:path';
 import { writeFileAtomic, shrinkBlocked } from './util.mjs';
+import { parseWindow } from './window-data.mjs';
+
+// 共用 window-data.mjs 的括号配平解析：标题含 `};` 时旧的非贪婪正则会提前截断
+async function readWindow(file, name) {
+  return parseWindow(await readFile(file, 'utf8'), name);
+}
 
 const ROOT = path.resolve(import.meta.dirname, '..');
 const DATA = path.join(ROOT, 'data');
@@ -28,13 +34,6 @@ const DRY = process.argv.includes('--dry');
 const FORCE = process.argv.includes('--force');
 const TYPES = ['preq', 'seq', 'ser'];
 const STRONG = new Set(TYPES);
-
-async function readWindow(file, name) {
-  const raw = await readFile(file, 'utf8');
-  const m = raw.match(new RegExp(`window\\.${name}\\s*=\\s*([\\[{][\\s\\S]*?[\\]}]);`));
-  if (!m) throw new Error(`未找到 window.${name}：${file}`);
-  return JSON.parse(m[1]);
-}
 
 function normalizeTitle(value) {
   return String(value || '').normalize('NFKC').trim();
@@ -86,6 +85,12 @@ async function main() {
   const extra = await readWindow(path.join(DATA, 'vndb-extra.js'), 'GL_VNDB_EXTRA');
   const bgm = await readWindow(path.join(DATA, 'bgm-extra.js'), 'GL_BGM_EXTRA');
   const rel = JSON.parse(await readFile(REL_FILE, 'utf8'));
+  // 关系缓存必须覆盖全部种子：--refresh 中途失败或 --limit 短跑会让 processed < seeds，
+  // 仅靠「系列数缩水 ≥10%」可能拦不住小幅残缺；此时拒绝生成，可从 .bak 恢复后再跑。
+  if (!rel || !Array.isArray(rel.processed) || !Number.isFinite(Number(rel.seeds)) ||
+      Number(rel.seeds) <= 0 || rel.processed.length !== Number(rel.seeds)) {
+    throw new Error(`关系缓存不完整（processed ${rel?.processed?.length ?? '?'} != seeds ${rel?.seeds ?? '?'}，${REL_FILE}）；若刚中断 --refresh，可从 ${REL_FILE}.bak 恢复`);
+  }
   let blockRaw = null;
   try {
     blockRaw = JSON.parse(await readFile(BLOCK_FILE, 'utf8'));

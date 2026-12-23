@@ -5,7 +5,7 @@
 // 用法：
 //   node scripts/fetch-vndb-relations.mjs                 增量补齐全部未处理种子
 //   node scripts/fetch-vndb-relations.mjs --limit=100     只处理前 100 个未处理种子（试跑）
-//   node scripts/fetch-vndb-relations.mjs --refresh       清空缓存后全量重抓
+//   node scripts/fetch-vndb-relations.mjs --refresh       清空缓存后全量重抓（写前自动备份为 .bak）
 //   node scripts/fetch-vndb-relations.mjs --delay=2000    调整批次间隔（默认 1600ms）
 //
 // VNDB 匿名限流约 200 次 / 5 分钟；每批 50 个 id，命中 429 时等待 60s 后重试。
@@ -116,12 +116,16 @@ async function queryRelations(ids) {
         await sleep(60000);
         continue;
       }
-      // 4xx 是确定性错误（非法 id 等），重试只会卡住整批
-      if (res.status >= 400 && res.status < 500) throw new Error('HTTP ' + res.status + '（不重试）');
+      // 4xx 是确定性错误（非法 id 等），重试只会卡住整批；标记 fatal 让 catch 直接抛出
+      if (res.status >= 400 && res.status < 500) {
+        const fatal = new Error('HTTP ' + res.status + '（不重试）');
+        fatal.fatal = true;
+        throw fatal;
+      }
       if (!res.ok) throw new Error('HTTP ' + res.status);
       return await res.json();
     } catch (err) {
-      if (attempt === 3) throw err;
+      if (err.fatal || attempt === 3) throw err;
       console.warn(`    重试 ${attempt}/2：${err.message}`);
       await sleep(attempt * 3000);
     }
@@ -129,7 +133,25 @@ async function queryRelations(ids) {
   throw new Error('请求失败');
 }
 
+let backupDone = false;
+// --refresh 与增量重抓每批都会覆盖唯一缓存；写前把旧缓存备份一次，
+// 中途失败时可从 .bak 恢复（与 build-series.mjs 的 processed===seeds 门禁配合）。
+async function backupCacheOnce() {
+  if (backupDone) return;
+  backupDone = true;
+  let raw;
+  try {
+    raw = await readFile(OUT_FILE);
+  } catch (err) {
+    if (err.code !== 'ENOENT') throw new Error(`关系缓存备份失败（${OUT_FILE}）：${err.message}`);
+    return;
+  }
+  await writeFileAtomic(`${OUT_FILE}.bak`, raw);
+  console.log(`  已备份旧关系缓存：${OUT_FILE}.bak`);
+}
+
 async function save(ids, edges, processed) {
+  await backupCacheOnce();
   await mkdir(path.dirname(OUT_FILE), { recursive: true });
   // processed / edges 收敛到当前库内 id：库缩减或重匹配后残留的旧 id 会让
   // processed.size 不再等于「已处理的当前种子」，prune 的完整性门禁会误通过。

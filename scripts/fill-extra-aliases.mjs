@@ -119,6 +119,8 @@ for (const t of TARGETS) {
 
   console.log(`${t.file}：${list.length} 条，本次补 ${changed} 条 / 新增 ${added} 个写法（已有 al ${already} 条）`);
   if (changed && APPLY) {
+    // 实际写盘时刷新 generatedAt，避免页脚显示的数据时间停留在上一次抓取
+    if (obj.meta) obj.meta.generatedAt = new Date().toISOString();
     await writeFileAtomic(p, (headComment ? headComment + '\n' : '') + t.write(obj), 'utf8');
     console.log(`  已写入 ${t.file}`);
   }

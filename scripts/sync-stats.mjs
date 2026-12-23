@@ -1,9 +1,10 @@
 // galgame 文档统计自动对账：复用 check-version 的 facts 口径，把 README/HANDOVER/manifest/index
 // 里随数据漂移的统计数字回写到当前数据。改完再跑 check-version 应通过。
 // 用法：node scripts/sync-stats.mjs [--dry]
-import { readFile, writeFile } from 'node:fs/promises';
+import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { parseWindow } from './window-data.mjs';
+import { writeFileAtomic } from './util.mjs';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
 const dry = process.argv.includes('--dry');
@@ -42,7 +43,7 @@ const aliasStats = (list) => {
 };
 const ea = aliasStats(extra); const ra = aliasStats(recent);
 const aliasWritings = ea.writings + ra.writings;
-const aliasLatinPct = Math.round((ea.latin + ra.latin) / aliasWritings * 100);
+const aliasLatinPct = aliasWritings ? Math.round((ea.latin + ra.latin) / aliasWritings * 100) : 0;
 const extraWithLen = extra.filter((x) => x.l > 0).length;
 const recentWithLen = recent.filter((x) => x.l > 0).length;
 
@@ -90,9 +91,9 @@ ho = ho.split('\n').map((line) => {
 console.log(`\n[${dry ? 'DRY' : 'SYNC'}] 共拟修改 ${log.length} 处：`);
 log.forEach((l) => console.log('  ' + l));
 if (!dry) {
-  await writeFile(path.join(ROOT, 'README.md'), md);
-  await writeFile(path.join(ROOT, 'HANDOVER.md'), ho);
-  await writeFile(path.join(ROOT, 'manifest.webmanifest'), manifest);
-  await writeFile(path.join(ROOT, 'index.html'), html);
+  await writeFileAtomic(path.join(ROOT, 'README.md'), md);
+  await writeFileAtomic(path.join(ROOT, 'HANDOVER.md'), ho);
+  await writeFileAtomic(path.join(ROOT, 'manifest.webmanifest'), manifest);
+  await writeFileAtomic(path.join(ROOT, 'index.html'), html);
   console.log('已写回 README / HANDOVER / manifest / index.html');
 }

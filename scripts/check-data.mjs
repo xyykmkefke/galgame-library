@@ -10,6 +10,7 @@ import { GENRES, suppressRelationalGenres } from './genres.mjs';
 import { norm as aliasKey } from './text-key.mjs';
 import { parseWindow, parseMeta } from './window-data.mjs';
 import { initials } from './build-pinyin.mjs';
+import { isRealDate } from './lib/data-kit.mjs';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
 const raw = await readFile(path.join(ROOT, 'data', 'galgames.js'), 'utf8');
@@ -30,17 +31,7 @@ const GENRE_IDS = new Set(GENRES.map((g) => g.id));
 // 主库最早 1985、新作最晚 2027，留足余量：1980-01-01 ~ 2030-12-31。
 const DATE_MIN = '1980-01-01';
 const DATE_MAX = '2030-12-31';
-// 只校验格式与字典序会放过 2026-13-01 / 2026-02-31 这类「格式合法但不是日历日」的值。
-// 用 UTC 往返比较确认年月日确实存在。
-function isRealDate(s) {
-  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s);
-  if (!m) return false;
-  const y = Number(m[1]);
-  const mo = Number(m[2]);
-  const day = Number(m[3]);
-  const dt = new Date(Date.UTC(y, mo - 1, day));
-  return dt.getUTCFullYear() === y && dt.getUTCMonth() === mo - 1 && dt.getUTCDate() === day;
-}
+// isRealDate 来自 ./lib/data-kit.mjs（单一真源，与 fetch-recent-index 同口径）
 const dateOutOfRange = (d) => !!d && (d < DATE_MIN || d > DATE_MAX);
 const label = {
   duplicate: '重复 ID',
@@ -765,7 +756,8 @@ try {
     // 日期允许两种精度：完整日期 2025-03-14，或只有年份 2025（VNDB 未公布月日）
     const ds = String(x.d || '');
     if (/^\d{4}-\d{2}-\d{2}$/.test(ds) || /^\d{4}$/.test(ds)) {
-      if (ds.slice(0, 4) < sinceYear) bad.push(`${at}:早于 ${since} 的日期 ${ds}`);
+      if (ds.length === 10 && !isRealDate(ds)) bad.push(`${at}:日期 ${ds}`);
+      else if (ds.slice(0, 4) < sinceYear) bad.push(`${at}:早于 ${since} 的日期 ${ds}`);
       else if (ds.slice(0, 4) > DATE_MAX.slice(0, 4)) bad.push(`${at}:日期越界 ${ds}`);
       else cover.date += 1;
     } else {
@@ -873,7 +865,9 @@ try {
   if (meta.fingerprintVersion === 2 && meta.fingerprint) {
     const relPath = path.join(ROOT, 'data', 'build', 'vndb-relations.json');
     if (!existsSync(relPath)) {
-      console.log('提示：缺少 relations 缓存，跳过 series 指纹校验');
+      // build-series 的 v2 指纹包含 relations；缓存缺失时指纹必然无法核对，
+      // 不能只打提示跳过（CI 从不恢复种子，刷新 workflow 则由 fetch-vndb-relations 保证生成）。
+      bad.push('缺少 relations 缓存，无法校验 series 指纹（刷新 workflow 需先运行 npm run fetch-vndb-relations）');
     } else {
       try {
         const ih = createHash('sha1');
@@ -1045,9 +1039,13 @@ try {
   const DEV_MAP = await (async () => {
     try {
       const s = await readFile(path.join(ROOT, 'data', 'dev-alias.js'), 'utf8');
-      const m = s.match(/window\.GL_DEV_ALIAS\s*=\s*([\s\S]*);/);
-      return m ? JSON.parse(m[1]).map || {} : {};
-    } catch { return {}; }
+      return (parseWindow(s, 'GL_DEV_ALIAS') || {}).map || {};
+    } catch (err) {
+      // 解析/读取失败不能降级为空表：那会让开发商别名覆盖检查空跑，门禁静默失效。
+      console.log(`FAIL 开发商别名表不可用：${err.message}`);
+      total += 1;
+      return {};
+    }
   })();
 
   const lowerIdx = (t) => {
