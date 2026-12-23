@@ -497,10 +497,17 @@ const STATES = [
       var w = document.querySelector('#advMenu [data-page="works"]');
       if (!w) throw new Error('works 入口缺失');
       w.click();
-      // 取第 100 张卡：预置的 8 条收藏来自前 8 张卡，取靠后的才能保证「未收藏」
-      var c = document.querySelectorAll('#grid .card')[100];
-      if (!c) throw new Error('卡片不足 100 张');
-      c.click();
+      // 从后往前找一张「未收藏」卡片（按钮文案含「加入」）：不依赖固定索引 100（分页/筛选后数量会变）
+      var cards = document.querySelectorAll('#grid .card');
+      if (!cards.length) throw new Error('网格无卡片');
+      var opened = false;
+      for (var i = cards.length - 1; i >= 0 && i > cards.length - 40; i--) {
+        cards[i].click();
+        var t = document.getElementById('detailToggle');
+        if (t && t.textContent.indexOf('加入') !== -1) { opened = true; break; }
+        var mc = document.getElementById('modalClose'); if (mc) mc.click();
+      }
+      if (!opened) throw new Error('未找到未收藏条目卡片');
       var m = document.getElementById('modal');
       if (!m || m.hidden) throw new Error('详情未打开');
     })()`,
@@ -520,7 +527,9 @@ const STATES = [
       c.click();
       var m = document.getElementById('modal');
       if (!m || m.hidden) throw new Error('详情未打开');
+      // 改版后状态选项是默认收起的 split-menu，需点 caret（或主按钮）展开
       var o = document.getElementById('statusOpts');
+      if (o && o.hidden) { var caret = document.getElementById('detailCaret'); if (caret) caret.click(); }
       if (!o || o.hidden) throw new Error('状态选项未展开');
     })()`,
     cleanup: `(function(){

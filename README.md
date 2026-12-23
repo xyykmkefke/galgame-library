@@ -143,7 +143,7 @@ npm run clean      # 清理 .loop 下的浏览器 profile 与旧截图缓存（�
 npm run a11y       # axe-core 无障碍扫描（WCAG 2 A/AA，报告模式不设门禁；--check 可作硬门禁）
 ```
 
-CI：`.github/workflows/ci.yml` 在 push / PR 时依次运行 `check-version`、`check-data`、`check-csp`、`verify`、`audit` 与 `a11y`（无障碍扫描为报告模式，不设红灯；Linux 下自动使用系统 Chrome）。
+CI：`.github/workflows/ci.yml` 在 push / PR 时依次运行 `check-version`、`check-data`、`check-csp`、`verify`、`audit` 与 `a11y`（无障碍扫描以 `--check` 为硬门禁；Linux 下自动使用系统 Chrome）。
 
 ### 重建与补全快照
 

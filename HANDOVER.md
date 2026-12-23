@@ -1073,7 +1073,7 @@ VNDB 匹配规则：把中文名、原名及其副标题前段做归一（NFKC�
 | `index.html` | `<meta name="version">` + 页脚 `#appVersion` | 2.56.0 |
 | `README.md` | 状态行 | v2.56.0 |
 | `manifest.webmanifest` | `version` | 2.56.0 |
-| `sw.js` | `CACHE` 版本号 | v97 |
+| `sw.js` | `CACHE` 版本号 | v98 |
 | `HANDOVER.md` | 文档头「当前状态」 | v2.56.0 |
 
 - v2.23.1 之前曾漏更新 `manifest.webmanifest`（停在 2.0.0）与 `package-lock.json`（停在 1.1.0），本次已补齐；两者不影响运行，但会造成 PWA 元数据与依赖锁文件的版本不一致。
@@ -5418,3 +5418,10 @@ Phase 1 §4.14 的 247 由 `48 + 2 + 0 + 4 + (44+4) + 0 + 96 + 4 + 0 + 45` 得�
 ### 163.7 门禁与验收
 
 `check-csp` OK（2 条哈希）、`check-version` **69/69**、`check-data` **0 问题**、`audit -- --check` 不达标组合 0、`verify` **305/305**、`audit-rules` 四视口 + 5 态全绿、`static-audit --verify` 契约零丢失（`missingHooks 0`）、`gatekeeper` **PASSED**。
+
+### 163.8 收尾轮（2026-12-23）
+
+- **跨刷新回收站**：移出「我的游玩」的条目写入本机 `yuc_gl_trash_v1`（保留 7 天，不进导出/不上云）；「系统」页新增「回收站（N）」入口，浮层内可逐条「恢复」——恢复写回收藏并清除删除墓碑、`u` 取当下，避免刚恢复又被远端 tombstone 删掉；启动与打开时自动清理过期项。实测 5/5（跨刷新保留、过期清理、写回收藏、清墓碑、移出回收站），verify 316/316、check-version 69/69、audit 185 组合 0 不达标。
+- **审计脚本适配现行 UI**：`contrast-audit.mjs` 两个状态 setup 改为「遍历找未收藏卡」与「点 caret 展开状态菜单」；`a11y.mjs` 注释对齐 `--check` 硬门禁口径；README 同步。
+- **体积预算重校（后续优化）**：`index.html` 338,562 B，CI 预算按 ×1.15 重校为 389,346 B（原 323,187）。后续体积优化（移动端 dvh/工具栏改动带来的增长）记待办。
+- 已知既有豁免 E5（TBT / 最长任务 205ms，3533KB 数据快照解析成本）保持不变；`333f6a8` 分帧渲染后首屏 p50 已降。

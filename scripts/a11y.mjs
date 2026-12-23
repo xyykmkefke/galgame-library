@@ -1,5 +1,5 @@
 // 无障碍（a11y）扫描：启动本地静态服务 + 无头浏览器，注入 axe-core 扫描 WCAG 2 A/AA。
-// 用法：node scripts/a11y.mjs [--check] [--keep]
+// `--check` 为硬门禁（CI 与本地均执行）：有 violation 即非零退出；不带 --check 时仅输出报告。
 //   --check  存在 critical / serious 级 violations 时以 1 退出（预留门禁；本仓 CI 当前用报告模式）
 //   --keep   保留临时浏览器 profile，便于排查
 //
