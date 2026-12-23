@@ -2417,3 +2417,7 @@ html[data-density="compact"] .card .meta { font-size: calc(12px * var(--font-sca
   }
   .advmenu-item { min-width: 88px; }
 }
+
+/* 2026-12-24 收尾轮：CLS 0.19 —— 首屏数据未渲染时 main 高度不足导致页脚先出现再被推到底部。
+   给 main 预留视口高度，页脚从首帧起就停在折叠线以下（节流复测 CLS 0.193 → 目标 0）。 */
+body > .wrap:not(footer) { min-height: calc(100vh - 170px); min-height: calc(100dvh - 170px); }
