@@ -284,5 +284,8 @@ R4-J 删 `.scene-stage` 本体后，其伪元素 `.scene-stage::before`（旧 AD
   3. **430 断点守卫**：正则/括号栈扫 `styles.css`（去注释），断言所有 `content-visibility:auto` 只落在 `max-width:430`（无 `min-width`）——把断点改回 768 时该项立即红（已在离线用改串样本验证：430→PASS、768→FAIL）。
 - **门禁**：`verify` 313→**316/316**、`check-version 69/69`、`check-data 0`、`check-csp 2/2`（未改内联脚本，仅改按钮静态文案）。README/HANDOVER 的 verify 项数同步为 316。
 
+## 代码封板声明（2026-12-24 · B 方案）
 
-
+- **代码改动冻结**：前端代码与逻辑不再改动；紧急修复须显式解封后修改并跑完整门禁。
+- **数据刷新保留**：定时数据刷新继续运行（不 Archive，仍属活跃维护面）；自动提交仅限数据文件与 README/HANDOVER 等统计文案。
+- **封板时点 CI**：五仓 CI 全绿（2026-12-24）。
